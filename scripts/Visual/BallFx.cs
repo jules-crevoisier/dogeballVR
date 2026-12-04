@@ -178,40 +178,60 @@ public static class BallFx
         tw.TweenProperty(mat, "albedo_color:a", 0.0, duration).SetEase(Tween.EaseType.In).SetTrans(Tween.TransitionType.Quad);
     }
 
-    /// <summary>Lancer : traits étirés qui jaillissent devant la balle dans un cône serré.</summary>
+    static ArrayMesh? coneStreakMesh, sparkStreakMesh;
+
+    public static void ClearCache() { flashTex = softTex = null; coneStreakMesh = sparkStreakMesh = null; }
+
+    static ArrayMesh TaperedStreak(float r, float h)
+    {
+        var v = new Vector3[] { new(0, h, 0), new(0, -h, 0), new(r, 0, 0), new(-r, 0, 0), new(0, 0, r), new(0, 0, -r) };
+        int[] idx = { 0,2,4, 0,4,3, 0,3,5, 0,5,2, 1,4,2, 1,3,4, 1,5,3, 1,2,5 };
+        var arr = new Godot.Collections.Array();
+        arr.Resize((int)Mesh.ArrayType.Max);
+        arr[(int)Mesh.ArrayType.Vertex] = v;
+        arr[(int)Mesh.ArrayType.Index] = idx;
+        var m = new ArrayMesh();
+        m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr);
+        return m;
+    }
+
+    /// <summary>Lancer : traits étirés effilés qui jaillissent devant la balle dans un cône serré.</summary>
     static void Cone(Node context, Vector3 pos, Vector3 dir, Color color, int amount, float speed, float k)
     {
         var fade = new Gradient { Offsets = new[] { 0f, 1f }, Colors = new[] { new Color(1.4f, 1.4f, 1.4f, 1f), new Color(color, 0f) } };
         var thin = new Curve();
         thin.AddPoint(new Vector2(0, 1f));
         thin.AddPoint(new Vector2(1, 0.2f));
+        coneStreakMesh ??= TaperedStreak(0.018f, 0.45f);
         var p = new CpuParticles3D
         {
             Amount = amount, Lifetime = 0.26, OneShot = true, Explosiveness = 1f, Emitting = true, LocalCoords = false,
             EmissionShape = CpuParticles3D.EmissionShapeEnum.Sphere, EmissionSphereRadius = 0.18f * k,
             Direction = Vector3.Forward, Spread = 16f, InitialVelocityMin = speed * 0.7f, InitialVelocityMax = speed * 1.2f,
             DampingMin = speed * 1.2f, DampingMax = speed * 2f, Gravity = Vector3.Zero, ParticleFlagAlignY = true,
+            ScaleAmountMin = k, ScaleAmountMax = k,
             ScaleAmountCurve = thin, ColorRamp = fade, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            Mesh = new BoxMesh { Size = new Vector3(0.035f, 0.9f * k, 0.035f) }, MaterialOverride = Additive(Colors.White),
+            Mesh = coneStreakMesh, MaterialOverride = Additive(Colors.White),
         };
         Add(context, p, pos, 0.5);
         p.Basis = Basis.LookingAt(dir, Mathf.Abs(dir.Y) > 0.95f ? Vector3.Forward : Vector3.Up);
     }
 
-    /// <summary>Étincelles nettes (gerbe) autour d'un axe ; spread 180 = dans toutes les directions.</summary>
+    /// <summary>Étincelles nettes (gerbe effilée) autour d'un axe ; spread 180 = dans toutes les directions.</summary>
     static void Sparks(Node context, Vector3 pos, Vector3 axis, Color color, int amount, float speed, float spread)
     {
         var fade = new Gradient { Offsets = new[] { 0f, 0.4f, 1f }, Colors = new[] { new Color(1.6f, 1.6f, 1.6f, 1f), color, new Color(color, 0f) } };
         var thin = new Curve();
         thin.AddPoint(new Vector2(0, 1f));
         thin.AddPoint(new Vector2(1, 0f));
+        sparkStreakMesh ??= TaperedStreak(0.012f, 0.085f);
         var p = new CpuParticles3D
         {
             Amount = amount, Lifetime = 0.35, OneShot = true, Explosiveness = 1f, Emitting = true, LocalCoords = false,
             Direction = Vector3.Forward, Spread = spread, InitialVelocityMin = speed * 0.5f, InitialVelocityMax = speed,
             DampingMin = speed * 1.5f, DampingMax = speed * 2.5f, Gravity = new Vector3(0, -3f, 0), ParticleFlagAlignY = true,
             ScaleAmountCurve = thin, ColorRamp = fade, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            Mesh = new BoxMesh { Size = new Vector3(0.02f, 0.16f, 0.02f) }, MaterialOverride = Additive(Colors.White),
+            Mesh = sparkStreakMesh, MaterialOverride = Additive(Colors.White),
         };
         Add(context, p, pos, 0.6);
         var a = axis.Normalized();

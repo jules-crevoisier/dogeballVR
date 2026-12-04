@@ -14,6 +14,9 @@ public partial class PickupBeacon : Node3D
     bool loaded;
     double emptyFor, age;
 
+    static GradientTexture2D? beamTex;
+    public static void ClearCache() => beamTex = null;
+
     public override void _Ready()
     {
         var slab = ModelLibrary.Instance("plot_neutre");
@@ -23,10 +26,17 @@ public partial class PickupBeacon : Node3D
             Mesh = new CylinderMesh { TopRadius = 0.62f, BottomRadius = 0.62f, Height = 0.04f, RadialSegments = 6, Rings = 1 },
             MaterialOverride = Materials.Flat(new Color("6b7389")), Position = new Vector3(0, 0.03f, 0), RotationDegrees = new Vector3(0, 30, 0),
         });
+        beamTex ??= new GradientTexture2D
+        {
+            Gradient = new Gradient { Offsets = new[] { 0f, 0.65f, 1f }, Colors = new[] { new Color(1, 1, 1, 0), new Color(1, 1, 1, 0.55f), new Color(1, 1, 1, 0.9f) } },
+            Fill = GradientTexture2D.FillEnum.Linear, FillFrom = new Vector2(0.5f, 0f), FillTo = new Vector2(0.5f, 1f), Width = 4, Height = 64,
+        };
+        var beamMat = Materials.Additive(new Color(Palette.Beacon, 0.26f));
+        beamMat.AlbedoTexture = beamTex;
         beam = new MeshInstance3D
         {
-            Mesh = new CylinderMesh { TopRadius = 0.05f, BottomRadius = 0.11f, Height = 3.0f, RadialSegments = 10 },
-            MaterialOverride = Materials.Additive(new Color(Palette.Beacon, 0.22f)), Position = new Vector3(0, 1.5f + TopY, 0),
+            Mesh = new CylinderMesh { TopRadius = 0.035f, BottomRadius = 0.14f, Height = 3.2f, RadialSegments = 12 },
+            MaterialOverride = beamMat, Position = new Vector3(0, 1.55f + TopY, 0),
         };
         AddChild(beam);
         for (int i = 0; i < spiral.Length; i++)

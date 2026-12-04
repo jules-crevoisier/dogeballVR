@@ -52,8 +52,13 @@ public partial class Ball : RigidBody3D
     /// <summary>Modèles Blender (tools/blender/ball_kit.py), un par type de balle : coque en caoutchouc peinte et couture « Rainure »
     /// lumineuse, teintée ici à la couleur de l'équipe qui lance (ou du type quand la balle est neutre).</summary>
     readonly Node3D?[] decor = new Node3D?[3];
+    Node3D visualPivot = null!;
+    Node3D? bombSpark;
     StandardMaterial3D seamMaterial = null!;
+    static GradientTexture2D? shadowTex;
+    public static void ClearCache() => shadowTex = null;
     bool modeled;
+    float bouncePop;
 
     void AddDecor()
     {
@@ -65,9 +70,10 @@ public partial class Ball : RigidBody3D
             if (model == null) continue;
             model.GetNodeOrNull<Node3D>("Balle")?.QueueFree();   // ancien modèle : le cœur procédural suffit
             if (model.FindChild("Rainure", true, false) is MeshInstance3D seam) { seam.MaterialOverride = seamMaterial; modeled = true; }
+            if (i == KindBomb) bombSpark = model.FindChild("Etincelle", true, false) as Node3D;
             model.Visible = i == kind || (kind > KindBounce && i == 0);
             decor[i] = model;
-            AddChild(model);
+            visualPivot.AddChild(model);
         }
     }
 
@@ -184,27 +190,28 @@ public partial class Ball : RigidBody3D
     {
         var ball = new Ball { Name = "Ball" };
         ball.AddChild(new CollisionShape3D { Shape = new SphereShape3D { Radius = 0.11f } });
-        // DA v3 : sphère de 0,30 m (hitbox 0,22 m), contour sombre de 1,8 cm, halo additif à la couleur de l'équipe qui a lancé.
+        ball.visualPivot = new Node3D { Name = "VisualPivot" };
+        ball.AddChild(ball.visualPivot);
         ball.core = new MeshInstance3D
         {
             Mesh = new SphereMesh { Radius = 0.15f, Height = 0.30f },
             MaterialOverride = Materials.Glow(Palette.BallCore, 1f),
         };
-        ball.AddChild(ball.core);
+        ball.visualPivot.AddChild(ball.core);
         ball.AddDecor();
         ball.core.Visible = !ball.modeled;   // la coque du modèle remplace la sphère procédurale
         var outline = Materials.Flat(Palette.Panel);
-        outline.CullMode = BaseMaterial3D.CullModeEnum.Front;   // coque inversée : seul le bord dépasse
-        outline.EmissionEnabled = true;                         // éteint au repos ; en vol le liseré prend la couleur de l'équipe du lanceur (voir UpdateFlightLook)
+        outline.CullMode = BaseMaterial3D.CullModeEnum.Front;
+        outline.EmissionEnabled = true;
         outline.Emission = Colors.Black;
         ball.outlineMaterial = outline;
         ball.outline = new MeshInstance3D { Mesh = new SphereMesh { Radius = 0.168f, Height = 0.336f, RadialSegments = 24, Rings = 12 }, MaterialOverride = outline };
         ball.AddChild(ball.outline);
-        // Halo de vol : coque additive large à la couleur de l'équipe, invisible au sol et tenue.
+        // Halo de vol
         ball.flightMaterial = Materials.Additive(new Color(Palette.BallCore, 0f));
         ball.flightHalo = new MeshInstance3D { Mesh = new SphereMesh { Radius = 0.25f, Height = 0.5f, RadialSegments = 16, Rings = 8 }, MaterialOverride = ball.flightMaterial, Visible = false };
         ball.AddChild(ball.flightHalo);
-        ball.outline.Visible = true;   // contour sombre permanent (lisible en plein jour sur murs/immeubles clairs ; s'illumine à la couleur d'équipe en vol)
+        ball.outline.Visible = true;
         ball.haloMaterial = Materials.Additive(Palette.BallCore);
         ball.halo = new MeshInstance3D
         {
@@ -212,23 +219,30 @@ public partial class Ball : RigidBody3D
             MaterialOverride = ball.haloMaterial,
         };
         ball.AddChild(ball.halo);
-        // Palier 2 et plus (« attrape plus tôt ») : second halo plus large et anneau orbital, invisibles aux paliers 0 et 1.
         ball.halo2Material = Materials.Additive(Palette.BallCore);
         ball.halo2 = new MeshInstance3D { Mesh = new SphereMesh { Radius = 0.26f, Height = 0.52f, RadialSegments = 16, Rings = 8 }, MaterialOverride = ball.halo2Material, Visible = false };
         ball.AddChild(ball.halo2);
         ball.orbit = new MeshInstance3D { Mesh = new TorusMesh { InnerRadius = 0.27f, OuterRadius = 0.31f, Rings = 24, RingSegments = 8 }, MaterialOverride = ball.haloMaterial, Visible = false };
         ball.AddChild(ball.orbit);
-        // Ombre portée sombre au sol sous la balle (indice de hauteur lisible en plein jour comme de nuit).
+        // Ombre portée radiale douce au sol sous la balle
+        shadowTex ??= new GradientTexture2D
+        {
+            Gradient = new Gradient { Offsets = new[] { 0f, 0.5f, 1f }, Colors = new[] { new Color(1, 1, 1, 1), new Color(1, 1, 1, 0.55f), new Color(1, 1, 1, 0) } },
+            Fill = GradientTexture2D.FillEnum.Radial, FillFrom = new Vector2(0.5f, 0.5f), FillTo = new Vector2(0.5f, 0f), Width = 64, Height = 64,
+        };
         var shadowMat = new StandardMaterial3D
         {
+            AlbedoTexture = shadowTex,
             ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
             Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            AlbedoColor = new Color(0.04f, 0.06f, 0.12f, 0.42f),
+            AlbedoColor = new Color(0.04f, 0.06f, 0.12f, 0.45f),
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
         };
         ball.shadow = new MeshInstance3D
         {
-            Mesh = new CylinderMesh { TopRadius = 0.16f, BottomRadius = 0.16f, Height = 0.005f, RadialSegments = 16, Rings = 1 },
+            Mesh = new PlaneMesh { Size = new Vector2(0.42f, 0.42f) },
             MaterialOverride = shadowMat,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             TopLevel = true,
         };
         ball.AddChild(ball.shadow);
@@ -326,6 +340,8 @@ public partial class Ball : RigidBody3D
         FreezeMode = FreezeModeEnum.Kinematic;
         Reparent(hand, false);
         Position = Vector3.Zero;
+        bouncePop = 0f;
+        visualPivot.Basis = Basis.Identity;
         UpdateLook();
     }
 
@@ -347,6 +363,7 @@ public partial class Ball : RigidBody3D
         LinearDamp = mode == 0 ? 0.1f : 0f;
         GravityScale = mode == 0 ? GravityFactor : 1f;   // cloche : gravité pleine (9,8 m/s², voir ArcGravity)
         if (kind == KindBomb && velocity.Length() < LobHitMinSpeed) Spent();   // lâchée sans élan (tacle, KO) : bombe neutre, pas d'explosion aux pieds
+        bouncePop = 0.20f;
         Released?.Invoke(this);
         Visual.BallFx.Thrown(this, GlobalPosition, velocity, OwnerTeam, Charge, mode);   // lâcher sans élan (KO, bot) : rien
     }
@@ -388,6 +405,7 @@ public partial class Ball : RigidBody3D
         if (!IsHeld && kind != KindBomb && body is not Ball && body is not Hurtbox && LinearVelocity.Length() is float v && v > 1.5f && Time.GetTicksMsec() - lastBounceMs > 110)
         {
             lastBounceMs = Time.GetTicksMsec();
+            bouncePop = Mathf.Clamp(v / 14f, 0.14f, 0.34f);
             Audio.Sfx.Play(this, Audio.SfxKind.Bounce, GlobalPosition, 1.05f - Mathf.Min(v, 20f) * 0.008f, Mathf.Clamp(-16f + v * 1.1f, -16f, 0f));
         }
         if (exploded || kind != KindBomb || IsHeld || body is Ball || body is Hurtbox || OwnerTeam < 0 || IsPass) return;
@@ -476,6 +494,30 @@ public partial class Ball : RigidBody3D
             GlobalPosition = GlobalPosition.Lerp(netTarget, 1f - Mathf.Exp(-22f * (float)delta));
         }
         ShiftVisuals((float)delta);
+        float dt = (float)delta;
+        bouncePop = Mathf.MoveToward(bouncePop, 0f, dt * 2.8f);
+        float spd = LinearVelocity.Length();
+        float stretch = !IsHeld && spd > 6f ? Mathf.Clamp((spd - 6f) / 28f, 0f, 0.20f) : 0f;
+        float pop = bouncePop > 0.001f ? Mathf.Sin(bouncePop * 18f) * bouncePop * 0.45f : 0f;
+        if (!IsHeld && spd > 6f)
+        {
+            var dir = LinearVelocity / spd;
+            var b = Basis.LookingAt(dir, Mathf.Abs(dir.Y) > 0.95f ? Vector3.Right : Vector3.Up);
+            var inv = GlobalTransform.Basis.Orthonormalized().Inverse() * b;
+            var diag = new Basis(new Vector3(1f - stretch * 0.45f + pop, 0, 0), new Vector3(0, 1f - stretch * 0.45f - pop, 0), new Vector3(0, 0, 1f + stretch));
+            visualPivot.Basis = inv * diag * inv.Transposed();
+        }
+        else if (bouncePop > 0.001f)
+            visualPivot.Basis = Basis.Identity.Scaled(new Vector3(1f + pop, 1f - pop, 1f + pop));
+        else
+            visualPivot.Basis = Basis.Identity;
+
+        if (bombSpark != null && IsInstanceValid(bombSpark) && kind == KindBomb && !exploded)
+        {
+            bombSpark.Scale = Vector3.One * (0.85f + 0.35f * Mathf.Sin((float)visualTime * 28f) + 0.18f * Mathf.Cos((float)visualTime * 47f));
+            bombSpark.RotateY(dt * 10f);
+        }
+
         float pulse = PulseHz[Charge] > 0f ? 1f + 0.08f * Mathf.Sin((float)visualTime * PulseHz[Charge] * Mathf.Tau) : 1f;
         halo.Scale = Vector3.One * HaloScale[Charge] * pulse;
         if (Charge >= 2)
@@ -484,15 +526,18 @@ public partial class Ball : RigidBody3D
             orbit.Rotation = new Vector3(Mathf.Pi / 2 + 0.5f * Mathf.Sin((float)visualTime), (float)visualTime * 3f, 0);   // anneau qui tourne : lisible de loin
         }
         UpdateAlertAndRing();
-        UpdateFlightLook((float)delta);
+        UpdateFlightLook(dt);
+        float sOut = 1f + 0.14f * flightLit;   // liseré de 1,8 cm au repos, ~4 cm en vol, calé sur la déformation
+        outline.Basis = new Basis(visualPivot.Basis.Column0 * sOut, visualPivot.Basis.Column1 * sOut, visualPivot.Basis.Column2 * sOut);
 
         var p = ShownPosition;
-        shadow.GlobalTransform = new Transform3D(Basis.Identity, new Vector3(p.X, 0.03f, p.Z));
-        float h = Mathf.Clamp(1f - p.Y / 4f, 0.2f, 1f);
-        shadow.Scale = new Vector3(h, 1f, h);
+        shadow.GlobalTransform = new Transform3D(Basis.Identity, new Vector3(p.X, 0.025f, p.Z));
+        float h = Mathf.Clamp(1f - p.Y / 4.5f, 0.18f, 1f);
+        shadow.Scale = new Vector3(0.7f + 0.55f * h, 1f, 0.7f + 0.55f * h);
+        if (shadow.MaterialOverride is StandardMaterial3D sm) sm.AlbedoColor = new Color(0.04f, 0.06f, 0.12f, 0.48f * h);
 
         UpdateTrail(p);
-        SpinDecor((float)delta);
+        SpinDecor(dt);
     }
 
     /// <summary>Roulis visuel en vol : la couture tourne autour de l'axe perpendiculaire à la trajectoire (la physique, elle, amortit la rotation).</summary>
@@ -504,8 +549,10 @@ public partial class Ball : RigidBody3D
         if (speed < 1f) return;
         var axis = v.Cross(Vector3.Up);
         if (axis.LengthSquared() < 1e-4f) axis = Vector3.Right;
+        var localAxis = GlobalTransform.Basis.Orthonormalized().Inverse() * axis.Normalized();
         float rate = Mathf.Min(speed / 0.15f, 40f) * 0.6f * dt;
-        foreach (var d in decor) if (d != null && d.Visible) d.GlobalRotate(axis.Normalized(), -rate);
+        var rot = new Basis(localAxis.Normalized(), -rate);
+        foreach (var d in decor) if (d != null && d.Visible) d.Basis = (rot * d.Basis).Orthonormalized();
     }
 
     /// <summary>
@@ -522,7 +569,6 @@ public partial class Ball : RigidBody3D
         outlineMaterial.AlbedoColor = Palette.Panel.Lerp(team, flightLit);
         outlineMaterial.Emission = team;
         outlineMaterial.EmissionEnergyMultiplier = 1.2f * flightLit;   // assez pour briller, pas au point de blanchir la couleur d'équipe
-        outline.Scale = Vector3.One * (1f + 0.14f * flightLit);   // liseré de 1,8 cm au repos, ~4 cm en vol
         flightHalo.Visible = flightLit > 0.01f;
         if (flightHalo.Visible) flightMaterial.AlbedoColor = new Color(team, 0.4f * flightLit);
     }

@@ -100,6 +100,16 @@ public partial class Main : Node3D
         // ressources gardées dans des champs static : à lâcher avant l'arrêt du runtime C# (sinon « Leaked unsafe reference » puis plantage)
         Visual.KcShaders.ClearCache();
         Visual.Materials.ClearCache();
+        Visual.Avatar.ClearCache();
+        Visual.BallChargeFx.ClearCache();
+        Visual.ImpactFx.ClearCache();
+        Visual.ImpactExtras.ClearCache();
+        Visual.BallFx.ClearCache();
+        Visual.Explosion.ClearCache();
+        Visual.Juice.ClearCache();
+        Visual.PickupBeacon.ClearCache();
+        Gameplay.Ball.ClearCache();
+        Gameplay.DesktopPlayer.ClearCache();
         Audio.Sfx.ClearCache();
     }
 

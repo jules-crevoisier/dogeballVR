@@ -16,36 +16,38 @@ public partial class MenuBackdrop : Node3D
     Vector3 ballFrom, ballTo;
     Avatar? hero, rival;
 
-    static readonly Vector3 CamPos = new(-0.5f, 3.8f, -9.6f);
-    static readonly Vector3 LookTarget = new(0.5f, 1.2f, 2.5f);
+    static readonly Vector3 CamPos = new(-0.2f, 2.7f, -9.2f);
+    static readonly Vector3 LookTarget = new(0.2f, 1.35f, 1.5f);
 
     public override void _Ready()
     {
+        var heroTarget = new Vector3(2.25f, 1.4f, -4.6f);
         var path = "res://maps/solaris_dome.json";
         if (FileAccess.FileExists(path))
         {
             var map = MapData.Load(path);
             var arena = ArenaBuilder.Build(map, -1, true);
             AddChild(arena.Root);
-            ClearShot(arena.Root, CamPos, new Vector3(-2.8f, 1.2f, -9.9f));
-            // Distributeur juste devant la caméra : son plot hexagonal faisait une grosse dalle grise plate au premier plan.
+            ClearShot(arena.Root, CamPos, heroTarget);
             foreach (var n in arena.Root.FindChildren("*", "", true, false))
-                if (n is PickupBeacon pb && pb.GetParent() is Node3D stand && stand.GlobalPosition.DistanceTo(CamPos) < 7f) stand.Visible = false;
+                if (n is PickupBeacon pb && pb.GetParent() is Node3D stand && stand.GlobalPosition.DistanceTo(CamPos) < 7.5f) stand.Visible = false;
         }
 
-        // Héros orange au premier plan, de trois quarts, balle levée derrière la tête.
-        hero = Avatar.Create(0, false);
+        // 4 héros distincts (Riko, Nova, Bo, Kai) : id 0..3
+        hero = Avatar.Create(0, false, 0);
+        hero.TrackHands = true;
         AddChild(hero);
-        // Rival bleu plus loin, mains en avant pour attraper.
-        rival = Avatar.Create(1, false);
+        rival = Avatar.Create(1, false, 1);
+        rival.TrackHands = false;
         AddChild(rival);
-        // Coéquipiers flous au fond.
-        var mate = Avatar.Create(0, false);
+        var mate = Avatar.Create(0, false, 2);
+        mate.TrackHands = false;
         AddChild(mate);
-        mate.Pose(new Vector3(-5.4f, 1.6f, 1.6f), Mathf.DegToRad(165), new Vector3(-5.8f, 1.0f, 1.3f), new Vector3(-5.0f, 1.1f, 1.2f));
-        var other = Avatar.Create(1, false);
+        mate.Pose(new Vector3(-4.8f, 1.6f, 2.2f), Mathf.DegToRad(-74), new Vector3(-5.1f, 1.0f, 1.8f), new Vector3(-4.5f, 1.1f, 2.5f));
+        var other = Avatar.Create(1, false, 3);
+        other.TrackHands = false;
         AddChild(other);
-        other.Pose(new Vector3(5.0f, 1.6f, 4.5f), Mathf.DegToRad(150), new Vector3(4.6f, 1.0f, 4.3f), new Vector3(5.4f, 1.0f, 4.4f));
+        other.Pose(new Vector3(4.8f, 1.6f, 4.2f), Mathf.DegToRad(42), new Vector3(4.5f, 1.0f, 3.8f), new Vector3(5.1f, 1.0f, 4.5f));
 
         ball = ModelLibrary.Instance("balle_normale");
         if (ball == null)
@@ -56,44 +58,29 @@ public partial class MenuBackdrop : Node3D
         AddChild(ball);
         held = ModelLibrary.Instance("balle_normale") ?? new MeshInstance3D { Mesh = new SphereMesh { Radius = 0.15f, Height = 0.3f }, MaterialOverride = Materials.Flat(Palette.BallCore) };
         AddChild(held);
-        // Au fond, le rival et un coéquipier orange s'échangent des tirs.
-        ballFrom = new Vector3(-5.2f, 1.5f, 1.0f);
-        ballTo = new Vector3(-6.3f, 1.4f, -3.4f);
+        ballFrom = new Vector3(-4.5f, 1.5f, 2.0f);
+        ballTo = new Vector3(1.8f, 1.45f, 0.5f);
 
-        // Personnages animés (modèles riggés) : le héros célèbre en boucle ; la balle jonglée ne sert qu'aux anciens modèles sans squelette.
-        if (hero.FindChild("AnimationPlayer", true, false) is AnimationPlayer ap && ap.HasAnimation("Celebration"))
-        {
-            ap.GetAnimation("Celebration").LoopMode = Animation.LoopModeEnum.Linear;
-            hero.PlayAction("Celebration", double.MaxValue);
-            held.Visible = false;
-        }
-        // Au fond, plus personne au repos (le « Repos » du modèle est presque une pose en A, figée de loin) : chacun enchaîne
-        // des gestes calés sur la balle. Le coéquipier lance quand elle part, le rival attrape quand elle arrive, et entre deux,
-        // ils restent fléchis, prêts (milieu de l'esquive, tenu). Le troisième esquive puis attrape à contretemps.
-        Choreograph(mate, (Cycle - ThrowRelease, "Lancer", 0.26), (1.0, "Esquive", 0.22));
-        Choreograph(rival, (Flight - CatchAt, "Attrape", 0.24), (0.5, "Esquive", 0.22));
-        Choreograph(other, (0.6, "Esquive", 0.22), (2.0, "Attrape", 0.24));
+        Choreograph(mate, (Cycle - ThrowRelease, "Lancer", 0.28), (1.0, "Armer", 0.30));
+        Choreograph(rival, (Flight - CatchAt, "Attrape", 0.28), (0.6, "Repos", 0.30));
+        Choreograph(other, (0.6, "Armer", 0.28), (2.0, "Attrape", 0.28));
 
-        camera = new Camera3D { Fov = 62f, Current = true, Near = 0.05f };
+        camera = new Camera3D { Fov = 58f, Current = true, Near = 0.05f };
         AddChild(camera);
         PoseAll(0);
     }
 
-    const double Cycle = 3.2, Flight = 2.4;          // un tir toutes les 3,2 s, 2,4 s de vol
-    const double ThrowRelease = 0.07, CatchAt = 0.07;  // instant du lâcher dans « Lancer », de la prise dans « Attrape » (tenus au plus fort du suivi, de l'esquive et de l'amorti)
+    const double Cycle = 3.2, Flight = 2.4;
+    const double ThrowRelease = 0.07, CatchAt = 0.07;
 
     readonly System.Collections.Generic.List<(AnimationPlayer ap, (double at, string anim, double hold)[] cues)> loops = new();
 
-    /// <summary>
-    /// Gestes joués à des instants fixes du cycle de la balle, chacun figé à l'instant « hold » jusqu'au suivant : les
-    /// animations du modèle finissent toutes droites, bras le long du corps, et l'on veut des joueurs en action.
-    /// </summary>
     void Choreograph(Avatar a, params (double at, string anim, double hold)[] cues)
     {
         if (a.FindChild("AnimationPlayer", true, false) is not AnimationPlayer ap) return;
         foreach (var (_, anim, _) in cues) if (!ap.HasAnimation(anim)) return;
-        a.PlayAction(cues[^1].anim, double.MaxValue);   // l'Avatar ne reprend plus la main (repos ou course)
-        ap.SpeedScale = 0f;                              // le temps de l'animation est fixé ici, image par image
+        a.PlayAction(cues[^1].anim, double.MaxValue);
+        ap.SpeedScale = 0f;
         System.Array.Sort(cues, (x, y) => x.at.CompareTo(y.at));
         loops.Add((ap, cues));
     }
@@ -103,7 +90,7 @@ public partial class MenuBackdrop : Node3D
         double p = time % Cycle;
         foreach (var (ap, cues) in loops)
         {
-            var (at, anim, hold) = cues[^1];   // avant le premier repère : le dernier geste du cycle précédent continue
+            var (at, anim, hold) = cues[^1];
             foreach (var c in cues) if (c.at <= p) (at, anim, hold) = c;
             double since = Mathf.PosMod(p - at, Cycle);
             if (ap.AssignedAnimation != anim) ap.Play(anim);
@@ -114,24 +101,24 @@ public partial class MenuBackdrop : Node3D
     void PoseAll(double time)
     {
         float s = Mathf.Sin((float)time * 1.3f);
-        // Héros de trois quarts face caméra, à droite de l'écran : il sautille et jongle avec sa balle, prêt à tirer.
-        float hop = Mathf.Abs(Mathf.Sin((float)time * 3.4f)) * 0.05f;
-        var heroHead = new Vector3(-2.8f, 1.6f + hop + 0.02f * s, -9.9f);
-        var yaw = Mathf.DegToRad(-45 + 6 * Mathf.Sin((float)time * 0.7f));
+        // Héros Riko bien visible au tiers gauche (+X quand la caméra regarde +Z) pour laisser la carte ARÈNE en bas à droite totalement libre.
+        float hop = Mathf.Abs(Mathf.Sin((float)time * 3.4f)) * 0.04f;
+        var heroHead = new Vector3(2.25f, 1.60f + hop + 0.02f * s, -4.6f);
+        var yaw = Mathf.DegToRad(26f + 5f * Mathf.Sin((float)time * 0.7f));
         var basis = new Basis(Vector3.Up, yaw);
-        float u = (float)(time % 1.3 / 1.3);                     // un lancer-rattraper par cycle
-        float dip = u < 0.15f ? Mathf.Sin(u / 0.15f * Mathf.Pi) : 0f;   // la main plonge puis pousse la balle
-        var rightHand = heroHead + basis * new Vector3(0.38f, 0.05f - 0.12f * dip, 0.28f);
-        var leftHand = heroHead + basis * new Vector3(-0.42f, -0.28f + 0.04f * s, 0.32f);   // garde haute, poing vers l'adversaire
+        float u = (float)(time % 1.3 / 1.3);
+        float dip = u < 0.15f ? Mathf.Sin(u / 0.15f * Mathf.Pi) : 0f;
+        var rightHand = heroHead + basis * new Vector3(0.30f, -0.22f - 0.08f * dip, -0.32f);
+        var leftHand = heroHead + basis * new Vector3(-0.34f, -0.34f + 0.04f * s, -0.24f);
         hero!.Pose(heroHead, yaw, leftHand, rightHand);
         if (held != null && held.Visible)
         {
             float air = u > 0.12f ? Mathf.Sin((u - 0.12f) / 0.88f * Mathf.Pi) : 0f;
-            held.GlobalPosition = rightHand + Vector3.Up * (0.18f + 0.55f * air);
+            held.GlobalPosition = rightHand + Vector3.Up * (0.16f + 0.42f * air);
             held.Rotation = new Vector3((float)time * 5f, (float)time * 2f, 0);
         }
-        var rivalHead = new Vector3(-6.3f, 1.5f + 0.03f * Mathf.Sin((float)time * 1.7f + 1f), -3.6f);
-        rival!.Pose(rivalHead, Mathf.DegToRad(-20), rivalHead + new Vector3(-0.3f, -0.35f, 0.45f), rivalHead + new Vector3(0.3f, -0.35f, 0.45f));
+        var rivalHead = new Vector3(2.0f, 1.55f + 0.03f * Mathf.Sin((float)time * 1.7f + 1f), 0.5f);
+        rival!.Pose(rivalHead, Mathf.DegToRad(105f), rivalHead + new Vector3(-0.45f, -0.35f, -0.25f), rivalHead + new Vector3(-0.25f, -0.35f, 0.35f));
     }
 
     /// <summary>Cache le décor posé entre la caméra et le héros (borne, muret) : l'image du menu doit rester dégagée.</summary>

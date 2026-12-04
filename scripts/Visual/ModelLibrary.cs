@@ -23,7 +23,8 @@ public static class ModelLibrary
         }
         if (!ResourceLoader.Exists(path)) return null;
         var node = ResourceLoader.Load<PackedScene>(path)?.Instantiate<Node3D>();
-        if (node != null && toon) KcShaders.Apply(node, withOutline: name.StartsWith("avatar_") || name == "main");
+        bool isChar = name.StartsWith("avatar_") || name == "main";
+        if (node != null && toon) KcShaders.Apply(node, withOutline: isChar, isCharacter: isChar);
         return node;
     }
 }

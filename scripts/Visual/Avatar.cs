@@ -87,25 +87,28 @@ public partial class Avatar : Node3D
     static ulong frameBallsAt = ulong.MaxValue;
 
     MeshInstance3D? blob;
-    float blobGround;
+    float blobGround, dynRoll, dynPitch, squashPop;
+    bool wasAirborneAvatar;
     static StandardMaterial3D? blobMat;
 
+    public static void ClearCache() => blobMat = null;
+
     /// <summary>Ombre portée simple : disque au dégradé radial sombre, posé à plat sous les pieds.</summary>
-    static MeshInstance3D BlobShadow()
+    static MeshInstance3D BlobShadow(bool quest)
     {
         blobMat ??= new StandardMaterial3D
         {
             ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            AlbedoColor = new Color(0.05f, 0.05f, 0.12f, 0.55f), CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+            AlbedoColor = new Color(0.05f, 0.06f, 0.14f, quest ? 0.55f : 0.24f), CullMode = BaseMaterial3D.CullModeEnum.Disabled,
             AlbedoTexture = new GradientTexture2D
             {
-                Gradient = new Gradient { Offsets = new[] { 0f, 0.55f, 1f }, Colors = new[] { new Color(1, 1, 1, 1), new Color(1, 1, 1, 0.6f), new Color(1, 1, 1, 0) } },
+                Gradient = new Gradient { Offsets = new[] { 0f, 0.5f, 1f }, Colors = new[] { new Color(1, 1, 1, 1), new Color(1, 1, 1, 0.5f), new Color(1, 1, 1, 0) } },
                 Fill = GradientTexture2D.FillEnum.Radial, FillFrom = new Vector2(0.5f, 0.5f), FillTo = new Vector2(0.5f, 0f), Width = 64, Height = 64,
             },
         };
         return new MeshInstance3D
         {
-            Name = "OmbreSimple", Mesh = new PlaneMesh { Size = new Vector2(0.9f, 0.9f) }, MaterialOverride = blobMat,
+            Name = "OmbreSimple", Mesh = new PlaneMesh { Size = new Vector2(0.85f, 0.85f) }, MaterialOverride = blobMat,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, TopLevel = true,
         };
     }
@@ -128,8 +131,8 @@ public partial class Avatar : Node3D
     }
 
     /// <summary>
-    /// Renforce la lisibilité d'équipe sur les mannequins riggés (20 m) : la tenue grise prend une teinte sportive franche
-    /// de son équipe (orange / bleu) et les bandes néon gagnent en éclat, tout en restant légère sur Quest (0 draw call en plus).
+    /// Préserve les matériaux PBR texturés / peints des nouveaux héros sculptés (pattern 8/9 ou AlbedoTexture) ;
+    /// ne teinte plus par-dessus qu'en dernier recours sur un mannequin gris brut non texturé.
     /// </summary>
     static void TintRiggedAvatar(Node3D rigged, int team, bool bot)
     {
@@ -137,23 +140,7 @@ public partial class Avatar : Node3D
         var jerseyCol = team == 0
             ? new Color("d94f14").Lerp(new Color("3a3f50"), bot ? 0.28f : 0.16f)
             : new Color("1678d6").Lerp(new Color("2e3c54"), bot ? 0.28f : 0.16f);
-        var jersey = new StandardMaterial3D
-        {
-            AlbedoColor = jerseyCol,
-            Roughness = 0.52f,
-            Metallic = 0.12f,
-            RimEnabled = true,
-            Rim = 0.45f,
-            RimTint = 0.65f,
-        };
-        var accent = new StandardMaterial3D
-        {
-            AlbedoColor = teamCol.Lerp(Colors.White, 0.25f),
-            EmissionEnabled = true,
-            Emission = teamCol,
-            EmissionEnergyMultiplier = 1.6f,
-            Roughness = 0.35f,
-        };
+        StandardMaterial3D? jersey = null, accent = null;
         foreach (var n in rigged.FindChildren("*", "MeshInstance3D", true, false))
         {
             if (n is not MeshInstance3D mi || mi.Mesh == null) continue;
@@ -161,11 +148,25 @@ public partial class Avatar : Node3D
             for (int i = 0; i < count; i++)
             {
                 var mat = mi.GetActiveMaterial(i);
+                if (mat is ShaderMaterial sm)
+                {
+                    int pat = sm.GetShaderParameter("pattern").AsInt32();
+                    if (pat is 8 or 9) continue;   // héros PBR sculptés & texturés : on garde toutes leurs matières intactes !
+                }
+                if (mat is BaseMaterial3D bm && bm.AlbedoTexture != null) continue;
+
+                jersey ??= new StandardMaterial3D
+                {
+                    AlbedoColor = jerseyCol, Roughness = 0.52f, Metallic = 0.12f,
+                    RimEnabled = true, Rim = 0.45f, RimTint = 0.65f,
+                };
+                accent ??= new StandardMaterial3D
+                {
+                    AlbedoColor = teamCol.Lerp(Colors.White, 0.25f), EmissionEnabled = true, Emission = teamCol,
+                    EmissionEnergyMultiplier = 1.6f, Roughness = 0.35f,
+                };
                 string name = (mat?.ResourceName ?? "").ToLowerInvariant();
-                if (name.Contains("neon") || name.Contains("equipe") || name.Contains("accent"))
-                    mi.SetSurfaceOverrideMaterial(i, accent);
-                else
-                    mi.SetSurfaceOverrideMaterial(i, jersey);
+                mi.SetSurfaceOverrideMaterial(i, name.Contains("neon") || name.Contains("equipe") || name.Contains("accent") ? accent : jersey);
             }
         }
     }
@@ -201,7 +202,7 @@ public partial class Avatar : Node3D
             avatar.RightHand = new Node3D { Name = "RightHand" };
             avatar.torso = new Node3D { Name = "Torso" };
             foreach (var n in new[] { avatar.Head, avatar.LeftHand, avatar.RightHand, avatar.torso }) avatar.AddChild(n);
-            if (ModelLibrary.Quest) avatar.AddChild(avatar.blob = BlobShadow());   // Quest : ni ombres ni SSAO, sans tache sombre le perso flotte
+            avatar.AddChild(avatar.blob = BlobShadow(ModelLibrary.Quest));
             avatar.Pose(new Vector3(0, 1.6f, 0), 0f, new Vector3(-0.35f, 1.0f, -0.2f), new Vector3(0.35f, 1.0f, -0.2f));
             return avatar;
         }
@@ -506,7 +507,21 @@ public partial class Avatar : Node3D
             floorY = floor;
             lastYaw = yaw;
             UpdateBodyYaw(yaw, left, right, head, dt);
-            body.Rotation = new Vector3(0, bodyYaw, 0);
+            Vector3 flatVel = dt > 1e-4f && lastHead != Vector3.Zero ? flat / dt : Vector3.Zero;
+            if (flatVel.LengthSquared() > 144f) flatVel = flatVel.Normalized() * 12f;
+            var localVel = new Basis(Vector3.Up, -bodyYaw) * flatVel;
+            bool canTilt = speed > 0.45f && !KoPlaying && !airborne && IkEnabled;
+            float tRoll = canTilt ? Mathf.Clamp(-localVel.X * 0.018f, -0.09f, 0.09f) : 0f;
+            float tPitch = canTilt ? Mathf.Clamp(localVel.Z * 0.012f, -0.06f, 0.06f) : 0f;
+            float tiltLerp = dt > 0f ? 1f - Mathf.Exp(-10f * dt) : 1f;
+            dynRoll = Mathf.Lerp(dynRoll, tRoll, tiltLerp);
+            dynPitch = Mathf.Lerp(dynPitch, tPitch, tiltLerp);
+            if (!canTilt)
+            {
+                if (Mathf.Abs(dynRoll) < 1e-4f) dynRoll = 0f;
+                if (Mathf.Abs(dynPitch) < 1e-4f) dynPitch = 0f;
+            }
+            body.Rotation = new Vector3(dynPitch, bodyYaw, dynRoll);
             if (IkEnabled && ik != null) bodyBase = PlaceFeet(head, dt);
             else
             {
@@ -543,12 +558,19 @@ public partial class Avatar : Node3D
         float above = head.Y - floorY;
         if (playerId >= 0) MeasureStanding(above, dt);   // menu et podium : personnages à la taille du modèle
         modelScale = Mathf.MoveToward(modelScale, Mathf.Clamp(standing / headHeight, MinScale, MaxScale), dt * 0.5f);
-        body!.Scale = Vector3.One * modelScale;
         float rise = above - standing;
         float fall = -rise - CrouchDeadZone;
         float range = MaxCrouchDrop * standing / headHeight;   // descente de tête que l'accroupi du modèle sait montrer
         crouchDrop = fall > 0f ? Mathf.Min(fall, range) * headHeight * modelScale / standing : 0f;
         airborne = rise > 0.04f;
+        if (wasAirborneAvatar && !airborne && climb < -0.5f && IkEnabled && !KoPlaying)
+            squashPop = Mathf.Clamp(-climb * 0.045f, 0.06f, 0.15f);
+        wasAirborneAvatar = airborne;
+        squashPop = KoPlaying || !IkEnabled ? 0f : Mathf.MoveToward(squashPop, 0f, dt * 1.1f);
+        float sq = squashPop > 0.001f ? Mathf.Sin(squashPop * 18f) * squashPop * 0.6f : 0f;
+        body!.Scale = sq != 0f
+            ? new Vector3(modelScale * (1f + sq * 0.55f), modelScale * (1f - sq), modelScale * (1f + sq * 0.55f))
+            : Vector3.One * modelScale;
         float feet = floorY + (airborne ? rise - 0.04f : fall > range ? range - fall : 0f);
         // Buste penché (valeur lissée de l'IK) : la tête du modèle avance, le corps recule de la moitié pour la garder au-dessus
         // de la vraie tête sans éloigner les mains réseau.

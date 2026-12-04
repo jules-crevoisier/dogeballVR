@@ -31,9 +31,38 @@ KINDS = {
     "orange_equipe": ("#FF6A1A", "#FF6A1A", "uni"),
     "bleu_equipe": ("#6CC8FF", "#6CC8FF", "uni"),
     "herbe": ("#4E8F4A", "#3F7A3E", "bruit"),
+    "feuillage": ("#4E8F4A", "#3F7A3E", "bruit"),
+    "caoutchouc": ("#5A6072", "#444A5B", "bruit"),
+    "tissu": ("#A8B0C2", "#8890A4", "bruit"),
     "tuyau": ("#FF7A2E", "#FF7A2E", "uni"),
 }
-NEON = {"neon_cyan": "#37E8FF", "neon_orange": "#FF8A2A", "neon_rose": "#FF3FB5", "neon_jaune": "#FFE34D", "neon_vert": "#6CFF6A"}
+NEON = {
+    "neon_cyan": "#37E8FF",
+    "neon_orange": "#FF8A2A",
+    "neon_bleu": "#1995FF",
+    "neon_rose": "#FF3FB5",
+    "neon_jaune": "#FFE34D",
+    "neon_vert": "#6CFF6A",
+}
+
+_PBR_PROPS = {
+    "metal_bleu": (0.36, 0.42),
+    "metal_sombre": (0.38, 0.45),
+    "capuchon": (0.42, 0.35),
+    "peinture_blanche": (0.45, 0.05),
+    "caoutchouc": (0.62, 0.04),
+    "bois": (0.70, 0.0),
+    "feuillage": (0.72, 0.0),
+    "herbe": (0.72, 0.0),
+    "tissu": (0.80, 0.0),
+    "fenetres": (0.16, 0.22),
+    "beton": (0.82, 0.0),
+    "beton_clair": (0.78, 0.0),
+    "beton_zone": (0.80, 0.0),
+    "asphalte": (0.78, 0.0),
+    "brique": (0.84, 0.0),
+    "brique_jaune": (0.84, 0.0),
+}
 
 
 def _principled(m):
@@ -49,7 +78,53 @@ def _principled(m):
     return nt, b
 
 
+def glass_mat(name="verre_stade", color="#9CD8FF", alpha=0.16, roughness=0.06, metallic=0.12):
+    """Matériau de verre translucide préservé tel quel par KcShaders.Apply (nom contenant 'verre', alpha < 0.98)."""
+    if name in bpy.data.materials:
+        return bpy.data.materials[name]
+    m = bpy.data.materials.new(name)
+    nt, b = _principled(m)
+    rgba = hex_rgba(color)
+    b.inputs["Base Color"].default_value = rgba
+    b.inputs["Roughness"].default_value = roughness
+    b.inputs["Metallic"].default_value = metallic
+    b.inputs["Alpha"].default_value = alpha
+    if "IOR" in b.inputs:
+        b.inputs["IOR"].default_value = 1.48
+    if hasattr(m, "blend_method"):
+        m.blend_method = "BLEND"
+    m.diffuse_color = (rgba[0], rgba[1], rgba[2], alpha)
+    return m
+
+
+def prepare_gltf_materials():
+    """Simplifie les matériaux procéduraux kmat avant export .glb pour que glTF conserve BaseColor/Roughness/Metallic exacts."""
+    for m in bpy.data.materials:
+        name = m.name.split(".")[0]
+        if name not in KINDS or not m.use_nodes:
+            continue
+        nt = m.node_tree
+        b = next((n for n in nt.nodes if n.type == "BSDF_PRINCIPLED"), None)
+        if not b:
+            continue
+        c1, c2, pat = KINDS[name]
+        rgba = hex_rgba(c1)
+        for lk in list(b.inputs["Base Color"].links):
+            nt.links.remove(lk)
+        b.inputs["Base Color"].default_value = rgba
+        rough, metal = _PBR_PROPS.get(name, (0.80, 0.0))
+        b.inputs["Roughness"].default_value = rough
+        b.inputs["Metallic"].default_value = metal
+        if pat == "fenetres":
+            for lk in list(b.inputs["Emission Color"].links):
+                nt.links.remove(lk)
+            b.inputs["Emission Color"].default_value = hex_rgba(c2)
+            b.inputs["Emission Strength"].default_value = 0.35
+
+
 def kmat(kind):
+    if isinstance(kind, bpy.types.Material):
+        return kind
     name = kind
     if name in bpy.data.materials:
         return bpy.data.materials[name]
@@ -66,6 +141,9 @@ def kmat(kind):
     a, bb = hex_rgba(c1), hex_rgba(c2)
     m.diffuse_color = a
     b.inputs["Base Color"].default_value = a
+    rough, metal = _PBR_PROPS.get(kind, (0.80, 0.0))
+    b.inputs["Roughness"].default_value = rough
+    b.inputs["Metallic"].default_value = metal
     coord = nt.nodes.new("ShaderNodeTexCoord")
     geo = nt.nodes.new("ShaderNodeNewGeometry")
 
