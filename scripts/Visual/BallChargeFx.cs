@@ -31,6 +31,28 @@ public partial class BallChargeFx : Node3D
     double t;
     readonly RandomNumberGenerator rng = new();
 
+    static ArrayMesh? streakMesh;
+
+    public static void ClearCache() { glowTex = null; streakMesh = null; }
+
+    static ArrayMesh StreakMesh()
+    {
+        // Faisceau losange 3D effilé (tête et queue pointues) pour des étincelles nettes sans blocs rectangulaires
+        var v = new Vector3[]
+        {
+            new(0, 0.08f, 0), new(0, -0.08f, 0),
+            new(0.011f, 0, 0), new(-0.011f, 0, 0), new(0, 0, 0.011f), new(0, 0, -0.011f),
+        };
+        int[] idx = { 0,2,4, 0,4,3, 0,3,5, 0,5,2, 1,4,2, 1,3,4, 1,5,3, 1,2,5 };
+        var arr = new Godot.Collections.Array();
+        arr.Resize((int)Mesh.ArrayType.Max);
+        arr[(int)Mesh.ArrayType.Vertex] = v;
+        arr[(int)Mesh.ArrayType.Index] = idx;
+        var m = new ArrayMesh();
+        m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr);
+        return m;
+    }
+
     public override void _Ready()
     {
         TopLevel = true;
@@ -59,19 +81,21 @@ public partial class BallChargeFx : Node3D
         AddChild(glow);
         sparkMat = new StandardMaterial3D
         {
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true, CullMode = BaseMaterial3D.CullModeEnum.Disabled,
-            DistanceFadeMode = BaseMaterial3D.DistanceFadeModeEnum.PixelDither, DistanceFadeMinDistance = 0.6f, DistanceFadeMaxDistance = 1.6f,
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            BlendMode = BaseMaterial3D.BlendModeEnum.Add, VertexColorUseAsAlbedo = true, CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+            DistanceFadeMode = BaseMaterial3D.DistanceFadeModeEnum.PixelAlpha, DistanceFadeMinDistance = 0.6f, DistanceFadeMaxDistance = 1.6f,
         };
         var fade = new Curve();
         fade.AddPoint(new Vector2(0, 1f));
         fade.AddPoint(new Vector2(1, 0f));
+        streakMesh ??= StreakMesh();
         sparks = new CpuParticles3D
         {
             Amount = 24, Lifetime = 0.35, Emitting = false, LocalCoords = false,
             EmissionShape = CpuParticles3D.EmissionShapeEnum.Sphere, EmissionSphereRadius = 0.2f,
             Direction = Vector3.Up, Spread = 180f, InitialVelocityMin = 1.2f, InitialVelocityMax = 3f, Gravity = new Vector3(0, -2f, 0),
             ScaleAmountCurve = fade, ParticleFlagAlignY = true, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            Mesh = new BoxMesh { Size = new Vector3(0.02f, 0.11f, 0.02f) }, MaterialOverride = sparkMat,
+            Mesh = streakMesh, MaterialOverride = sparkMat,
         };
         AddChild(sparks);
     }

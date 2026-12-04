@@ -56,57 +56,114 @@ public static class ArenaBuilder
         return new Result(root, platforms);
     }
 
-    /// <summary>Ciel, soleil et brume d'une ambiance : chaque carte a son heure et sa palette (la jouabilité ne change pas).</summary>
-    record Mood(string Top, string Horizon, string Ground, string Sun, float SunEnergy, Vector3 SunRot, string Fog, float FogDensity,
-                float Ambient, float Glow, float Saturation, float Exposure);
+    /// <summary>Ciel, soleil et brume d'une ambiance : contraste pictural chaud/froid propre à chaque carte (jouabilité inchangée).</summary>
+    record Mood(string Top, string Horizon, string Ground, string Sun, float SunEnergy, Vector3 SunRot, string Fill, float FillEnergy,
+                string Fog, float FogDensity, float Ambient, float Glow, float Saturation, float Exposure);
 
     static readonly Dictionary<string, Mood> Moods = new()
     {
-        // Croix Néon : plein jour, ciel bleu, brume douce qui détache l'arène et les balles des immeubles du fond
-        ["jour"] = new("4C8DE8", "FFE3CA", "EBCDB4", "FFF0DE", 1.42f, new Vector3(-48, -35, 0), "E8DFD6", 0.0105f, 0.5f, 0.45f, 1.05f, 0.88f),
-        // Fosse croisée, chantier : fin d'après-midi dorée, soleil rasant
-        ["chantier"] = new("5A86D0", "FFC27A", "E8B98C", "FFC77A", 1.55f, new Vector3(-28, -70, 0), "F0CAA0", 0.0115f, 0.5f, 0.5f, 1.18f, 0.9f),
-        // Tour 4v4, gratte-ciel : coucher de soleil rose et orange, contre-jour
-        ["coucher"] = new("2E3A8C", "FF7F5A", "D8706A", "FF915A", 1.35f, new Vector3(-10, 150, 0), "FF8E7A", 0.012f, 0.55f, 0.6f, 1.22f, 0.95f),
-        // Néon Court, marché de nuit : lune froide, néons et guirlandes qui font la lumière
-        ["nuit"] = new("070B24", "26295E", "1B1D3A", "9DB0FF", 0.45f, new Vector3(-55, 30, 0), "1E2350", 0.012f, 0.75f, 0.9f, 1.2f, 1.05f),
-        // La Fosse, port : matin brumeux, lumière blanche et douce
-        ["brume"] = new("7E9FC6", "D9E1E8", "B9C3CC", "FFF0DA", 1.2f, new Vector3(-24, -140, 0), "C9D4DF", 0.013f, 0.6f, 0.35f, 0.95f, 0.95f),
+        // Solaris Dome / Croix Néon : ciel cobalt limpide, soleil doré net, ombre débouchée bleu-lavande
+        ["jour"] = new("3575DC", "FFD7B2", "7B7FA8", "FFF0D4", 1.58f, new Vector3(-42, -38, 0), "86AEFF", 0.34f, "DCD8E4", 0.0068f, 0.42f, 0.50f, 1.12f, 0.94f),
+        // Helios Concourse / Fosse croisée : fin d'après-midi ambrée, lumière rasante dramatique et ombres violet-ardoise
+        ["chantier"] = new("3E6BC4", "FFB86B", "7E6A8E", "FFC575", 1.68f, new Vector3(-28, -68, 0), "8AA6F0", 0.36f, "ECC4A4", 0.0085f, 0.44f, 0.55f, 1.18f, 0.95f),
+        // Tour 4v4 : crépuscule cuivre & magenta avec rim froid violet
+        ["coucher"] = new("242F7D", "FF7852", "6F5076", "FF8B58", 1.50f, new Vector3(-14, 148, 0), "8292FA", 0.42f, "F48674", 0.0095f, 0.48f, 0.65f, 1.24f, 0.98f),
+        // Néon Court, marché de nuit : indigo profond, clair de lune argenté + guirlandes chaudes
+        ["nuit"] = new("070B26", "282D66", "1B1D3B", "9DB4FF", 0.55f, new Vector3(-52, 32, 0), "566ED8", 0.28f, "1E2452", 0.0098f, 0.62f, 0.92f, 1.22f, 1.06f),
+        // La Fosse : matin portuaire brumeux, lumière nacrée contrastée
+        ["brume"] = new("6A8FC2", "DCE4EC", "6D7B8E", "FFF0DA", 1.32f, new Vector3(-26, -135, 0), "94B6E0", 0.34f, "C7D3DF", 0.0105f, 0.50f, 0.40f, 1.02f, 0.96f),
     };
 
-    /// <summary>Ciel dégradé, brume, soleil : l'ambiance de la DA Knockout City, propre à chaque carte. Le glow n'est activé qu'au clavier-souris.</summary>
+    /// <summary>Ciel dégradé, brume, soleil et lumière de débouchage ciel-sol. Glow uniquement sur PC.</summary>
     internal static void AddKcEnvironment(Node3D root, bool pcProfile, string? ambiance = null)
     {
         var m = Moods.TryGetValue(ambiance ?? "jour", out var mood) ? mood : Moods["jour"];
         var sky = new ProceduralSkyMaterial
         {
-            SkyTopColor = new Color(m.Top), SkyHorizonColor = new Color(m.Horizon), SkyCurve = 0.18f,
-            GroundHorizonColor = new Color(m.Ground), GroundBottomColor = new Color("6B6470"),
-            SunAngleMax = 20f, SunCurve = 0.1f,
+            SkyTopColor = new Color(m.Top), SkyHorizonColor = new Color(m.Horizon), SkyCurve = 0.22f,
+            GroundHorizonColor = new Color(m.Ground), GroundBottomColor = new Color("3A3856"),
+            SunAngleMax = 18f, SunCurve = 0.08f,
         };
         var env = new Godot.Environment
         {
             BackgroundMode = Godot.Environment.BGMode.Sky,
             Sky = new Sky { SkyMaterial = sky },
             AmbientLightSource = Godot.Environment.AmbientSource.Sky,
-            // lumière : soleil fort, ambiance basse (volumes lisibles), ACES contrasté, brume qui repousse le fond
+            AmbientLightSkyContribution = 0.85f,
             AmbientLightEnergy = m.Ambient,
-            TonemapMode = Godot.Environment.ToneMapper.Aces, TonemapExposure = m.Exposure, TonemapWhite = 6f,
-            FogEnabled = true, FogLightColor = new Color(m.Fog), FogDensity = m.FogDensity, FogAerialPerspective = 0.65f, FogSkyAffect = 0.32f,
-            GlowEnabled = pcProfile, GlowIntensity = m.Glow, GlowBloom = 0f, GlowHdrThreshold = 1.3f,
-            SsaoEnabled = pcProfile, SsaoRadius = 1.2f, SsaoIntensity = 1.6f,
-            AdjustmentEnabled = true, AdjustmentSaturation = m.Saturation, AdjustmentContrast = 1.08f,
+            TonemapMode = Godot.Environment.ToneMapper.Aces, TonemapExposure = m.Exposure, TonemapWhite = 6.5f,
+            FogEnabled = true, FogLightColor = new Color(m.Fog), FogDensity = m.FogDensity, FogAerialPerspective = 0.60f, FogSkyAffect = 0.28f,
+            GlowEnabled = pcProfile, GlowIntensity = m.Glow, GlowBloom = 0.04f, GlowHdrThreshold = 1.25f,
+            AdjustmentEnabled = true, AdjustmentSaturation = m.Saturation, AdjustmentContrast = 1.10f,
         };
         root.AddChild(new WorldEnvironment { Environment = env });
         root.AddChild(new DirectionalLight3D
         {
+            Name = "SunKey",
             RotationDegrees = m.SunRot, LightEnergy = m.SunEnergy, LightColor = new Color(m.Sun),
-            ShadowEnabled = pcProfile, ShadowBias = 0.04f, ShadowNormalBias = 1.2f, ShadowBlur = 1.6f,
-            DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel4Splits, DirectionalShadowMaxDistance = 48f,   // Quest : pas d'ombres temps réel, faux contact au sol
+            ShadowEnabled = pcProfile, ShadowBias = 0.035f, ShadowNormalBias = 1.1f, ShadowBlur = 1.5f,
+            DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel4Splits, DirectionalShadowMaxDistance = 52f,
         });
-        if (ambiance == "nuit" && pcProfile)   // marché de nuit : la lumière chaude des guirlandes sur le terrain (sans ombres)
+        // Débouchage ciel froid à l'opposé du soleil : sculpte les ombres et empêche tout aplatissement sombre
+        root.AddChild(new DirectionalLight3D
+        {
+            Name = "SkyFill",
+            RotationDegrees = new Vector3(-32f, m.SunRot.Y + 155f, 0f),
+            LightEnergy = m.FillEnergy, LightColor = new Color(m.Fill), ShadowEnabled = false,
+        });
+        if (pcProfile) AddAirMotes(root, m.Sun);
+        if (ambiance == "nuit" && pcProfile)   // marché de nuit : lumière chaude des guirlandes sur le terrain
             foreach (var p in new[] { new Vector3(-9, 7.5f, -5), new Vector3(9, 7.5f, -5), new Vector3(-9, 7.5f, 5), new Vector3(9, 7.5f, 5), new Vector3(0, 7.5f, 0) })
-                root.AddChild(new OmniLight3D { Position = p, LightColor = new Color("FFC46A"), LightEnergy = 1.4f, OmniRange = 13f, OmniAttenuation = 0.8f });
+                root.AddChild(new OmniLight3D { Position = p, LightColor = new Color("FFC46A"), LightEnergy = 1.55f, OmniRange = 14f, OmniAttenuation = 0.75f });
+    }
+
+    static void AddAirMotes(Node3D root, string sunHex)
+    {
+        var grad = new GradientTexture2D
+        {
+            Width = 32,
+            Height = 32,
+            Fill = GradientTexture2D.FillEnum.Radial,
+            FillFrom = new Vector2(0.5f, 0.5f),
+            FillTo = new Vector2(0.5f, 0.0f),
+            Gradient = new Gradient
+            {
+                Colors = new[] { new Color(1f, 1f, 1f, 0.65f), new Color(1f, 1f, 1f, 0f) },
+                Offsets = new[] { 0f, 1f },
+            },
+        };
+        var motes = new CpuParticles3D
+        {
+            Name = "AirMotes",
+            Amount = 44,
+            Lifetime = 5.0f,
+            Preprocess = 2.0f,
+            EmissionShape = CpuParticles3D.EmissionShapeEnum.Box,
+            EmissionBoxExtents = new Vector3(16f, 4.5f, 12f),
+            Position = new Vector3(0, 4.5f, 0),
+            Direction = new Vector3(0.4f, 0.15f, 0.2f),
+            Spread = 35f,
+            Gravity = new Vector3(0f, 0.03f, 0f),
+            InitialVelocityMin = 0.15f,
+            InitialVelocityMax = 0.42f,
+            ScaleAmountMin = 0.4f,
+            ScaleAmountMax = 1.0f,
+            Color = new Color(sunHex, 0.35f),
+            Mesh = new QuadMesh { Size = new Vector2(0.06f, 0.06f) },
+            MaterialOverride = new StandardMaterial3D
+            {
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+                BillboardMode = BaseMaterial3D.BillboardModeEnum.Enabled,
+                BillboardKeepScale = true,
+                AlbedoTexture = grad,
+                VertexColorUseAsAlbedo = true,
+                NoDepthTest = false,
+            },
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        };
+        root.AddChild(motes);
     }
 
     static void HideFloorMeshes(Node3D root)
@@ -185,10 +242,29 @@ public static class ArenaBuilder
             var color = Palette.Team(zone?.Team ?? 0);
             var body = new StaticBody3D { Name = t.Id, Position = new Vector3(t.X, t.Sy / 2f, t.Z) };
             var blockSize = new Vector3(t.Sx, t.Sy, t.Sz);
-            Material blockLook = kc ? KcShaders.Toon(new Color("8C93AB"), new Color("757D97"), 2) : Materials.Grid(Palette.Indigo, color.Darkened(0.35f));
+            Material blockLook = kc ? KcShaders.Urban("beton") : Materials.Grid(Palette.Indigo, color.Darkened(0.35f));
             body.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = blockSize }, MaterialOverride = blockLook });
             body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = blockSize } });
-            if (kc) AddObstacleTrim(body, blockSize, false);
+            if (kc)
+            {
+                AddObstacleTrim(body, blockSize, false);
+                var pilMat = KcShaders.Urban("metal_sombre");
+                var cornicheMat = KcShaders.Urban("beton_clair");
+                foreach (float sx in new[] { -1f, 1f })
+                    foreach (float sz in new[] { -1f, 1f })
+                        body.AddChild(new MeshInstance3D
+                        {
+                            Mesh = new BoxMesh { Size = new Vector3(0.24f, t.Sy + 0.04f, 0.24f) },
+                            Position = new Vector3(sx * (t.Sx * 0.5f - 0.06f), 0f, sz * (t.Sz * 0.5f - 0.06f)),
+                            MaterialOverride = pilMat,
+                        });
+                body.AddChild(new MeshInstance3D
+                {
+                    Mesh = new BoxMesh { Size = new Vector3(t.Sx + 0.14f, 0.12f, t.Sz + 0.14f) },
+                    Position = new Vector3(0f, t.Sy * 0.5f - 0.06f, 0f),
+                    MaterialOverride = cornicheMat,
+                });
+            }
             root.AddChild(body);
             // Parapet : quatre murets fins sur le bord de la terrasse.
             const float th = 0.12f;
@@ -196,14 +272,24 @@ public static class ArenaBuilder
             {
                 var size = new Vector3(sx, t.ParapetHeight, sz);
                 var w = new StaticBody3D { Name = $"{t.Id}_parapet", Position = new Vector3(cx, t.Sy + t.ParapetHeight / 2f, cz) };
-                Material look = kc ? KcShaders.Toon(new Color("B4BAD2"), new Color("9AA1BE"), 2) : Materials.Flat(color.Darkened(0.2f));
+                Material look = kc ? KcShaders.Urban("beton_clair") : Materials.Flat(color.Darkened(0.2f));
                 w.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = size }, MaterialOverride = look });
-                if (kc)   // néon d'équipe sur le chapeau du muret : on voit de loin à qui est la terrasse
+                if (kc)   // chapeau métallique + néon fin d'équipe sur le muret
+                {
                     w.AddChild(new MeshInstance3D
                     {
-                        Mesh = new BoxMesh { Size = new Vector3(sx + 0.02f, 0.05f, sz + 0.02f) }, Position = new Vector3(0, t.ParapetHeight / 2f, 0),
-                        MaterialOverride = KcShaders.Toon(color, color, 0, 1f, 2.2f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                        Mesh = new BoxMesh { Size = new Vector3(sx + 0.04f, 0.06f, sz + 0.04f) },
+                        Position = new Vector3(0, t.ParapetHeight / 2f + 0.02f, 0),
+                        MaterialOverride = KcShaders.Urban("metal_sombre"),
                     });
+                    w.AddChild(new MeshInstance3D
+                    {
+                        Mesh = new BoxMesh { Size = new Vector3(sx + 0.02f, 0.035f, sz + 0.02f) },
+                        Position = new Vector3(0, t.ParapetHeight / 2f + 0.06f, 0),
+                        MaterialOverride = KcShaders.Toon(color, color, 0, 1f, 1.45f),
+                        CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                    });
+                }
                 w.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = size } });
                 root.AddChild(w);
             }
@@ -215,13 +301,23 @@ public static class ArenaBuilder
         foreach (var p in map.Pc.JumpPads)
         {
             var zone = map.Zones.Find(z => z.Id == p.Zone);
-            root.AddChild(new MeshInstance3D
+            if (kc && ModelLibrary.Instance("tremplin") is Node3D padModel)
             {
-                Name = p.Id,
-                Mesh = new CylinderMesh { TopRadius = p.Radius, BottomRadius = p.Radius, Height = 0.05f },
-                Position = new Vector3(p.X, 0.03f, p.Z),
-                MaterialOverride = Materials.Glow(Palette.Team(zone?.Team ?? 0), 1.2f),
-            });
+                padModel.Name = p.Id;
+                padModel.Position = new Vector3(p.X, 0.02f, p.Z);
+                padModel.Scale = Vector3.One * p.Radius;
+                root.AddChild(padModel);
+            }
+            else
+            {
+                root.AddChild(new MeshInstance3D
+                {
+                    Name = p.Id,
+                    Mesh = new CylinderMesh { TopRadius = p.Radius, BottomRadius = p.Radius, Height = 0.05f },
+                    Position = new Vector3(p.X, 0.03f, p.Z),
+                    MaterialOverride = Materials.Glow(Palette.Team(zone?.Team ?? 0), 1.2f),
+                });
+            }
         }
     }
 
@@ -243,6 +339,7 @@ public static class ArenaBuilder
     /// <param name="kc">Décor continu (DA Knockout City) : pas de dalles, contours ni textes de zone peints au sol ; les zones physiques ne sont marquées que par les limites en jeu.</param>
     static void AddZones(MapData map, Dictionary<int, Node3D> platforms, bool kc = false, bool pcProfile = true)
     {
+        bool liftActive = !(map.IsRing && pcProfile);
         foreach (var zone in map.Zones)
         {
             var root = platforms[zone.Id];
@@ -250,7 +347,7 @@ public static class ArenaBuilder
             var basis = new Basis(Vector3.Up, Mathf.DegToRad(zone.FacingDegrees));
             if (kc)
             {
-                if (zone.Lift != null) AddLift(root, map, zone, pcProfile);
+                if (zone.Lift != null && liftActive) AddLift(root, map, zone, kc, pcProfile);
                 continue;
             }
             // Dalle teintée un peu au-dessus du sol (sans collision : le sol sert de support).
@@ -267,7 +364,7 @@ public static class ArenaBuilder
             AddEdge(root, zone, basis, color, map.ZoneWidth, 0.06f, new Vector3(0, 0, map.ZoneDepth * 0.5f));
             AddEdge(root, zone, basis, color, 0.06f, map.ZoneDepth, new Vector3(-map.ZoneWidth * 0.5f, 0, 0));
             AddEdge(root, zone, basis, color, 0.06f, map.ZoneDepth, new Vector3(map.ZoneWidth * 0.5f, 0, 0));
-            if (zone.Lift != null) AddLift(root, map, zone, pcProfile);
+            if (zone.Lift != null && liftActive) AddLift(root, map, zone, kc, pcProfile);
             // Nom d'équipe peint au sol : lisible sous les pieds du joueur VR. Le joueur PC le voit de loin, rasant et illisible :
             // DesktopPlayer cache le groupe « zone_label ».
             var label = new Label3D
@@ -286,12 +383,13 @@ public static class ArenaBuilder
 
     /// <summary>Plateau qui monte avec le lift : dalle sous la zone (visible et solide seulement quand elle est haute) et pad rond.</summary>
     /// <param name="pcProfile">Faux en VR : le garde-corps devient une ligne au sol (voir plus bas).</param>
-    static void AddLift(Node3D platform, MapData map, ZoneDef zone, bool pcProfile = true)
+    static void AddLift(Node3D platform, MapData map, ZoneDef zone, bool kc = false, bool pcProfile = true)
     {
         var basis = new Basis(Vector3.Up, Mathf.DegToRad(zone.FacingDegrees));
+        var teamCol = Palette.Team(zone.Team);
         var size = new Vector3(map.ZoneWidth, 0.3f, map.ZoneDepth);
         var slab = new StaticBody3D { Name = "Plateau", Position = zone.Center + new Vector3(0, -0.17f, 0), Basis = basis };
-        slab.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = size }, MaterialOverride = Materials.Flat(Palette.Indigo) });
+        slab.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = size }, MaterialOverride = kc ? KcShaders.Urban("metal_sombre") : Materials.Flat(Palette.Indigo) });
         slab.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = size } });
         platform.AddChild(slab);
         // Garde-corps du bord avant (côté adverse) : 0,9 m, il retient les balles et sert d'appui visuel en hauteur.
@@ -303,23 +401,63 @@ public static class ArenaBuilder
         if (rail > 0f)
         {
             var railSize = new Vector3(map.ZoneWidth, rail, 0.06f);
-            var railing = new StaticBody3D { Name = "GardeCorps", Basis = basis, Position = zone.Center + basis * new Vector3(0, rail * 0.5f, -map.ZoneDepth * 0.5f) };
-            if (pcProfile) railing.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = railSize }, MaterialOverride = Materials.Glow(Palette.Team(zone.Team), 0.6f) });
+            var railing = new StaticBody3D { Name = "GardeCorps", Basis = basis, Position = zone.Center + basis * new Vector3(0, rail * 0.5f, -map.ZoneDepth * 0.5f), Visible = false, CollisionLayer = 0u };
+            if (pcProfile)
+            {
+                if (kc)
+                {
+                    var steel = KcShaders.Urban("metal_sombre");
+                    railing.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(map.ZoneWidth, 0.14f, 0.09f) }, Position = new Vector3(0, -rail * 0.5f + 0.07f, 0), MaterialOverride = steel });
+                    railing.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(map.ZoneWidth, 0.07f, 0.09f) }, Position = new Vector3(0, rail * 0.5f - 0.035f, 0), MaterialOverride = steel });
+                    railing.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(map.ZoneWidth, 0.03f, 0.10f) }, Position = new Vector3(0, rail * 0.5f + 0.01f, 0), MaterialOverride = KcShaders.Toon(teamCol, teamCol, 0, 1f, 1.3f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+                    int posts = Mathf.Max(2, Mathf.RoundToInt(map.ZoneWidth / 2.5f) + 1);
+                    for (int i = 0; i < posts; i++)
+                    {
+                        float px = Mathf.Lerp(-map.ZoneWidth * 0.5f + 0.08f, map.ZoneWidth * 0.5f - 0.08f, i / (float)(posts - 1));
+                        railing.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.08f, rail, 0.08f) }, Position = new Vector3(px, 0f, 0f), MaterialOverride = steel });
+                    }
+                    var glass = new StandardMaterial3D
+                    {
+                        AlbedoColor = new Color(teamCol, 0.22f),
+                        Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                        Roughness = 0.12f,
+                        Metallic = 0.15f,
+                        CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+                    };
+                    railing.AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(map.ZoneWidth - 0.12f, rail - 0.22f) }, MaterialOverride = glass, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+                }
+                else
+                {
+                    railing.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = railSize }, MaterialOverride = Materials.Glow(teamCol, 0.6f) });
+                }
+            }
             else
             {
-                railing.AddChild(new MeshInstance3D { Name = "LigneDeBord", Mesh = new BoxMesh { Size = new Vector3(map.ZoneWidth, 0.02f, 0.1f) }, Position = new Vector3(0, -rail * 0.5f + 0.01f, 0), MaterialOverride = Materials.Glow(Palette.Team(zone.Team), 0.6f) });
-                railing.AddChild(new MeshInstance3D { Name = "Voile", Mesh = new QuadMesh { Size = new Vector2(map.ZoneWidth, rail) }, MaterialOverride = Materials.Additive(new Color(Palette.Team(zone.Team), 0.12f)) });
+                railing.AddChild(new MeshInstance3D { Name = "LigneDeBord", Mesh = new BoxMesh { Size = new Vector3(map.ZoneWidth, 0.02f, 0.1f) }, Position = new Vector3(0, -rail * 0.5f + 0.01f, 0), MaterialOverride = Materials.Glow(teamCol, 0.6f) });
+                railing.AddChild(new MeshInstance3D { Name = "Voile", Mesh = new QuadMesh { Size = new Vector2(map.ZoneWidth, rail) }, MaterialOverride = Materials.Additive(new Color(teamCol, 0.12f)) });
             }
             railing.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = railSize } });
             platform.AddChild(railing);
         }
-        platform.AddChild(new MeshInstance3D
+        float padR = zone.Lift!.Pad.Radius;
+        if (kc)
         {
-            Name = "LiftPad",
-            Mesh = new CylinderMesh { TopRadius = zone.Lift!.Pad.Radius, BottomRadius = zone.Lift.Pad.Radius, Height = 0.03f },
-            Position = new Vector3(zone.Lift.Pad.X, 0.03f, zone.Lift.Pad.Z),
-            MaterialOverride = Materials.Glow(Palette.UiGrey, 1.2f),
-        });
+            var pad = new Node3D { Name = "LiftPad", Position = new Vector3(zone.Lift.Pad.X, 0.03f, zone.Lift.Pad.Z) };
+            pad.AddChild(new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = padR, BottomRadius = padR + 0.04f, Height = 0.04f }, MaterialOverride = KcShaders.Urban("caoutchouc") });
+            pad.AddChild(new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = padR * 0.80f, BottomRadius = padR * 0.82f, Height = 0.05f }, Position = new Vector3(0, 0.008f, 0), MaterialOverride = KcShaders.Urban("metal_sombre") });
+            pad.AddChild(new MeshInstance3D { Mesh = new TorusMesh { InnerRadius = padR * 0.78f, OuterRadius = padR * 0.90f, Rings = 24, RingSegments = 12 }, Position = new Vector3(0, 0.032f, 0), MaterialOverride = Materials.Glow(teamCol, 0.9f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+            platform.AddChild(pad);
+        }
+        else
+        {
+            platform.AddChild(new MeshInstance3D
+            {
+                Name = "LiftPad",
+                Mesh = new CylinderMesh { TopRadius = padR, BottomRadius = padR, Height = 0.03f },
+                Position = new Vector3(zone.Lift.Pad.X, 0.03f, zone.Lift.Pad.Z),
+                MaterialOverride = Materials.Glow(Palette.UiGrey, 1.2f),
+            });
+        }
     }
 
     static void AddEdge(Node3D root, ZoneDef zone, Basis basis, Color color, float sx, float sz, Vector3 offset)
@@ -377,21 +515,27 @@ public static class ArenaBuilder
         var h = map.Hub;
         if (h.Rotor != null) root.AddChild(Rotor.Create(h, kc));
         // Le pylône est l'obstacle « pylone » du JSON (déjà construit avec les couverts) : ici seulement le lanceur.
-        // Coupole blanc-cyan peu lumineuse cerclée d'un anneau : ni la couleur ni la forme d'une balle (la sphère jaune s'y confondait).
         var launcher = new Node3D { Name = "Lanceur", Position = new Vector3(h.X, h.Launcher.Y, h.Z) };
-        launcher.AddChild(new MeshInstance3D
+        if (kc && ModelLibrary.Instance("moyeu_lanceur") is Node3D lm)
         {
-            Mesh = new SphereMesh { Radius = 0.42f, Height = 0.42f, IsHemisphere = true, RadialSegments = 24, Rings = 8 },
-            Position = new Vector3(0, -0.2f, 0),
-            Scale = new Vector3(1f, 0.55f, 1f),
-            MaterialOverride = Materials.Glow(new Color("dff6ff"), 0.25f),
-        });
-        launcher.AddChild(new MeshInstance3D
+            launcher.AddChild(lm);
+        }
+        else
         {
-            Mesh = new TorusMesh { InnerRadius = 0.44f, OuterRadius = 0.5f, Rings = 32, RingSegments = 8 },
-            Position = new Vector3(0, -0.2f, 0),
-            MaterialOverride = Materials.Glow(new Color("7fe8ff"), 0.6f),
-        });
+            launcher.AddChild(new MeshInstance3D
+            {
+                Mesh = new SphereMesh { Radius = 0.42f, Height = 0.42f, IsHemisphere = true, RadialSegments = 24, Rings = 8 },
+                Position = new Vector3(0, -0.2f, 0),
+                Scale = new Vector3(1f, 0.55f, 1f),
+                MaterialOverride = Materials.Glow(new Color("dff6ff"), 0.25f),
+            });
+            launcher.AddChild(new MeshInstance3D
+            {
+                Mesh = new TorusMesh { InnerRadius = 0.44f, OuterRadius = 0.5f, Rings = 32, RingSegments = 8 },
+                Position = new Vector3(0, -0.2f, 0),
+                MaterialOverride = Materials.Glow(new Color("7fe8ff"), 0.6f),
+            });
+        }
         root.AddChild(launcher);
     }
 
@@ -421,8 +565,7 @@ public static class ArenaBuilder
     }
 
     /// <summary>
-    /// Obstacles du level design : couverts (gris), plots de rebond (gris clair, balle très rebondissante), sol de fosse.
-    /// Le centre est en x et z, la base en y. Les bots ne les contournent pas (greybox).
+    /// Obstacles du level design : couverts sculptés, plots de rebond, sol de fosse. Collisions exactes conservées.
     /// </summary>
     static void AddObstacle(Node3D root, ObstacleDef o, bool kc = false)
     {
@@ -435,19 +578,48 @@ public static class ArenaBuilder
             RotationDegrees = new Vector3(0, o.RotY, 0),
             PhysicsMaterialOverride = o.Kind == "bumper" ? new PhysicsMaterial { Bounce = 0.95f, Friction = 0.1f } : null,
         };
-        Material look = kc
-            ? (o.Kind == "bumper" ? KcShaders.Toon(new Color("3F8FB5"), new Color("245A75"), 6) : KcShaders.Toon(new Color("8C93AB"), new Color("757D97"), 2))
-            : Materials.Flat(color);
-        if (kc && look is ShaderMaterial sm && o.Kind != "pit") sm.NextPass = KcShaders.Outline(0.03f);
-        body.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = size }, MaterialOverride = look, Visible = !(kc && o.Kind == "hubfloor") });
         body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = size } });
-        int seed = 0;
-        foreach (char ch in o.Id ?? "") seed += ch;   // stable d'une partie à l'autre (string.GetHashCode ne l'est pas)
-        if (kc && (o.Kind == "bumper" || o.Kind == "cover" || o.Kind == null)) AddObstacleTrim(body, size, o.Kind == "bumper", o.Kind == "bumper" || seed % 3 == 0);
+
+        bool placedModel = false;
+        if (kc && o.Kind is not ("pit" or "hubfloor"))
+        {
+            float longSide = Mathf.Max(o.Sx, o.Sz), shortSide = Mathf.Min(o.Sx, o.Sz);
+            bool swapped = o.Sz > o.Sx;
+            string modelName = o.Kind == "bumper"
+                ? "moyeu_pylone"
+                : o.Sy <= 1.55f && longSide >= 1.8f
+                    ? "abri_muret"
+                    : o.Sy >= 1.8f && longSide >= 2.8f ? "abri_ecran" : "abri_pilier";
+            if (ModelLibrary.Instance(modelName) is Node3D m)
+            {
+                m.Scale = modelName switch
+                {
+                    "moyeu_pylone" => new Vector3(o.Sx / 1.6f, o.Sy / 3.4f, o.Sz / 1.6f),
+                    "abri_muret" => new Vector3(longSide / 3.2f, o.Sy / 1.25f, shortSide / 0.40f),
+                    "abri_ecran" => new Vector3(longSide / 4.6f, o.Sy / 3.0f, shortSide / 0.8f),
+                    _ => new Vector3(o.Sx, o.Sy / 2.4f, o.Sz),
+                };
+                if (swapped && modelName is "abri_muret" or "abri_ecran") m.RotationDegrees = new Vector3(0, 90f, 0);
+                body.AddChild(m);
+                placedModel = true;
+            }
+        }
+
+        if (!placedModel)
+        {
+            Material look = kc
+                ? (o.Kind == "bumper" ? KcShaders.Urban("metal_bleu", new Color("3F8FB5")) : KcShaders.Urban("beton"))
+                : Materials.Flat(color);
+            if (kc && look is ShaderMaterial sm && o.Kind != "pit") sm.NextPass = KcShaders.Outline(0.03f);
+            body.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = size }, MaterialOverride = look, Visible = !(kc && o.Kind == "hubfloor") });
+            int seed = 0;
+            foreach (char ch in o.Id ?? "") seed += ch;
+            if (kc && (o.Kind == "bumper" || o.Kind == "cover" || o.Kind == null)) AddObstacleTrim(body, size, o.Kind == "bumper", o.Kind == "bumper" || seed % 3 == 0);
+        }
         root.AddChild(body);
     }
 
-    /// <summary>Détails d'abri façon barrière de chantier : socle sombre, bande de danger, chapeau clair et liseré néon. Visuel seulement.</summary>
+    /// <summary>Détails d'abri façon barrière de chantier texturée (repli si .glb absent).</summary>
     static void AddObstacleTrim(Node3D body, Vector3 size, bool pylon, bool stripes = true)
     {
         void Piece(Vector3 sz, float y, ShaderMaterial m, bool outline = true)
@@ -457,27 +629,34 @@ public static class ArenaBuilder
         }
         const float pad = 0.06f;
         var wide = new Vector3(size.X + pad, 0, size.Z + pad);
-        Piece(new Vector3(wide.X, 0.16f, wide.Z), 0.08f, KcShaders.Toon(new Color("3D4363"), new Color("2F3550"), 2));
-        Piece(new Vector3(wide.X, 0.1f, wide.Z), size.Y - 0.05f, KcShaders.Toon(new Color("B4BAD2"), new Color("9AA1BE"), 2));
+        Piece(new Vector3(wide.X, 0.16f, wide.Z), 0.08f, KcShaders.Urban("metal_sombre"));
+        Piece(new Vector3(wide.X, 0.1f, wide.Z), size.Y - 0.05f, KcShaders.Urban("beton_clair"));
         float band = pylon ? 1.0f : Mathf.Min(0.7f, size.Y * 0.55f);
-        // Abris 100 % neutres (bible artistique) : rayures blanc/anthracite sur 1/3, sinon acier neutre ; liseré blanc discret.
-        var bandMat = stripes ? KcShaders.Toon(new Color("E8EDF6"), new Color("1E2538"), 4, 1f) : KcShaders.Toon(new Color("4A556E"), null, 0);
+        var bandMat = stripes ? KcShaders.Toon(new Color("E8EDF6"), new Color("1E2538"), 4, 1f) : KcShaders.Urban("metal_sombre");
         Piece(new Vector3(size.X + 0.02f, 0.18f, size.Z + 0.02f), band, bandMat, false);
         var glow = KcShaders.Toon(new Color("E8EDF6"), new Color("E8EDF6"), 0, 1f, 1.1f);
         Piece(new Vector3(size.X + 0.02f, 0.035f, size.Z + 0.02f), size.Y - 0.13f, glow, false);
         if (pylon) Piece(new Vector3(size.X + 0.02f, 0.035f, size.Z + 0.02f), 2.3f, KcShaders.Toon(new Color("E8EDF6"), new Color("E8EDF6"), 0, 1f, 1.1f), false);
     }
 
-    /// <summary>Piédestal d'un distributeur de balles : cylindre dont le sommet est à la hauteur indiquée par la map.</summary>
+    /// <summary>Piédestal d'un distributeur de balles : modèle sculpté sinon cylindre PBR texturé dont le sommet atteint la hauteur voulue.</summary>
     static void AddPedestal(Node3D root, BallSpawnDef def)
     {
         if (def.Kind != "dispenser") return;
         var body = new StaticBody3D { Name = def.Id, Position = new Vector3(def.X, def.Y / 2f, def.Z) };
-        body.AddChild(new MeshInstance3D
+        if (ModelLibrary.Instance("plot_distributeur") is Node3D pedModel)
         {
-            Mesh = new CylinderMesh { TopRadius = 0.28f, BottomRadius = 0.32f, Height = def.Y },
-            MaterialOverride = Materials.Flat(new Color("5b616d")),
-        });
+            pedModel.Scale = new Vector3(1f, def.Y, 1f);
+            body.AddChild(pedModel);
+        }
+        else
+        {
+            body.AddChild(new MeshInstance3D
+            {
+                Mesh = new CylinderMesh { TopRadius = 0.28f, BottomRadius = 0.32f, Height = def.Y },
+                MaterialOverride = KcShaders.Urban("metal_sombre"),
+            });
+        }
         body.AddChild(new CollisionShape3D { Shape = new CylinderShape3D { Radius = 0.3f, Height = def.Y } });
         body.AddChild(new PickupBeacon { TopY = def.Y, Position = new Vector3(0, -def.Y / 2f, 0) });   // plot hexagonal, faisceau et anneau de recharge
         root.AddChild(body);

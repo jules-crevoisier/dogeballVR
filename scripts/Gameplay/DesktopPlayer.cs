@@ -1104,8 +1104,9 @@ public partial class DesktopPlayer : Node3D
 
     void UpdateCamera(float dt)
     {
-        float target = charging ? GameSettings.Fov - 6f : GameSettings.Fov;   // on resserre en armant : la cible se rapproche
-        fov = Mathf.Lerp(fov, target, 1f - Mathf.Exp(-10f * dt));
+        float pull = charging && !camTest ? Mathf.Clamp((float)(chargeTime / MaxChargeTime), 0f, 1f) * 7.5f : 0f;   // tension progressive à l'armé
+        float target = GameSettings.Fov - pull;
+        fov = Mathf.Lerp(fov, target, 1f - Mathf.Exp(-11f * dt));
     }
 
     /// <summary>
@@ -1349,6 +1350,7 @@ public partial class DesktopPlayer : Node3D
     readonly System.Collections.Generic.Dictionary<ulong, bool> coverCache = new();
     readonly System.Collections.Generic.Dictionary<MeshInstance3D, Material?> ghosted = new();
     static StandardMaterial3D? ghostMat;
+    public static void ClearCache() => ghostMat = null;
 
     /// <summary>Couvert qu'on peut voir en transparence : emprise au sol de moins de 4,5 m (pylône, piliers, abris, gros accessoires), pas un mur d'enceinte.</summary>
     bool IsCover(StaticBody3D body)

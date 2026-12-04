@@ -61,17 +61,18 @@ public static class Juice
     public static void Dust(Node context, Vector3 pos, int amount = 10, float spread = 1.6f)
     {
         if (!GodotObject.IsInstanceValid(context) || !context.IsInsideTree() || DisplayServer.GetName() == "headless") return;
+        var grad = new Gradient { Offsets = new[] { 0f, 0.25f, 1f }, Colors = new[] { new Color(0.92f, 0.90f, 0.96f, 0.45f), new Color(0.86f, 0.85f, 0.92f, 0.35f), new Color(0.75f, 0.74f, 0.85f, 0f) } };
         var mat = new StandardMaterial3D
         {
-            AlbedoColor = new Color(0.92f, 0.9f, 0.96f, 0.55f), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha, VertexColorUseAsAlbedo = false,
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            VertexColorUseAsAlbedo = true,
         };
         var p = new CpuParticles3D
         {
             Amount = amount, Lifetime = 0.45, OneShot = true, Explosiveness = 0.95f, EmissionShape = CpuParticles3D.EmissionShapeEnum.Sphere,
             EmissionSphereRadius = 0.15f, Direction = Vector3.Up, Spread = 80f, InitialVelocityMin = spread * 0.5f, InitialVelocityMax = spread,
             Gravity = new Vector3(0, -1.5f, 0), DampingMin = 3f, DampingMax = 5f, ScaleAmountMin = 0.8f, ScaleAmountMax = 1.6f, Emitting = true,
-            ScaleAmountCurve = new Curve(), Mesh = new SphereMesh { Radius = 0.09f, Height = 0.18f, RadialSegments = 6, Rings = 3 }, MaterialOverride = mat,
+            ScaleAmountCurve = new Curve(), ColorRamp = grad, Mesh = new SphereMesh { Radius = 0.08f, Height = 0.16f, RadialSegments = 8, Rings = 4 }, MaterialOverride = mat,
         };
         p.ScaleAmountCurve.AddPoint(new Vector2(0, 0.6f));
         p.ScaleAmountCurve.AddPoint(new Vector2(0.4f, 1f));
@@ -95,6 +96,8 @@ void fragment() {
 }";
     static Shader? afterimageShader;
     static CapsuleMesh? afterimageMesh;
+
+    public static void ClearCache() { afterimageShader = null; afterimageMesh = null; }
 
     /// <summary>Silhouette fantôme laissée pendant un dash : capsule étroite, opacité ~0,12, bord à la couleur d'équipe ; s'efface en 0,15 s.</summary>
     public static void Afterimage(Node context, Vector3 feet, Color color)

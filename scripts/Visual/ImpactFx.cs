@@ -13,12 +13,28 @@ namespace DogeballVR.Visual;
 public static class ImpactFx
 {
     static GradientTexture2D? flashTex, ringTex;
-    static ArrayMesh? starMesh;
+    static ArrayMesh? starMesh, sparkMesh;
 
-    /// <summary>
-    /// En deçà de cette distance de la caméra (joueur PC touché en vue subjective), pas d'effet 3D : une étincelle devant le plan proche
-    /// devient un grand polygone plat qui traverse l'écran, et l'éclat sans test de profondeur blanchit tout. Le HUD montre le coup.
-    /// </summary>
+    public static void ClearCache() { flashTex = ringTex = null; starMesh = sparkMesh = null; }
+
+    static ArrayMesh SparkMesh(float length)
+    {
+        float h = length * 0.5f;
+        var v = new Vector3[]
+        {
+            new(0, h, 0), new(0, -h, 0),
+            new(0.022f, 0, 0), new(-0.022f, 0, 0), new(0, 0, 0.022f), new(0, 0, -0.022f),
+        };
+        int[] idx = { 0,2,4, 0,4,3, 0,3,5, 0,5,2, 1,4,2, 1,3,4, 1,5,3, 1,2,5 };
+        var arr = new Godot.Collections.Array();
+        arr.Resize((int)Mesh.ArrayType.Max);
+        arr[(int)Mesh.ArrayType.Vertex] = v;
+        arr[(int)Mesh.ArrayType.Index] = idx;
+        var m = new ArrayMesh();
+        m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr);
+        return m;
+    }
+
     const float MinCameraDistance = 1.8f;
 
     static bool TooClose(Node context, Vector3 pos)
@@ -69,28 +85,32 @@ public static class ImpactFx
         n.GetTree().CreateTimer(life, false).Timeout += n.QueueFree;
     }
 
-    /// <summary>Étincelles allongées dans le sens de leur vitesse, freinées, qui rétrécissent.</summary>
+    /// <summary>Étincelles effilées allongées dans le sens de leur vitesse, freinées, qui rétrécissent.</summary>
     static void Sparks(Node context, Vector3 pos, Color color, int amount, float speed, float length, float k)
     {
+        var saturated = Color.FromHsv(color.H, Mathf.Min(1f, color.S * 1.35f), Mathf.Max(color.V, 0.95f));
         var mat = new StandardMaterial3D
         {
-            // Plus saturé que la couleur d'équipe : le bleu clair se perdait sur le ciel.
-            AlbedoColor = Color.FromHsv(color.H, Mathf.Min(1f, color.S * 1.35f), color.V), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-            VertexColorUseAsAlbedo = false, CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+            AlbedoColor = saturated.Lerp(Colors.White, 0.25f), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha, BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+            VertexColorUseAsAlbedo = true, CullMode = BaseMaterial3D.CullModeEnum.Disabled,
         };
         NearFade(mat);
+        var grad = new Gradient { Offsets = new[] { 0f, 0.45f, 1f }, Colors = new[] { Colors.White, saturated, new Color(saturated, 0f) } };
         var scale = new Curve();
         scale.AddPoint(new Vector2(0, 1f));
         scale.AddPoint(new Vector2(0.6f, 0.75f));
         scale.AddPoint(new Vector2(1, 0f));
+        sparkMesh ??= SparkMesh(0.36f);
         var p = new CpuParticles3D
         {
             Amount = amount, Lifetime = 0.38, OneShot = true, Explosiveness = 1f, Emitting = true,
             EmissionShape = CpuParticles3D.EmissionShapeEnum.Sphere, EmissionSphereRadius = 0.1f * k,
             Direction = Vector3.Up, Spread = 180f, InitialVelocityMin = speed * 0.55f * k, InitialVelocityMax = speed * k,
-            Gravity = new Vector3(0, -7f * k, 0), DampingMin = 6f * k, DampingMax = 10f * k, ScaleAmountMin = 0.7f * k, ScaleAmountMax = 1.25f * k,
-            ScaleAmountCurve = scale, ParticleFlagAlignY = true,
-            Mesh = new BoxMesh { Size = new Vector3(0.05f, length, 0.05f) }, MaterialOverride = mat,
+            Gravity = new Vector3(0, -7f * k, 0), DampingMin = 6f * k, DampingMax = 10f * k,
+            ScaleAmountMin = 0.7f * k * (length / 0.36f), ScaleAmountMax = 1.25f * k * (length / 0.36f),
+            ScaleAmountCurve = scale, ColorRamp = grad, ParticleFlagAlignY = true,
+            Mesh = sparkMesh, MaterialOverride = mat,
         };
         AddOneShot(context, p, pos, 0.8);
     }

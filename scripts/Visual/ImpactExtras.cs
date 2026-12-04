@@ -15,6 +15,8 @@ public static class ImpactExtras
     static ArrayMesh? burstMesh, streakMesh;
     static GradientTexture2D? dustTex, pillarTex;
 
+    public static void ClearCache() { burstMesh = streakMesh = null; dustTex = pillarTex = null; }
+
     public static void Hit(Node context, Vector3 pos, Color shooter)
     {
         if (Off) return;

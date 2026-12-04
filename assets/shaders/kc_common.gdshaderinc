@@ -5,7 +5,7 @@ uniform int pattern = 0;            // 0 uni, 1 briques, 2 béton, 3 planches, 4
 uniform float pattern_scale = 1.0;
 uniform float emission_energy = 0.0;
 
-uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_disable;
+uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_enable, hint_default_white;
 varying vec3 wpos;
 varying vec3 wnorm;
 varying vec4 vcol;

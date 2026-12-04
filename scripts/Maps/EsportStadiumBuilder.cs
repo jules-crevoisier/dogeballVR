@@ -18,19 +18,19 @@ public static class EsportStadiumBuilder
         root.AddChild(holder);
 
         bool isHelios = map.Decor == "helios_concourse";
-        var white = Materials.Flat(new Color(isHelios ? "DDE3EE" : "E6ECF4"));
-        var slate = Materials.Flat(new Color(isHelios ? "1C2230" : "252D3D"));
-        var floorMat = Materials.Flat(new Color(isHelios ? "5E697D" : "8692A6"));
-        var outerFloor = Materials.Flat(new Color(isHelios ? "465063" : "6B778C"));
-        var standMat = Materials.Flat(new Color(isHelios ? "7D8799" : "A4AEBE"));
-        var campOrange = Materials.Flat(new Color(isHelios ? "9E5A3E" : "B87D63"));
-        var campBlue = Materials.Flat(new Color(isHelios ? "3B6B9E" : "5E8AB8"));
+        var white = KcShaders.Urban("beton_clair");
+        var slate = KcShaders.Urban("metal_sombre");
+        var floorMat = KcShaders.Urban("asphalte");
+        var outerFloor = KcShaders.Urban("beton");
+        var standMat = KcShaders.Urban("beton_zone");
+        var campOrange = KcShaders.Urban("beton_clair", new Color(isHelios ? "A2644B" : "B6765C"));
+        var campBlue = KcShaders.Urban("beton_clair", new Color(isHelios ? "446E9B" : "587FA8"));
         var glassMat = new StandardMaterial3D
         {
             AlbedoColor = new Color("9CD8FF", 0.16f),
             Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            Roughness = 0.08f,
-            Metallic = 0.1f,
+            Roughness = 0.06f,
+            Metallic = 0.12f,
             CullMode = BaseMaterial3D.CullModeEnum.Disabled,
         };
         var lineWhite = Materials.Glow(new Color("FFFFFF"), 0.85f);
@@ -58,7 +58,6 @@ public static class EsportStadiumBuilder
         Box(holder, new Vector3(0, -0.06f, 0), new Vector3(w + 1.5f, 0.12f, d + 1.5f), floorMat);
         Box(holder, new Vector3(-hw * 0.62f, 0.002f, 0), new Vector3(hw * 0.68f, 0.008f, d - 3.6f), campOrange);
         Box(holder, new Vector3(hw * 0.62f, 0.002f, 0), new Vector3(hw * 0.68f, 0.008f, d - 3.6f), campBlue);
-        Box(holder, new Vector3(0, -0.14f, 0), new Vector3(w + 26f, 0.16f, d + 26f), outerFloor);
 
         // Lignes des 3 lanes (couloirs Nord / Centre / Sud) + ligne médiane.
         Box(holder, new Vector3(0, 0.008f, 0), new Vector3(0.18f, 0.01f, d - 1.2f), lineWhite);
@@ -88,7 +87,46 @@ public static class EsportStadiumBuilder
             });
         }
 
-        // Murets périphériques propres (bord d'arène + verre transparent).
+        // Pads de tremplin sculptés (modèle Blender sinon géométrie texturée)
+        if (map.Pc != null)
+        {
+            foreach (var pad in map.Pc.JumpPads)
+            {
+                if (ModelLibrary.Instance("tremplin") is Node3D padModel)
+                {
+                    padModel.Position = new Vector3(pad.X, 0.02f, pad.Z);
+                    padModel.Scale = Vector3.One * pad.Radius;
+                    holder.AddChild(padModel);
+                }
+                else
+                {
+                    holder.AddChild(new MeshInstance3D
+                    {
+                        Mesh = new CylinderMesh { TopRadius = pad.Radius, BottomRadius = pad.Radius + 0.12f, Height = 0.08f, RadialSegments = 20 },
+                        MaterialOverride = slate,
+                        Position = new Vector3(pad.X, 0.04f, pad.Z),
+                    });
+                    holder.AddChild(new MeshInstance3D
+                    {
+                        Mesh = new TorusMesh { InnerRadius = pad.Radius * 0.65f, OuterRadius = pad.Radius * 0.92f, Rings = 24, RingSegments = 6 },
+                        MaterialOverride = glowCyan,
+                        Position = new Vector3(pad.X, 0.09f, pad.Z),
+                        Scale = new Vector3(1, 0.25f, 1),
+                    });
+                }
+            }
+        }
+
+        // Stade complet sculpté dans Blender si disponible (solaris_dome, helios_concourse, tuto_arena)
+        if (map.Decor != null && ModelLibrary.Instance(map.Decor) is Node3D stadium)
+        {
+            holder.AddChild(stadium);
+            return;
+        }
+
+        Box(holder, new Vector3(0, -0.14f, 0), new Vector3(w + 26f, 0.16f, d + 26f), outerFloor);
+
+        // Murets périphériques texturés (repli si .glb absent).
         void WallSide(Vector3 pos, Vector3 size, Material accent)
         {
             Box(holder, pos, size, white);
@@ -101,7 +139,6 @@ public static class EsportStadiumBuilder
         WallSide(new Vector3(-hw - 0.6f, 0.6f, 0), new Vector3(0.55f, 1.2f, d + 1.4f), glowOrange);
         WallSide(new Vector3(hw + 0.6f, 0.6f, 0), new Vector3(0.55f, 1.2f, d + 1.4f), glowBlue);
 
-        // Gradins de stade propres en arrière-plan (nord & sud).
         for (int s = -1; s <= 1; s += 2)
         {
             for (int row = 0; row < 5; row++)
@@ -111,27 +148,6 @@ public static class EsportStadiumBuilder
                 Box(holder, new Vector3(0, y, z), new Vector3(w + 10f, 0.72f, 1.35f), row % 2 == 0 ? standMat : white);
             }
             Box(holder, new Vector3(0, 5.2f, s * (hd + 10.2f)), new Vector3(w + 14f, 2.2f, 0.6f), slate);
-        }
-
-        // Pads lumineux au sol pour rendre les tremplins immédiatement lisibles.
-        if (map.Pc != null)
-        {
-            foreach (var pad in map.Pc.JumpPads)
-            {
-                holder.AddChild(new MeshInstance3D
-                {
-                    Mesh = new CylinderMesh { TopRadius = pad.Radius, BottomRadius = pad.Radius + 0.12f, Height = 0.08f, RadialSegments = 20 },
-                    MaterialOverride = slate,
-                    Position = new Vector3(pad.X, 0.04f, pad.Z),
-                });
-                holder.AddChild(new MeshInstance3D
-                {
-                    Mesh = new TorusMesh { InnerRadius = pad.Radius * 0.65f, OuterRadius = pad.Radius * 0.92f, Rings = 24, RingSegments = 6 },
-                    MaterialOverride = glowCyan,
-                    Position = new Vector3(pad.X, 0.09f, pad.Z),
-                    Scale = new Vector3(1, 0.25f, 1),
-                });
-            }
         }
 
         if (map.Decor == "solaris_dome")
