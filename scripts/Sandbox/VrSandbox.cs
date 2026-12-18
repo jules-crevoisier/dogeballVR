@@ -672,7 +672,9 @@ public partial class VrSandbox : Node3D
             var f = flights[b];
             if (!IsInstanceValid(b)) { flights.Remove(b); passes.Remove(b); continue; }
             if (b.IsHeld) { f.Since = clock; continue; }
-            bool done = b.RestTime > 0.8 || b.GlobalPosition.Y < -2f || clock - f.Since > 6.0 || b.GlobalPosition.Length() > 30f;
+            // Une balle de socle qui ralentit loin du joueur rentre tout de suite : pas de rayon vert vers une balle qui traîne au pied de la cible.
+            bool parked = f.Pedestal && clock - f.Since > 0.3 && b.LinearVelocity.Length() < 1.5f && b.GlobalPosition.DistanceTo(Head.GlobalPosition) > 2.5f;
+            bool done = parked || b.RestTime > 0.8 || b.GlobalPosition.Y < -2f || clock - f.Since > 6.0 || b.GlobalPosition.Length() > 30f;
             if (!done) continue;
             if (f.Pedestal) Dock(f.Slot, b);
             else { flights.Remove(b); passes.Remove(b); b.QueueFree(); }
