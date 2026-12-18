@@ -158,11 +158,13 @@ public partial class Partner : Node3D
         var from = ball.GlobalPosition;
         float dist = from.DistanceTo(target);
         float t = Mathf.Max(0.35f, dist / Mathf.Max(1f, Tuning.PartnerSpeed) * flight);
-        var g = new Vector3(0, -9.8f * Tuning.Gravity, 0);
-        var v = (target - from - 0.5f * g * t * t) / t;
+        // Un peu de rétro (rotation vers l'arrière, comme une passe de hand), et la visée tient compte de l'air et de l'effet.
+        var dir = new Vector3(target.X - from.X, 0, target.Z - from.Z).Normalized();
+        var spin = dir.Cross(Vector3.Up) * 8f;
+        var v = BallFlight.SolveTime(from, target, t, spin);
         var b = ball;
         ball = null;
-        b.Launch(v, new Vector3(-6f, 0, 0), Ball.By.Partner, now);
+        b.Launch(v, spin, Ball.By.Partner, now);
         phase = Phase.Cooldown;
         phaseAt = now;
         PassSent?.Invoke(b, kind);

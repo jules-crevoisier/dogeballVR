@@ -15,6 +15,30 @@ un ballon de façon naturelle, si :
 - une balle qui arrive sur la main ouverte rebondit dessus (au lieu de traverser le gant), et on peut encore la saisir
   juste après.
 
+## Tir et ballon de handball (2e version, après le premier essai de jules)
+
+Retour de jules (handballeur) : « que ça reconnaisse les mouvements pareil que du handball, que ça envoie pareil »,
+et « la balle doit avoir la même physique que du hand, niveau bounce ». Ce qui a changé :
+
+- **Vitesse du tir = vitesse réelle de la main**, sans multiplicateur (puissance ×1,0 par défaut). Elle est lue sur
+  les capteurs de la manette (vitesse et rotation données par le casque, ramenées au point de la balle dans la paume)
+  et on garde le **pic des 80 dernières ms avant le lâcher**, là où le bras fouette. Direction = direction de la
+  main à ce pic. Les trois autres calculs restent au tableau de réglages pour comparer.
+- **Ballon de hand taille 3 (règlement IHF)** : 58-60 cm de tour (rayon 9,4 cm), 425-475 g (450 g ici). Lâché de
+  2 m, un ballon réglementaire remonte de 90 à 110 cm (bas du ballon) : c'est ce que vérifie le test (94 cm).
+- **Air** : traînée d'une sphère (Cd 0,47) : un tir à 90 km/h perd environ 7 km/h en 0,2 s. **Effet** (Magnus) :
+  la rotation du poignet au lâcher fait tourner la balle et courber sa trajectoire (un tir à 54 km/h avec un
+  effet sur le côté dévie de 14 cm en 6 m). La balle tourne aussi au rebond (frottement du sol).
+- **Rebond sur la main ouverte** moins vif (moitié de la vitesse rendue), comme une main qui amortit.
+- **Le partenaire** passe avec un léger effet rétro, comme une passe à une main, et vise en tenant compte de l'air.
+- **Chaque tir est mesuré** sur le tableau des mesures : vitesse (km/h), angle vers le haut, écart à gauche ou à
+  droite par rapport au regard, effet (tours par seconde), pic de vitesse de la main, puis **point d'impact**
+  (cible, sol ou mur, à quelle distance et quelle hauteur). La **trajectoire réelle** s'affiche en pointillés
+  orange dans la salle, avec un anneau au point d'impact, jusqu'au tir suivant.
+
+Les réglages enregistrés au casque de la première version sont ignorés (nouvelle version du fichier), pour repartir
+de ces valeurs.
+
 ## Ce qu'il y a dans la salle
 
 - **Deux mains gantées** (gants de Godot XR Tools, CC0), teinte graphite, manchette courte opaque avec liserés
@@ -24,7 +48,7 @@ un ballon de façon naturelle, si :
   la gâchette ferme l'index (posé sur la gâchette : un peu plié, levé : l'index pointe) ; le pouce se lève quand il
   ne touche ni le stick, ni les boutons, ni le repose-pouce. Balle en main : pose « cup » du kit mélangée à la main
   mi-fermée, doigts écartés autour du ballon.
-- **Trois ballons** (18 cm) : un sur un socle à hauteur de main, deux au sol (dont un plus loin, pour l'attirer).
+- **Trois ballons de hand** (taille 3, 18,8 cm, 450 g) : un sur un socle à hauteur de main, deux au sol (dont un plus loin, pour l'attirer).
 - **Un partenaire** à 6 m : il attrape les passes (ou ramasse une balle arrêtée près de lui) et renvoie.
 - **Trois cibles** (deux sur les côtés, une haute au fond).
 - **Tableau d'aide** devant à gauche, **tableau des mesures** devant à droite (vitesse du dernier lancer, record,
@@ -48,14 +72,15 @@ Pas de déplacement au stick : on reste sur place, comme à EVA.
 
 ## Réglages
 
-Au casque, sur le tableau à droite, à portée de main (appuyer du bout de l'index) : puissance, calcul de la vitesse
-(droite de régression sur 100 ms, pic de vitesse lissé, ou vitesse donnée par le casque ramenée au point de la balle),
+Au casque, sur le tableau à droite, à portée de main (appuyer du bout de l'index) : puissance (×1,0 = vitesse
+réelle de la main), calcul de la vitesse (capteurs au pic, par défaut ; droite de régression sur 100 ms ; pic de
+vitesse lissé ; vitesse donnée par le casque au lâcher),
 lâcher (chute de pression, ou main ouverte), aide à la visée (0 à 100 %), type de passes reçues (droites, variées,
 en cloche), vitesse des passes reçues (15 à 72 km/h). Chaque changement s'affiche sur le tableau des mesures et
 est gardé pour la session suivante. Le tableau des mesures montre la vitesse de chaque lancer en km/h pour comparer.
 
 Tous les réglages sont aussi dans [`config/lancer.json`](config/lancer.json) (rayon de prise, cône du rayon,
-fenêtres d'attrape, distance et vitesse du partenaire, taille et rebond du ballon, gravité).
+fenêtres d'attrape, distance et vitesse du partenaire, taille, masse et rebond du ballon, traînée, effet, gravité).
 
 ## Lancer le prototype
 
@@ -76,7 +101,12 @@ xvfb-run godot --path . --fixed-fps 72 -- --lancer-shots=/tmp/shots  # captures
 
 Le test automatique (aussi en CI) fait ramasser une balle au sol, lancer une passe à 10 m/s (vitesse mesurée à
 ±1,2 m/s), attraper le renvoi, attirer une balle au loin, toucher une cible, passer la balle d'une main à l'autre et
-remettre les balles en place, avec des mains simulées.
+remettre les balles en place, avec des mains simulées. Il vérifie aussi la physique du ballon : rebond réglementaire
+(90 à 110 cm lâché de 2 m), traînée de l'air, courbe due à l'effet, et qu'un tir à 38 m/s ne traverse pas le mur.
+
+Note technique : la détection continue des collisions de Godot 4.3 fait perdre environ 40 % de la hauteur des
+rebonds. Elle est coupée ; à la place, murs, sol et cibles ont une collision épaisse (2 m pour les murs, 60 cm
+pour les cibles), si bien qu'une balle à 40 m/s ne peut pas les traverser.
 
 ## Origine des mains
 
@@ -87,9 +117,12 @@ passée en gris neutre (`gant_albedo.png`) pour la teinte graphite.
 
 ## État
 
-En cours : à essayer au casque.
+1re version essayée au casque par jules le 18/12 : « c'est bien mais c'est pas top » côté sensation. 2e version
+(tir et ballon de handball) à essayer.
 
 ## Constats
 
-À remplir après les essais au casque : puissance retenue, régression ou pic, lâcher par chute de pression ou main
-ouverte, aide à la visée utile ou non, taille du ballon, fenêtres d'attrape.
+- 18/12, 1re version : la sensation de tir ne ressemble pas assez à un tir de handball (vitesse amplifiée ×1,3 puis plafonnée à 86 km/h,
+  ballon plus petit et léger, rebond à peine à mi-hauteur). D'où la 2e version.
+- À remplir après le 2e essai : vitesses mesurées sur les vrais tirs de jules (un tir de handballeur amateur est
+  autour de 70-90 km/h), lâcher par chute de pression ou main ouverte, fenêtres d'attrape.

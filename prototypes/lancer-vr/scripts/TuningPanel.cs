@@ -52,9 +52,9 @@ public partial class TuningPanel : Node3D
         AddRow(0.2f, () => $"Puissance ×{Tuning.Multiplier:0.00}",
             () => Tuning.Multiplier = Mathf.Max(0.6f, Tuning.Multiplier - 0.1f),
             () => Tuning.Multiplier = Mathf.Min(2.5f, Tuning.Multiplier + 0.1f));
-        AddRow(0.12f, () => Tuning.Method switch { 1 => "Calcul : pic de vitesse", 2 => "Calcul : vitesse du casque", _ => $"Calcul : régression {Tuning.RegressionMs:0} ms" },
-            () => Tuning.Method = (Tuning.Method + 2) % 3,
-            () => Tuning.Method = (Tuning.Method + 1) % 3);
+        AddRow(0.12f, () => "Calcul : " + Lancer.ThrowMethodName,
+            () => Tuning.Method = (Tuning.Method + Tuning.MethodCount - 1) % Tuning.MethodCount,
+            () => Tuning.Method = (Tuning.Method + 1) % Tuning.MethodCount);
         AddRow(0.04f, () => Tuning.ReleaseDrop > 0f ? $"Lâcher : chute de {Tuning.ReleaseDrop * 100:0} %" : "Lâcher : main ouverte",
             () => Tuning.ReleaseDrop = Mathf.Max(0f, Tuning.ReleaseDrop - 0.1f),
             () => Tuning.ReleaseDrop = Mathf.Min(0.4f, Tuning.ReleaseDrop + 0.1f));

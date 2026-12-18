@@ -6,14 +6,20 @@ namespace LancerVR;
 public static class Tuning
 {
     // Lancer
-    public static float Multiplier = 1.3f;
-    /// <summary>0 = droite de régression sur <see cref="RegressionMs"/>, 1 = pic de vitesse lissé, 2 = vitesse du casque (runtime OpenXR).</summary>
-    public static int Method;
+    public static float Multiplier = 1f;
+    /// <summary>
+    /// 0 = droite de régression sur <see cref="RegressionMs"/>, 1 = pic de vitesse lissé (positions), 2 = vitesse du casque
+    /// à l'instant du lâcher, 3 = capteurs de la manette au pic du geste (le plus rapide des <see cref="ReleaseLookbackMs"/>
+    /// dernières ms : la balle part au bout du fouetté, pas au moment où la poignée finit de s'ouvrir).
+    /// </summary>
+    public static int Method = 3;
+    public const int MethodCount = 4;
+    public static float ReleaseLookbackMs = 80f;
     public static float RegressionMs = 100f;
     public static float PeakWindowMs = 110f;
     public static float SmoothMs = 40f;
     public static float MinThrowSpeed = 1.2f;
-    public static float MaxThrowSpeed = 24f;
+    public static float MaxThrowSpeed = 40f;
     public static float AimAssist;
     public static float AimAssistDegrees = 14f;
 
@@ -43,11 +49,22 @@ public static class Tuning
     public static int PartnerPasses;
 
     // Balle
-    public static float BallRadius = 0.09f;
-    public static float BallMass = 0.35f;
-    public static float BallBounce = 0.55f;
-    public static float BallFriction = 0.7f;
+    // Ballon de handball taille 3 (règlement IHF) : 58 à 60 cm de tour, 425 à 475 g, rebond de 90 à 110 cm lâché de 2 m
+    // sur une plaque d'acier, soit un coefficient de restitution d'environ 0,7.
+    public static float BallRadius = 0.094f;
+    public static float BallMass = 0.45f;
+    public static float BallBounce = 0.7f;
+    public static float BallFriction = 0.85f;
     public static float Gravity = 1f;
+    /// <summary>Coefficient de traînée d'une sphère à cette vitesse (environ 0,47) ; 0 = pas d'air.</summary>
+    public static float Drag = 0.47f;
+    public static float AirDensity = 1.2f;
+    /// <summary>Force de Magnus (effet) : 1 = coefficient de portance égal au paramètre de rotation rω/v ; 0 = pas d'effet.</summary>
+    public static float Magnus = 1f;
+    /// <summary>Part de la rotation de la main (poignet) transmise au ballon au lâcher.</summary>
+    public static float SpinFromHand = 1f;
+    /// <summary>Restitution d'un ballon qui heurte une main sans être attrapé (la main est molle).</summary>
+    public static float HandBounce = 0.5f;
 
     public static void Load(string path = "res://config/lancer.json")
     {
@@ -64,6 +81,7 @@ public static class Tuning
         SmoothMs = F(l, "lissageMs", SmoothMs);
         MinThrowSpeed = F(l, "vitesseMin", MinThrowSpeed);
         MaxThrowSpeed = F(l, "vitesseMax", MaxThrowSpeed);
+        ReleaseLookbackMs = F(l, "reculPicMs", ReleaseLookbackMs);
         AimAssist = F(l, "aideVisee", AimAssist);
         AimAssistDegrees = F(l, "angleAideDegres", AimAssistDegrees);
 
@@ -96,16 +114,25 @@ public static class Tuning
         BallBounce = F(b, "rebond", BallBounce);
         BallFriction = F(b, "frottement", BallFriction);
         Gravity = F(b, "gravite", Gravity);
+        Drag = F(b, "trainee", Drag);
+        AirDensity = F(b, "densiteAir", AirDensity);
+        Magnus = F(b, "effetMagnus", Magnus);
+        SpinFromHand = F(b, "effetDeLaMain", SpinFromHand);
+        HandBounce = F(b, "rebondSurLaMain", HandBounce);
     }
 
     const string UserPath = "user://reglages-lancer.json";
+    const int UserVersion = 2;
+
+    /// <summary>Surface frontale du ballon (m²).</summary>
+    public static float BallArea => Mathf.Pi * BallRadius * BallRadius;
 
     /// <summary>Réglages changés au casque sur le tableau : gardés d'une session à l'autre (par-dessus lancer.json).</summary>
     public static void SaveUser()
     {
         var d = new Godot.Collections.Dictionary
         {
-            ["multiplicateur"] = Multiplier, ["methode"] = Method, ["lacherChute"] = ReleaseDrop,
+            ["version"] = UserVersion, ["multiplicateur"] = Multiplier, ["methode"] = Method, ["lacherChute"] = ReleaseDrop,
             ["aideVisee"] = AimAssist, ["passes"] = PartnerPasses, ["vitesseRenvoi"] = PartnerSpeed,
         };
         using var f = FileAccess.Open(UserPath, FileAccess.ModeFlags.Write);
@@ -118,6 +145,8 @@ public static class Tuning
         var json = Json.ParseString(FileAccess.GetFileAsString(UserPath));
         if (json.VariantType != Variant.Type.Dictionary) return;
         var d = json.AsGodotDictionary();
+        // Réglages d'une version précédente du prototype (autres valeurs par défaut) : on repart de lancer.json.
+        if ((int)F(d, "version", 0) != UserVersion) { GD.Print("[Lancer] Réglages du tableau d'une ancienne version : ignorés"); return; }
         Multiplier = F(d, "multiplicateur", Multiplier);
         Method = (int)F(d, "methode", Method);
         ReleaseDrop = F(d, "lacherChute", ReleaseDrop);

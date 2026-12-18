@@ -50,7 +50,10 @@ public partial class Lancer : Node3D
 
     // Mesures affichées
     float lastSpeed, bestSpeed;
-    string lastThrowNote = "-";
+    string lastThrowNote = "-", lastShot = "";
+    ShotTrace trace = null!;
+    /// <summary>Nom court de la méthode de calcul du tir (tableaux).</summary>
+    public static string ThrowMethodName => Tuning.Method switch { 1 => "pic (positions)", 2 => "casque au lâcher", 3 => "capteurs au pic", _ => "régression" };
     int throws, passes, catches, catchTries, targetHits;
     string lastPass = "";
     public int Passes => passes;
@@ -69,6 +72,8 @@ public partial class Lancer : Node3D
         Room.Build(this, XrActive);
         BuildPlayer();
         BuildProps();
+        trace = new ShotTrace { Name = "TraceDuTir" };
+        AddChild(trace);
         BuildBoards();
 
         string? shots = args.FirstOrDefault(a => a.StartsWith("--lancer-shots="))?.Substring("--lancer-shots=".Length);
@@ -338,13 +343,14 @@ public partial class Lancer : Node3D
             "MESURES\n\n" +
             $"Dernier lancer : {lastSpeed * 3.6f:0} km/h\n" +
             $"Record : {bestSpeed * 3.6f:0} km/h\n" +
-            $"{lastThrowNote}\n\n" +
+            $"{lastShot}\n" +
+            $"{(trace.Impact.Length > 0 ? trace.Impact : lastThrowNote)}\n\n" +
             $"Lancers : {throws}    Cibles : {targetHits}\n" +
             $"Passes réussies : {passes}\n" +
             $"Attrapées : {catches} sur {catchTries}\n" +
             lastPass + "\n\n" +
             // Réglages actifs (ceux du tableau sont gardés d'une session à l'autre : on les voit toujours ici).
-            $"×{Tuning.Multiplier:0.0} · {(Tuning.Method == 1 ? "pic" : Tuning.Method == 2 ? "casque" : "régression")} · " +
+            $"×{Tuning.Multiplier:0.0} · {ThrowMethodName} · " +
             $"lâcher {(Tuning.ReleaseDrop > 0f ? $"{Tuning.ReleaseDrop * 100:0} %" : "ouvert")} · aide {Tuning.AimAssist * 100:0} %";
     }
 
@@ -354,6 +360,14 @@ public partial class Lancer : Node3D
         lastSpeed = v.Length();
         bestSpeed = Mathf.Max(bestSpeed, lastSpeed);
         lastThrowNote = "-";
+        // Angle au-dessus de l'horizontale, écart à gauche/droite du regard, effet en tours par seconde.
+        float angle = Mathf.RadToDeg(Mathf.Asin(Mathf.Clamp(v.Y / Mathf.Max(lastSpeed, 0.01f), -1f, 1f)));
+        var flat = new Vector3(v.X, 0, v.Z);
+        float side = flat.LengthSquared() > 1e-4f ? Mathf.RadToDeg(HeadForward.SignedAngleTo(flat.Normalized(), Vector3.Down)) : 0f;
+        float rps = hand.LastSpin.Length() / Mathf.Tau;
+        lastShot = $"Angle {angle:+0;-0}°, {(Mathf.Abs(side) < 1f ? "droit devant" : side > 0 ? $"{side:0}° à droite" : $"{-side:0}° à gauche")}\n" +
+            $"Effet {rps:0.0} tr/s · main au pic {hand.LastPeakHandSpeed * 3.6f:0} km/h";
+        trace.Start(ball, Now);
     }
 
     void OnCaught(VrHand hand, Ball ball, bool inFlight)
@@ -446,19 +460,8 @@ public partial class Lancer : Node3D
         return best == null ? v : v.Lerp(best.Value, Tuning.AimAssist).Normalized() * speed;
     }
 
-    static Vector3? Ballistic(Vector3 from, Vector3 to, float speed)
-    {
-        float g = 9.8f * Tuning.Gravity;
-        var d = to - from;
-        var flat = new Vector3(d.X, 0, d.Z);
-        float x = flat.Length(), y = d.Y;
-        if (x < 0.1f) return null;
-        float s2 = speed * speed;
-        float root = s2 * s2 - g * (g * x * x + 2f * y * s2);
-        if (root < 0f) return null;
-        float angle = Mathf.Atan((s2 - Mathf.Sqrt(root)) / (g * x)); // trajectoire tendue
-        return flat.Normalized() * Mathf.Cos(angle) * speed + Vector3.Up * Mathf.Sin(angle) * speed;
-    }
+    /// <summary>Trajectoire tendue à cette vitesse, air compris (sans effet).</summary>
+    static Vector3? Ballistic(Vector3 from, Vector3 to, float speed) => BallFlight.SolveSpeed(from, to, speed, Vector3.Zero);
 
     public void PlayAt(AudioStream stream, Vector3 pos, float db)
     {

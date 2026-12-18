@@ -170,7 +170,10 @@ public partial class SelfTest : Node
         var toTarget = Ballistic(left.HoldPosition, target.GlobalPosition, 13f);
         Check(toTarget != null, "trajectoire vers la cible calculable");
         await Throw(left, L.SimLeft, toTarget ?? new Vector3(5, 2, -8));
+        var shot = left.Held == null ? L.Balls[2] : left.Held;
+        GD.Print($"    (cible : vitesse lâchée {shot.LinearVelocity.Length():0.0} m/s, visée {toTarget?.Length():0.0})");
         bool hit = await WaitFor(() => target.Hits > hitsBefore, 2.5f);
+        if (!hit) GD.Print($"    (raté : balle en {shot.GlobalPosition}, cible en {target.GlobalPosition})");
         Check(hit, "toucher une cible");
 
         // 6. Main à main : la droite prend la balle tenue par la gauche.
@@ -260,22 +263,59 @@ public partial class SelfTest : Node
         right.SimGrip = 0f;
         await Frames(3);
 
+        // 10. Physique du ballon de hand : rebond (règlement IHF : lâché de 2 m, il remonte de 90 à 110 cm, bas du ballon).
+        var drop = L.Balls[2];
+        var spot = new Vector3(-1.5f, 2f + Tuning.BallRadius, -2.5f);
+        drop.Reset(spot);
+        await Frames(1);
+        drop.Launch(Vector3.Zero, Vector3.Zero, Ball.By.Nobody, Lancer.Now);
+        bool fell = await WaitFor(() => drop.LinearVelocity.Y > 0.5f, 1.5f); // il a touché le sol et remonte
+        float apex = 0f;
+        for (int i = 0; i < 72 && drop.LinearVelocity.Y > -0.05f; i++) { apex = Mathf.Max(apex, drop.GlobalPosition.Y - Tuning.BallRadius); await Frames(1); }
+        Check(fell && apex > 0.9f && apex < 1.1f, $"rebond d'un ballon de hand lâché de 2 m : {apex * 100:0} cm (90 à 110)");
+
+        // 11. Effet : lancé à 15 m/s avec une rotation autour de la verticale, il tourne (Magnus) ; sans rotation, tout droit.
+        float Curve(Vector3 spin)
+        {
+            var b = L.Balls[2];
+            b.Reset(new Vector3(0f, 2.2f, 1.5f));
+            b.Launch(new Vector3(0, 3f, -15f), spin, Ball.By.Nobody, Lancer.Now);
+            return 0f;
+        }
+        Curve(new Vector3(0, 40f, 0));
+        await Frames(29); // 0,4 s
+        float bent = L.Balls[2].GlobalPosition.X;
+        Curve(Vector3.Zero);
+        await Frames(29);
+        float straight = L.Balls[2].GlobalPosition.X;
+        Check(Mathf.Abs(bent) > 0.08f && Mathf.Abs(straight) < 0.01f, $"effet : la balle tourne de {bent * 100:0} cm en 6 m (sans effet : {straight * 100:0} cm)");
+        // Et l'air la freine : à 25 m/s, elle perd de la vitesse (traînée d'un ballon de 450 g).
+        var fast = L.Balls[2];
+        fast.Reset(new Vector3(0f, 2.2f, 1.5f));
+        fast.Launch(new Vector3(0, 0, -25f), Vector3.Zero, Ball.By.Nobody, Lancer.Now);
+        await Frames(14); // environ 0,2 s
+        float horiz = new Vector2(fast.LinearVelocity.X, fast.LinearVelocity.Z).Length();
+        Check(horiz < 24.5f && horiz > 23f, $"traînée de l'air : 25 m/s → {horiz:0.0} m/s en 0,2 s");
+
+        // 12. Tir à 38 m/s dans le mur du fond puis dans le sol : la balle ne traverse pas (pas de détection continue).
+        var bullet = L.Balls[2];
+        bullet.Reset(new Vector3(0.5f, 1.5f, -9f));
+        await Frames(1);
+        bullet.Launch(new Vector3(0f, -4f, -38f), Vector3.Zero, Ball.By.Nobody, Lancer.Now);
+        await Seconds(1f);
+        var bp = bullet.GlobalPosition;
+        bool inside = bp.Z > Room.Back && bp.Z < Room.Front && bp.Y > 0f && Mathf.Abs(bp.X) < Room.HalfWidth;
+        Check(inside, $"tir à 38 m/s dans le mur : la balle reste dans la salle ({bp.X:0.0}; {bp.Y:0.0}; {bp.Z:0.0})");
+        L.ResetBalls();
+        await Frames(2);
+
         GD.Print($"[LancerTest] passes {PassCount() - passesBefore}, cible {target.Hits - hitsBefore}");
     }
 
     int PassCount() => L.Passes;
 
-    static Vector3? Ballistic(Vector3 from, Vector3 to, float speed)
-    {
-        float g = 9.8f * Tuning.Gravity;
-        var d = to - from;
-        var flat = new Vector3(d.X, 0, d.Z);
-        float x = flat.Length(), y = d.Y, s2 = speed * speed;
-        float root = s2 * s2 - g * (g * x * x + 2f * y * s2);
-        if (root < 0f || x < 0.1f) return null;
-        float a = Mathf.Atan((s2 - Mathf.Sqrt(root)) / (g * x));
-        return flat.Normalized() * Mathf.Cos(a) * speed + Vector3.Up * Mathf.Sin(a) * speed;
-    }
+    /// <summary>Trajectoire tendue à cette vitesse, air compris (sans effet).</summary>
+    static Vector3? Ballistic(Vector3 from, Vector3 to, float speed) => BallFlight.SolveSpeed(from, to, speed, Vector3.Zero);
 
     void Estimator()
     {

@@ -45,13 +45,15 @@ public partial class Ball : RigidBody3D
     {
         Mass = Tuning.BallMass;
         GravityScale = Tuning.Gravity;
-        ContinuousCd = true;
+        ContinuousCd = false; // la détection continue de Godot 4.3 fait perdre ~40 % de la hauteur de rebond : murs et cibles épais à la place
         FreezeMode = FreezeModeEnum.Kinematic;
         ContactMonitor = true;
         MaxContactsReported = 4;
         CanSleep = true;
-        LinearDamp = 0.05f;
-        AngularDamp = 0.6f;
+        // L'air est calculé à part (BallFlight : traînée et effet) : pas d'amortissement linéaire du moteur.
+        LinearDamp = 0f;
+        LinearDampMode = DampMode.Replace;
+        AngularDamp = 0.3f; // la rotation s'use (air, et surtout roulement au sol)
         PhysicsMaterialOverride = new PhysicsMaterial { Bounce = Tuning.BallBounce, Friction = Tuning.BallFriction, Rough = false };
         AddChild(new CollisionShape3D { Shape = new SphereShape3D { Radius = Tuning.BallRadius } });
 
@@ -92,6 +94,8 @@ public partial class Ball : RigidBody3D
     public override void _PhysicsProcess(double delta)
     {
         PreviousPosition = GlobalPosition;
+        // Traînée et effet, appliqués au prochain pas de la physique.
+        if (Mode == State.Free && !Freeze && !Sleeping) ApplyCentralForce(BallFlight.AirForce(LinearVelocity, AngularVelocity));
     }
 
     /// <summary>Appelé par la main à chaque image pendant le rappel. Vrai quand la balle est arrivée.</summary>
@@ -183,8 +187,12 @@ public partial class Ball : RigidBody3D
         trail.Clear();
     }
 
+    /// <summary>La balle touche quelque chose (sol, mur, cible, partenaire) : pour la trace du tir.</summary>
+    public static event System.Action<Ball, Node>? Contact;
+
     void OnBodyEntered(Node body)
     {
+        Contact?.Invoke(this, body);
         if (body is Target target) target.Hit(this);
         double now = Time.GetTicksMsec() / 1000.0;
         float speed = LinearVelocity.Length();

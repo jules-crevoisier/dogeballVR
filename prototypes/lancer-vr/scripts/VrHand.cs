@@ -84,6 +84,19 @@ public partial class VrHand : Node3D
     StandardMaterial3D bandMat = null!, stripeMat = null!;
     float bandGlow = 1f;
     int beamWarm = 3;
+    // Mouvement de la main à chaque image (point de tenue) : vitesse et rotation, des capteurs de la manette au casque,
+    // des positions sinon. Sert au tir (pic du geste), à l'effet donné au ballon et au rebond sur la main.
+    const int MotionSize = 48;
+    readonly double[] motionT = new double[MotionSize];
+    readonly Vector3[] motionV = new Vector3[MotionSize], motionW = new Vector3[MotionSize];
+    int motionN, motionHead;
+    Vector3 lastHp;
+    double lastHpAt = -10;
+    /// <summary>Vitesse actuelle du point de tenue (m/s).</summary>
+    public Vector3 HandVelocity { get; private set; }
+    /// <summary>Dernier tir : vitesse de la main au pic du geste (m/s) et rotation donnée au ballon (rad/s).</summary>
+    public float LastPeakHandSpeed { get; private set; }
+    public Vector3 LastSpin { get; private set; }
     bool pendingGrab;
     /// <summary>Attrape tardive : la balle a frôlé la main dans les <see cref="Tuning.CatchAfterMs"/> précédentes et n'est
     /// pas encore trop loin (au-delà de 60 cm, on la laisse : la ramener se verrait) ; elle revient alors dans la main en glissant.</summary>
@@ -365,6 +378,8 @@ public partial class VrHand : Node3D
             }
         }
 
+        if (tracked) RecordMotion(now);
+
         if (held != null)
         {
             float k = 1f - (float)Mathf.Clamp((now - snapAt) / SnapSeconds, 0.0, 1.0);
@@ -496,18 +511,28 @@ public partial class VrHand : Node3D
         // Lâcher pendant la perte de suivi : seule la vitesse du casque (centrales inertielles) est sûre ; sans elle, la balle
         // tombe (les derniers points peuvent dater de l'armé derrière la tête et l'enverraient en arrière).
         bool fresh = now - regainedAt < 0.12;
-        var hand = trackingLost ? RuntimeVelocity(ball.GlobalPosition) ?? Vector3.Zero
-            : fresh && RuntimeVelocity(ball.GlobalPosition) is Vector3 rv ? rv : Tuning.Method switch
+        var spinHand = LatestSpin();
+        Vector3 hand;
+        if (trackingLost) hand = RuntimeMotion(ball.GlobalPosition, out spinHand) ?? Vector3.Zero;
+        else if (fresh && RuntimeMotion(ball.GlobalPosition, out var wf) is Vector3 rv) { hand = rv; spinHand = wf; }
+        else
         {
-            1 => estimator.Estimate(Tuning.PeakWindowMs, Tuning.SmoothMs),
-            2 => RuntimeVelocity(ball.GlobalPosition) ?? estimator.Regression(Tuning.RegressionMs),
-            _ => estimator.Regression(Tuning.RegressionMs),
-        };
+            switch (Tuning.Method)
+            {
+                case 1: hand = estimator.Estimate(Tuning.PeakWindowMs, Tuning.SmoothMs); break;
+                case 2: hand = RuntimeMotion(ball.GlobalPosition, out var w2) is Vector3 v2 ? v2 : estimator.Regression(Tuning.RegressionMs); spinHand = w2; break;
+                case 3: hand = PeakMotion(now, Tuning.ReleaseLookbackMs, out spinHand); break;
+                default: hand = estimator.Regression(Tuning.RegressionMs); break;
+            }
+        }
+        LastPeakHandSpeed = PeakMotion(now, 300f, out _).Length();
         var v = ThrowEstimator.Shape(hand, Tuning.Multiplier, Tuning.MinThrowSpeed, Tuning.MaxThrowSpeed);
         bool isThrow = v.Length() >= Tuning.MinThrowSpeed;
         if (isThrow && Tuning.AimAssist > 0f) v = Lancer.Instance?.AssistAim(ball.GlobalPosition, v) ?? v;
-        // Effet purement visuel : la balle roule vers l'avant.
-        var spin = v.Length() > 0.5f ? v.Cross(Vector3.Down).Normalized() * (v.Length() / Tuning.BallRadius) * 0.15f : Vector3.Zero;
+        // Effet : la rotation du poignet passe au ballon (elle le fait tourner, et l'air le fait dévier : Magnus).
+        var spin = isThrow ? spinHand * Tuning.SpinFromHand : Vector3.Zero;
+        if (spin.Length() > 60f) spin = spin.Normalized() * 60f;
+        LastSpin = spin;
         ball.Launch(v, spin, isThrow ? Ball.By.Player : Ball.By.Nobody, now);
         estimator.Clear();
         cannotGrabUntil = now + 0.15;
@@ -518,22 +543,54 @@ public partial class VrHand : Node3D
         }
     }
 
-    /// <summary>
-    /// Vitesse donnée par le casque (centrales inertielles des manettes), ramenée au point de la balle :
-    /// v + ω × (balle − manette). Nulle sans manette (mains simulées) : la régression prend le relais.
-    /// </summary>
-    Vector3? RuntimeVelocity(Vector3 ballPoint)
+    /// <summary>Note le mouvement du point de tenue à cette image (capteurs de la manette si possible).</summary>
+    void RecordMotion(double now)
     {
+        var hp = holdPoint.GlobalPosition;
+        Vector3 v, w = Vector3.Zero;
+        if (RuntimeMotion(hp, out var rw) is Vector3 rv) { v = rv; w = rw; }
+        else
+        {
+            double dt = now - lastHpAt;
+            v = dt > 1e-4 && dt < 0.1 ? (hp - lastHp) / (float)dt : Vector3.Zero;
+        }
+        lastHp = hp;
+        lastHpAt = now;
+        HandVelocity = v;
+        motionT[motionHead] = now;
+        motionV[motionHead] = v;
+        motionW[motionHead] = w;
+        motionHead = (motionHead + 1) % MotionSize;
+        motionN = Mathf.Min(motionN + 1, MotionSize);
+    }
+
+    /// <summary>Le plus rapide des mouvements notés dans les <paramref name="windowMs"/> dernières ms (le pic du fouetté).</summary>
+    Vector3 PeakMotion(double now, float windowMs, out Vector3 spin)
+    {
+        Vector3 best = Vector3.Zero;
+        spin = Vector3.Zero;
+        for (int n = 0; n < motionN; n++)
+        {
+            int i = (motionHead - 1 - n + MotionSize) % MotionSize;
+            if ((now - motionT[i]) * 1000.0 > windowMs) break;
+            if (motionV[i].LengthSquared() > best.LengthSquared()) { best = motionV[i]; spin = motionW[i]; }
+        }
+        return best;
+    }
+
+    Vector3 LatestSpin() => motionN > 0 ? motionW[(motionHead - 1 + MotionSize) % MotionSize] : Vector3.Zero;
+
+    /// <summary>Vitesse (au point donné) et rotation de la manette selon le casque ; nulle sans manette suivie.</summary>
+    Vector3? RuntimeMotion(Vector3 point, out Vector3 spin)
+    {
+        spin = Vector3.Zero;
         var pose = Controller?.GetPose();
         if (pose == null || !pose.HasTrackingData) return null;
-        var origin = Lancer.Instance?.Origin;
-        // Les vitesses du runtime sont brutes : ni le recentrage (repère de référence du serveur XR) ni l'origine XR
-        // ne leur sont appliqués, contrairement aux positions.
-        var basis = (origin?.GlobalBasis ?? Basis.Identity) * XRServer.GetReferenceFrame().Basis;
-        var v = basis * pose.LinearVelocity;
-        var w = basis * pose.AngularVelocity;
-        return v + w.Cross(ballPoint - Controller!.GlobalPosition);
+        var basis = (Lancer.Instance?.Origin?.GlobalBasis ?? Basis.Identity) * XRServer.GetReferenceFrame().Basis;
+        spin = basis * pose.AngularVelocity;
+        return basis * pose.LinearVelocity + spin.Cross(point - Controller!.GlobalPosition);
     }
+
 
     /// <summary>Attrape d'une balle en vol : la main doit s'être fermée peu avant le contact (ou juste après, voir OnClose).</summary>
     void CheckCatch(double now)
@@ -564,14 +621,16 @@ public partial class VrHand : Node3D
     void Deflect(Ball b, Vector3 hp, double now)
     {
         if (b == deflected && now - deflectedAt < 0.25) return;
-        var v = b.LinearVelocity;
+        // Choc dans le repère de la main : une main qui va vers la balle la renvoie plus fort (on peut la taper).
+        var hv = HandVelocity;
+        var rel = b.LinearVelocity - hv;
         var n = b.GlobalPosition - hp;
-        if (n.LengthSquared() < 1e-6f) n = -v;
+        if (n.LengthSquared() < 1e-6f) n = -rel;
         n = n.Normalized();
-        float vn = v.Dot(n);
-        if (vn < 0f) v -= (1f + 0.35f) * vn * n; // rebond amorti sur la paume
+        float vn = rel.Dot(n);
+        if (vn < 0f) rel -= (1f + Tuning.HandBounce) * vn * n; // main molle : rebond amorti
         b.GlobalPosition = hp + n * (Tuning.BallRadius + PalmRadius + 0.005f);
-        b.LinearVelocity = v * 0.8f;
+        b.LinearVelocity = rel * 0.9f + hv;
         deflected = b;
         deflectedAt = now;
         missAt = now;

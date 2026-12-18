@@ -25,8 +25,11 @@ public partial class Target : StaticBody3D
     void Build()
     {
         PhysicsMaterialOverride = new PhysicsMaterial { Bounce = 0f };
-        var shape = new CylinderShape3D { Radius = Radius, Height = 0.06f };
-        AddChild(new CollisionShape3D { Shape = shape, RotationDegrees = new Vector3(90, 0, 0) });
+        // Collision épaisse vers l'arrière (face à +3 cm, fond à -57 cm) : sans détection continue, un tir à 40 m/s
+        // avance de 55 cm par pas et passerait à travers un disque de 6 cm.
+        const float depth = 0.6f;
+        var shape = new CylinderShape3D { Radius = Radius, Height = depth };
+        AddChild(new CollisionShape3D { Shape = shape, RotationDegrees = new Vector3(90, 0, 0), Position = new Vector3(0, 0, 0.03f - depth / 2f) });
 
         // Émission toujours active (énergie à 0 au repos) : activer l'option au premier impact recompilerait le shader (à-coup).
         face = new StandardMaterial3D

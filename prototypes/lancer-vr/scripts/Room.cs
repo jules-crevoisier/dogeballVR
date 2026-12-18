@@ -48,15 +48,15 @@ public static class Room
 
         float w = HalfWidth * 2f, d = Front - Back, cz = (Front + Back) / 2f;
         var floorMat = new ShaderMaterial { Shader = GD.Load<Shader>("res://scenes/floor.gdshader") };
-        AddBox(body, new Vector3(w, 0.2f, d), new Vector3(0, -0.1f, cz), floorMat, "Sol");
+        AddBox(body, new Vector3(w, 0.2f, d), new Vector3(0, -0.1f, cz), floorMat, "Sol", Vector3.Down);
 
         var wall = new StandardMaterial3D { AlbedoColor = new Color(0.6f, 0.63f, 0.68f), Roughness = 0.92f };
         var wallDark = new StandardMaterial3D { AlbedoColor = new Color(0.16f, 0.17f, 0.2f), Roughness = 0.7f };
-        AddBox(body, new Vector3(0.2f, Height, d), new Vector3(-HalfWidth - 0.1f, Height / 2f, cz), wall, "MurGauche");
-        AddBox(body, new Vector3(0.2f, Height, d), new Vector3(HalfWidth + 0.1f, Height / 2f, cz), wall, "MurDroit");
-        AddBox(body, new Vector3(w, Height, 0.2f), new Vector3(0, Height / 2f, Back - 0.1f), wall, "MurFond");
-        AddBox(body, new Vector3(w, Height, 0.2f), new Vector3(0, Height / 2f, Front + 0.1f), wall, "MurDos");
-        AddBox(body, new Vector3(w, 0.2f, d), new Vector3(0, Height + 0.1f, cz), wallDark, "Plafond");
+        AddBox(body, new Vector3(0.2f, Height, d), new Vector3(-HalfWidth - 0.1f, Height / 2f, cz), wall, "MurGauche", Vector3.Left);
+        AddBox(body, new Vector3(0.2f, Height, d), new Vector3(HalfWidth + 0.1f, Height / 2f, cz), wall, "MurDroit", Vector3.Right);
+        AddBox(body, new Vector3(w, Height, 0.2f), new Vector3(0, Height / 2f, Back - 0.1f), wall, "MurFond", Vector3.Forward);
+        AddBox(body, new Vector3(w, Height, 0.2f), new Vector3(0, Height / 2f, Front + 0.1f), wall, "MurDos", Vector3.Back);
+        AddBox(body, new Vector3(w, 0.2f, d), new Vector3(0, Height + 0.1f, cz), wallDark, "Plafond", Vector3.Up);
 
         // Plinthes sombres et bandeau lumineux (même cyan que les mains).
         var glow = new StandardMaterial3D
@@ -92,9 +92,16 @@ public static class Room
         }
     }
 
-    static void AddBox(StaticBody3D body, Vector3 size, Vector3 pos, Material mat, string name)
+    /// <summary>
+    /// Boîte visible + collision épaissie de 2 m vers l'extérieur (<paramref name="outward"/>) : la balle n'a pas de
+    /// détection continue (elle mange de l'énergie au rebond dans Godot 4.3), une paroi épaisse l'empêche de traverser
+    /// même à 40 m/s (55 cm par pas à 72 Hz).
+    /// </summary>
+    static void AddBox(StaticBody3D body, Vector3 size, Vector3 pos, Material mat, string name, Vector3 outward)
     {
-        body.AddChild(new CollisionShape3D { Name = name, Shape = new BoxShape3D { Size = size }, Position = pos });
+        const float extra = 2f;
+        var colSize = size + outward.Abs() * extra;
+        body.AddChild(new CollisionShape3D { Name = name, Shape = new BoxShape3D { Size = colSize }, Position = pos + outward * (extra / 2f) });
         body.AddChild(new MeshInstance3D
         {
             Name = name + "Rendu", Mesh = new BoxMesh { Size = size }, MaterialOverride = mat, Position = pos,
