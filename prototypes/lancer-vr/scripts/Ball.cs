@@ -108,13 +108,21 @@ public partial class Ball : RigidBody3D
     {
         nudge = shift;
         nudgeTotal = nudgeLeft = Mathf.Max(1, frames);
+        ThrowOrigin += shift; // le tir part de là (mesures, trace)
     }
 
     public override void _PhysicsProcess(double delta)
     {
         PreviousPosition = GlobalPosition;
         if (Mode != State.Free || Freeze) { nudgeLeft = 0; return; }
-        if (nudgeLeft > 0) { GlobalPosition += nudge / nudgeTotal; nudgeLeft--; }
+        if (nudgeLeft > 0)
+        {
+            // Recalage balayé : il s'arrête devant un obstacle au lieu de passer à travers.
+            var step = nudge / nudgeTotal;
+            var r = Cast(step);
+            GlobalPosition += step * Mathf.Min(1f, r);
+            nudgeLeft = r < 1f ? 0 : nudgeLeft - 1;
+        }
         if (Sleeping) return;
         float dt = (float)delta;
         Sweep(dt);
@@ -132,6 +140,20 @@ public partial class Ball : RigidBody3D
     {
         var motion = LinearVelocity * dt;
         if (motion.Length() < 0.08f) return;
+        var r = CastMotion(motion, out float unsafeFraction);
+        if (r >= 1f || r <= 0.001f) return;
+        // Jusqu'à la fraction « non sûre » : un léger recouvrement, pour que le moteur crée le contact (et le rebond
+        // complet) à ce pas-ci. À la fraction sûre, il n'y a pas de contact et le pas enfoncerait la balle de v·dt.
+        GlobalPosition += motion * unsafeFraction;
+        SweepImpact = GlobalPosition + motion.Normalized() * Tuning.BallRadius;
+        SweepImpactAt = Lancer.Now;
+    }
+
+    float Cast(Vector3 motion) => motion.LengthSquared() < 1e-8f ? 1f : CastMotion(motion, out _);
+
+    /// <summary>Fraction sûre du mouvement avant contact (1 = rien sur la route), et fraction du premier recouvrement.</summary>
+    float CastMotion(Vector3 motion, out float unsafeFraction)
+    {
         sweepShape ??= new SphereShape3D { Radius = Tuning.BallRadius };
         var query = new PhysicsShapeQueryParameters3D
         {
@@ -139,10 +161,8 @@ public partial class Ball : RigidBody3D
             Exclude = new Godot.Collections.Array<Rid> { GetRid() },
         };
         var r = GetWorld3D().DirectSpaceState.CastMotion(query);
-        if (r.Length < 2 || r[0] >= 1f || r[0] <= 0.001f) return;
-        GlobalPosition += motion * r[0];
-        SweepImpact = GlobalPosition + motion.Normalized() * Tuning.BallRadius;
-        SweepImpactAt = Lancer.Now;
+        unsafeFraction = r.Length >= 2 ? r[1] : 1f;
+        return r.Length >= 2 ? r[0] : 1f;
     }
 
     /// <summary>Au sol, la balle qui roule ralentit (environ 0,4 m/s², parquet de salle).</summary>

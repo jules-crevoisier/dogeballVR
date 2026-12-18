@@ -100,6 +100,9 @@ public partial class VrHand : Node3D
     public Vector3 LastSpin { get; private set; }
     /// <summary>Dernier tir : temps entre le pic du geste et le lâcher détecté (ms).</summary>
     public float LastPeakDelayMs { get; private set; }
+    /// <summary>Dernier tir : effet rétro et effet de côté (tours par seconde).</summary>
+    public float LastBackspinRevs { get; private set; }
+    public float LastSideSpinRevs { get; private set; }
     bool pendingGrab;
     /// <summary>Attrape tardive : la balle a frôlé la main dans les <see cref="Tuning.CatchAfterMs"/> précédentes et n'est
     /// pas encore trop loin (au-delà de 60 cm, on la laisse : la ramener se verrait) ; elle revient alors dans la main en glissant.</summary>
@@ -365,6 +368,9 @@ public partial class VrHand : Node3D
         if (held != null && (!IsInstanceValid(held) || held.Holder != this)) held = null;
         if (pulling != null && (!IsInstanceValid(pulling) || pulling.Holder != this)) pulling = null;
 
+        // Mouvement de cette image noté avant le lâcher : si le pic tombe sur l'image du lâcher, il compte.
+        if (tracked) RecordMotion(now);
+
         if (closed && !wasClosed) OnClose(now);
         else if (closed && pendingGrab && now >= cannotGrabUntil) OnClose(now);
         if (!closed) pendingGrab = false;
@@ -380,8 +386,6 @@ public partial class VrHand : Node3D
                 else b.Launch(Vector3.Zero, Vector3.Zero, Ball.By.Nobody, now);
             }
         }
-
-        if (tracked) RecordMotion(now);
 
         if (held != null)
         {
@@ -514,7 +518,8 @@ public partial class VrHand : Node3D
         // Juste après une coupure du suivi, la régression a peu de points frais : la vitesse du casque est plus sûre.
         // Lâcher pendant la perte de suivi : seule la vitesse du casque (centrales inertielles) est sûre ; sans elle, la balle
         // tombe (les derniers points peuvent dater de l'armé derrière la tête et l'enverraient en arrière).
-        bool fresh = now - regainedAt < 0.12;
+        // (Seulement pour les calculs par positions : les capteurs n'ont pas besoin d'historique.)
+        bool fresh = now - regainedAt < 0.12 && Tuning.Method <= 1;
         var spinHand = LatestSpin();
         Vector3 hand;
         double peakAt = now;
@@ -538,6 +543,10 @@ public partial class VrHand : Node3D
         if (isThrow && Tuning.AimAssist > 0f) v = Lancer.Instance?.AssistAim(ball.GlobalPosition, v) ?? v;
         var spin = isThrow ? ThrowSpin(v, spinHand, ForearmAxis()) : Vector3.Zero;
         LastSpin = spin;
+        var backAxis = v.Normalized().Cross(Vector3.Up);
+        backAxis = backAxis.LengthSquared() > 1e-4f ? backAxis.Normalized() : Vector3.Zero;
+        LastBackspinRevs = spin.Dot(backAxis) / Mathf.Tau;
+        LastSideSpinRevs = (spin - backAxis * spin.Dot(backAxis)).Length() / Mathf.Tau;
         ball.Launch(v, spin, isThrow ? Ball.By.Player : Ball.By.Nobody, now);
         // La balle est partie au pic du geste, pas au lâcher détecté (jusqu'à 130 ms plus tard, main déjà freinée) :
         // on la recale là où elle serait, en douceur sur 3 images pour ne pas la voir sauter.
@@ -545,7 +554,7 @@ public partial class VrHand : Node3D
         {
             float dt = (float)(now - peakAt);
             var shift = BallFlight.Simulate(peakPos, v, spin, dt) - ball.GlobalPosition;
-            if (shift.Length() > 0.4f) shift = shift.Normalized() * 0.4f;
+            if (shift.Length() > 1.5f) shift = shift.Normalized() * 1.5f;
             ball.Nudge(shift, 3);
         }
         estimator.Clear();
@@ -584,35 +593,55 @@ public partial class VrHand : Node3D
         motionN = Mathf.Min(motionN + 1, MotionSize);
     }
 
-    /// <summary>
-    /// Le pic du fouetté : le plus rapide des mouvements notés dans les <paramref name="windowMs"/> dernières ms, en ne
-    /// gardant que ceux d'après le creux de l'armé (le bras qui recule avant de partir ne compte pas).
-    /// </summary>
+    /// <summary>Le pic du fouetté parmi les mouvements notés dans les <paramref name="windowMs"/> dernières ms (voir <see cref="FindPeak"/>).</summary>
     Vector3 PeakMotion(double now, float windowMs, out Vector3 spin, out double at, out Vector3 pos)
     {
-        spin = Vector3.Zero;
-        at = now;
-        pos = holdPoint.GlobalPosition;
-        int count = 0;
-        for (int n = 0; n < motionN; n++)
+        int idx = FindPeak(motionT, motionV, motionHead, motionN, now, windowMs, out var v, out spin, motionW);
+        if (idx < 0) { at = now; pos = holdPoint.GlobalPosition; return Vector3.Zero; }
+        at = motionT[idx];
+        pos = motionP[idx];
+        return v;
+    }
+
+    /// <summary>
+    /// Pic du fouetté dans un tampon circulaire (dernier échantillon en head − 1) : l'échantillon le plus rapide de la
+    /// fenêtre parmi ceux qui vont dans le sens du geste final (sens des 3 derniers : l'armé qui recule ne compte pas),
+    /// puis la moyenne de ce pic et de ses deux voisins (une seule image a une direction bruitée).
+    /// Renvoie l'indice du pic dans le tampon, ou −1.
+    /// </summary>
+    public static int FindPeak(double[] t, Vector3[] v, int head, int count, double now, float windowMs,
+        out Vector3 velocity, out Vector3 spin, Vector3[]? w = null)
+    {
+        int size = t.Length;
+        velocity = spin = Vector3.Zero;
+        int n = 0;
+        while (n < count && (now - t[(head - 1 - n + size) % size]) * 1000.0 <= windowMs) n++;
+        if (n == 0) return -1;
+        var dir = Vector3.Zero;
+        for (int k = 0; k < Mathf.Min(3, n); k++) dir += v[(head - 1 - k + size) % size];
+        int best = -1;
+        for (int k = 0; k < n; k++)
         {
-            int i = (motionHead - 1 - n + MotionSize) % MotionSize;
-            if ((now - motionT[i]) * 1000.0 > windowMs) break;
-            count++;
+            int i = (head - 1 - k + size) % size;
+            if (dir.LengthSquared() > 1e-6f && v[i].Dot(dir) <= 0f) continue;
+            if (best < 0 || v[i].LengthSquared() > v[best].LengthSquared()) best = i;
         }
-        // Du plus ancien au plus récent : creux, puis pic après le creux.
-        int lowest = -1, best = -1;
-        for (int n = count - 1; n >= 0; n--)
+        if (best < 0) return -1;
+        int m = 0;
+        for (int d = -1; d <= 1; d++)
         {
-            int i = (motionHead - 1 - n + MotionSize) % MotionSize;
-            if (lowest < 0 || motionV[i].LengthSquared() < motionV[lowest].LengthSquared()) { lowest = i; best = -1; }
-            if (best < 0 || motionV[i].LengthSquared() > motionV[best].LengthSquared()) best = i;
+            int i = (best + d + size) % size;
+            // voisin dans la fenêtre et déjà noté (pas l'échantillon le plus ancien du tampon ni un futur)
+            int age = (head - 1 - i + size) % size;
+            if (age >= n) continue;
+            velocity += v[i];
+            if (w != null) spin += w[i];
+            m++;
         }
-        if (best < 0) return Vector3.Zero;
-        spin = motionW[best];
-        at = motionT[best];
-        pos = motionP[best];
-        return motionV[best];
+        // Direction moyenne (moins bruitée), vitesse du pic (une moyenne écrêterait le fouetté).
+        velocity = velocity.LengthSquared() > 1e-8f ? velocity.Normalized() * v[best].Length() : v[best];
+        spin /= m;
+        return best;
     }
 
     Vector3 LatestSpin() => motionN > 0 ? motionW[(motionHead - 1 + MotionSize) % MotionSize] : Vector3.Zero;

@@ -19,6 +19,9 @@ public partial class Goal : StaticBody3D
 
     readonly Dictionary<Ball, Vector3> last = new();
 
+    /// <summary>But marqué quand tout le ballon a passé la ligne (8 cm, au ras de l'arrière des poteaux) : centre au-delà de −(8 cm + rayon).</summary>
+    static float LineZ => -(Post + Tuning.BallRadius);
+
     /// <summary>But posé avec sa ligne en <paramref name="lineCenter"/> (au sol), ouverture vers +Z.</summary>
     public static Goal Create(Vector3 lineCenter)
     {
@@ -36,8 +39,8 @@ public partial class Goal : StaticBody3D
         AddPart(new Vector3(Post, Height + Post, Post), new Vector3(half, (Height + Post) / 2f, zc), true);
         AddPart(new Vector3(Width + 2f * Post, Post, Post), new Vector3(0, Height + Post / 2f, zc), false);
 
-        // Filet du fond : il amortit (rebond 0,7 du ballon - 0,55 = 0,15) pour que le ballon tombe dans le but.
-        var net = new StaticBody3D { Name = "Filet", PhysicsMaterialOverride = new PhysicsMaterial { Bounce = 0.55f, Absorbent = true, Friction = 1f } };
+        // Filet : il absorbe le rebond (0,7 du ballon - 1, ramené à 0) ; dans le but, le filet retient aussi le ballon (plus bas).
+        var net = new StaticBody3D { Name = "Filet", PhysicsMaterialOverride = new PhysicsMaterial { Bounce = 1f, Absorbent = true, Friction = 1f } };
         AddChild(net);
         net.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(Width, Height, 0.1f) }, Position = new Vector3(0, Height / 2f, -Depth - 0.05f) });
         net.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(Width, 0.1f, Depth) }, Position = new Vector3(0, Height + 0.05f, -Depth / 2f) });
@@ -125,9 +128,9 @@ public partial class Goal : StaticBody3D
         {
             var cur = ToLocal(b.GlobalPosition);
             if (last.TryGetValue(b, out var prev) && b.Mode == Ball.State.Free && b.LastThrower == Ball.By.Player
-                && prev.Z > 0f && cur.Z <= 0f)
+                && prev.Z > LineZ && cur.Z <= LineZ)
             {
-                float k = prev.Z / (prev.Z - cur.Z);
+                float k = (prev.Z - LineZ) / (prev.Z - cur.Z);
                 var p = prev.Lerp(cur, k);
                 if (Mathf.Abs(p.X) <= Width / 2f && p.Y >= 0f && p.Y <= Height)
                 {
@@ -135,6 +138,12 @@ public partial class Goal : StaticBody3D
                     Goals++;
                     Scored?.Invoke(b, ToGlobal(p), $"BUT ! {Zone(p)} à {b.LinearVelocity.Length() * 3.6f:0} km/h");
                 }
+            }
+            // Ballon dans le but qui repart vers le terrain : le filet le retient (il est souple, il ne renvoie pas).
+            if (b.Mode == Ball.State.Free && cur.Z < LineZ && cur.Z > -Depth - 0.2f && Mathf.Abs(cur.X) < Width / 2f && cur.Y < Height)
+            {
+                var lv = b.LinearVelocity * GlobalBasis; // vitesse dans le repère du but
+                if (lv.Z > 0f) b.LinearVelocity = GlobalBasis * new Vector3(lv.X * 0.8f, lv.Y, lv.Z * 0.3f);
             }
             last[b] = cur;
         }

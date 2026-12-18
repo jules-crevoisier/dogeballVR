@@ -273,8 +273,8 @@ public partial class Lancer : Node3D
         AddChild(Goal);
         Goal.Scored += (b, at, text) => { lastThrowNote = ""; trace.MarkGoal(b, at, b.LinearVelocity.Normalized(), text); };
 
-        var board = Board(new Vector3(1.2f, 1.45f, -1.35f), 0.82f, 0.56f);
-        stats = Label("", new Vector3(-0.38f, 0.25f, 0.012f), 30, HorizontalAlignment.Left, VerticalAlignment.Top);
+        var board = Board(new Vector3(1.2f, 1.45f, -1.35f), 0.82f, 0.72f);
+        stats = Label("", new Vector3(-0.38f, 0.33f, 0.012f), 30, HorizontalAlignment.Left, VerticalAlignment.Top);
         board.AddChild(stats);
         board.LookAt(new Vector3(0, 1.45f, 0), Vector3.Up, true);
 
@@ -370,9 +370,10 @@ public partial class Lancer : Node3D
         float angle = Mathf.RadToDeg(Mathf.Asin(Mathf.Clamp(v.Y / Mathf.Max(lastSpeed, 0.01f), -1f, 1f)));
         var flat = new Vector3(v.X, 0, v.Z);
         float side = flat.LengthSquared() > 1e-4f ? Mathf.RadToDeg(HeadForward.SignedAngleTo(flat.Normalized(), Vector3.Down)) : 0f;
-        float rps = hand.LastSpin.Length() / Mathf.Tau;
+
         lastShot = $"Angle {angle:+0;-0}°, {(Mathf.Abs(side) < 1f ? "droit devant" : side > 0 ? $"{side:0}° à droite" : $"{-side:0}° à gauche")}\n" +
-            $"Effet {rps:0.0} tr/s · main au pic {hand.LastPeakHandSpeed * 3.6f:0} km/h · lâcher +{hand.LastPeakDelayMs:0} ms";
+            $"Effet : rétro {hand.LastBackspinRevs:0.0}, côté {hand.LastSideSpinRevs:0.0} tr/s\n" +
+            $"Main au pic {hand.LastPeakHandSpeed * 3.6f:0} km/h, lâcher {hand.LastPeakDelayMs:0} ms après";
         trace.Start(ball, Now);
     }
 

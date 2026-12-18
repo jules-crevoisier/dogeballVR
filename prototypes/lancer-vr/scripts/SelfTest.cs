@@ -336,6 +336,32 @@ public partial class SelfTest : Node
         shooter.Launch(Ballistic(shotFrom, L.Goal.ToGlobal(new Vector3(2.2f, 1f, 0f)), 22f) ?? Vector3.Zero, Vector3.Zero, Ball.By.Player, Lancer.Now);
         await Seconds(0.8f);
         Check(L.Goal.Goals == goalsBefore, "tir à côté du poteau : pas de but");
+
+        // 14. Tirs à 90 km/h sur les objets fins : ils rebondissent au lieu de passer au travers.
+        async Task<Vector3> ShootAt(Vector3 from, Vector3 at, float speed, float wait)
+        {
+            shooter.Reset(from);
+            await Frames(1);
+            shooter.Launch((at - from).Normalized() * speed, Vector3.Zero, Ball.By.Nobody, Lancer.Now);
+            await Seconds(wait);
+            return shooter.LinearVelocity;
+        }
+        var postAt = L.Goal.ToGlobal(new Vector3(-Goal.Width / 2f - Goal.Post / 2f, 1f, -Goal.Post / 2f));
+        var postFrom = postAt + L.Goal.GlobalBasis.Z * 3f;
+        var afterPost = await ShootAt(postFrom, postAt, 25f, 0.25f);
+        Check(afterPost.Dot(L.Goal.GlobalBasis.Z) > 3f, $"tir à 90 km/h sur le poteau : il revient ({afterPost.Dot(L.Goal.GlobalBasis.Z):0.0} m/s vers le tireur)");
+        var tgt = L.Targets[0];
+        var tgtFace = tgt.GlobalBasis.Z; // la face regarde vers +Z local
+        var afterTarget = await ShootAt(tgt.GlobalPosition + tgtFace * 3f, tgt.GlobalPosition, 25f, 0.25f);
+        Check(afterTarget.Dot(tgtFace) > 3f, $"tir à 90 km/h sur une cible : elle n'est pas traversée ({afterTarget.Dot(tgtFace):0.0} m/s en retour)");
+        var mouth = L.Goal.ToGlobal(new Vector3(0.3f, 1f, 0f));
+        shooter.Reset(mouth + L.Goal.GlobalBasis.Z * 4f);
+        await Frames(1);
+        shooter.Launch(-L.Goal.GlobalBasis.Z * 28f, Vector3.Zero, Ball.By.Nobody, Lancer.Now);
+        await Seconds(1.5f);
+        var inNet = L.Goal.ToLocal(shooter.GlobalPosition);
+        Check(inNet.Z < 0f && inNet.Z > -Goal.Depth - 0.05f && Mathf.Abs(inNet.X) < Goal.Width / 2f,
+            $"tir à 100 km/h dans le but : le filet le garde ({-inNet.Z * 100:0} cm derrière la ligne)");
         L.ResetBalls();
         await Frames(2);
 
@@ -364,6 +390,25 @@ public partial class SelfTest : Node
         var spin = VrHand.ThrowSpin(new Vector3(0, 0, -15f), Vector3.Zero, Vector3.Forward);
         var lift = BallFlight.AirForce(new Vector3(0, 0, -15f), spin);
         Check(spin.X > 0f && lift.Y > 0f, $"effet rétro : le ballon est porté ({lift.Y:0.00} N)");
+        // Pic du fouetté avec une main qui freine avant le lâcher détecté (accélération 150 ms jusqu'à 22 m/s, puis
+        // freinage de 120 ms) : la vitesse retenue reste celle du pic, quel que soit le retard du lâcher.
+        foreach (int lateMs in new[] { 0, 60, 90, 120 })
+        {
+            var tt = new double[48];
+            var vv = new Vector3[48];
+            int head = 0, cnt = 0;
+            double peakT = 0.150, now = 0;
+            for (int f = 0; f <= 72; f++)
+            {
+                double tf = f / 72.0;
+                if (tf > peakT + lateMs / 1000.0 + 1e-6) break;
+                float sp = tf <= peakT ? 22f * (float)(tf / peakT) : Mathf.Max(0f, 22f * (1f - (float)((tf - peakT) / 0.12)));
+                tt[head] = tf; vv[head] = new Vector3(0.2f, 0.1f, -1f).Normalized() * sp;
+                head = (head + 1) % 48; cnt = Mathf.Min(cnt + 1, 48); now = tf;
+            }
+            VrHand.FindPeak(tt, vv, head, cnt, now, 130f, out var pv, out _);
+            Check(pv.Length() > 20f && pv.Z < 0f, $"pic retrouvé avec un lâcher détecté {lateMs} ms après : {pv.Length() * 3.6f:0} km/h (pic 79)");
+        }
         Check(Goal.Zone(new Vector3(-1.2f, 1.8f, 0)) == "lucarne gauche" && Goal.Zone(new Vector3(1.2f, 0.2f, 0)) == "à ras de terre à droite",
             "zones du but : lucarne, ras de terre, gauche et droite vus du tireur");
     }

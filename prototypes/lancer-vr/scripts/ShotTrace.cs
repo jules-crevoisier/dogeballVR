@@ -58,14 +58,20 @@ public partial class ShotTrace : Node3D
     /// <summary>Nouveau tir : on efface l'ancienne trace et on suit cette balle.</summary>
     public void Start(Ball b, double now)
     {
-        ball = b;
-        origin = lastDot = b.GlobalPosition;
+        ball = shot = b;
+        origin = lastDot = b.ThrowOrigin;
         startedAt = now;
         count = 0;
+        bounces = 0;
+        post = "";
         mm.VisibleInstanceCount = 0;
         ring.Visible = false;
         Impact = "Impact : balle en l'air…";
     }
+
+    Ball? shot; // dernier tir (gardé après la fin de la trace : un but après rebond compte encore)
+    int bounces;
+    string post = "";
 
     public override void _PhysicsProcess(double delta)
     {
@@ -75,7 +81,7 @@ public partial class ShotTrace : Node3D
         {
             // Attrapée en vol (partenaire, ou l'autre main) : c'est l'arrivée du tir.
             var c = ball.GlobalPosition;
-            Impact = $"{(ball.Mode == Ball.State.Partner ? "Captée par le partenaire" : "Rattrapée")} à {Flat(c):0.0} m, hauteur {c.Y:0.00} m";
+            Impact = $"{(ball.Mode == Ball.State.Partner ? "Captée par le partenaire" : "Rattrapée")} à {Flat(c):0.0} m, hauteur {c.Y:0.00} m{After()}";
             ball = null;
             return;
         }
@@ -83,10 +89,14 @@ public partial class ShotTrace : Node3D
         while (count < MaxDots && lastDot.DistanceTo(p) >= Spacing)
         {
             lastDot = lastDot.MoveToward(p, Spacing);
-            mm.SetInstanceTransform(count++, new Transform3D(Basis.Identity, lastDot));
+            // Points plus gros au loin : lisibles à 10 m au casque.
+            float scale = 1f + lastDot.DistanceTo(origin) / 4f;
+            mm.SetInstanceTransform(count++, new Transform3D(Basis.Identity.Scaled(Vector3.One * scale), lastDot));
         }
         mm.VisibleInstanceCount = count;
     }
+
+    string After() => (bounces > 0 ? " après rebond" : "") + (post.Length > 0 ? $" ({post} touché)" : "");
 
     void OnContact(Ball b, Node other)
     {
@@ -96,9 +106,24 @@ public partial class ShotTrace : Node3D
         bool swept = Lancer.Now - b.SweepImpactAt < 0.05;
         var v = (swept ? b.SweepImpact - lastDot : b.GlobalPosition - b.PreviousPosition).Normalized();
         var at = swept ? b.SweepImpact : b.PreviousPosition + v * Tuning.BallRadius;
+        if (other is Goal g)
+        {
+            // Poteau ou barre : le tir peut encore rentrer, on continue de le suivre.
+            post = g.ToLocal(at).Y >= Goal.Height - 0.02f ? "barre" : "poteau";
+            Mark(at, v);
+            Impact = $"Sur le {post} à {Flat(at):0.0} m, hauteur {at.Y:0.00} m";
+            return;
+        }
+        if (other is StaticBody3D && other is not Target && at.Y < 0.05f && bounces == 0)
+        {
+            // Premier rebond au sol (tir à rebond) : on note et on continue.
+            bounces++;
+            Impact = $"Rebond au sol à {Flat(at):0.0} m";
+            return;
+        }
         Mark(at, v);
-        string what = other is Target ? "cible" : other is Goal ? "but" : other is StaticBody3D ? (at.Y < 0.05f ? "sol" : "mur") : "obstacle";
-        Impact = $"Impact ({what}) à {Flat(at):0.0} m, hauteur {at.Y:0.00} m";
+        string what = other is Target ? "cible" : other is StaticBody3D ? (at.Y < 0.05f ? "sol" : "mur") : "obstacle";
+        Impact = $"Impact ({what}) à {Flat(at):0.0} m, hauteur {at.Y:0.00} m{After()}";
         ball = null;
     }
 
@@ -107,9 +132,9 @@ public partial class ShotTrace : Node3D
     /// <summary>Le tir est entré dans le but : anneau dans le plan du but et texte de la zone.</summary>
     public void MarkGoal(Ball b, Vector3 at, Vector3 dir, string text)
     {
-        if (b != ball) return;
+        if (b != shot) return;
         Mark(at, dir);
-        Impact = text;
+        Impact = text + After();
         ball = null;
     }
 

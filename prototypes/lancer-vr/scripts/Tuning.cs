@@ -63,8 +63,8 @@ public static class Tuning
     /// </summary>
     public static float Drag = 0.47f;
     public static float DragFast = 0.25f;
-    public static float DragFastFrom = 12f;
-    public static float DragFastTo = 18f;
+    public static float DragFastFrom = 14f;
+    public static float DragFastTo = 20f;
     public static float AirDensity = 1.2f;
     /// <summary>Force de Magnus (effet) : facteur sur le coefficient de portance mesuré CL = 1,15·S^0,83 (S = rω/v), plafonné à <see cref="LiftMax"/>. 0 = pas d'effet.</summary>
     public static float Magnus = 1f;
@@ -73,7 +73,7 @@ public static class Tuning
     /// Rétro naturel au lâcher (tours par seconde) : la balle roule au bout des doigts et part avec un effet rétro,
     /// dans tous les lancers à une main (comme la balle rapide au baseball).
     /// </summary>
-    public static float BackspinRevs = 2.5f;
+    public static float BackspinRevs = 1f;
     /// <summary>Part de la rotation de l'avant-bras (prosupination, autour de son axe) transmise au ballon : effet de côté, « dreher ».</summary>
     public static float ForearmSpin = 0.4f;
     /// <summary>Part de toute la rotation de la main transmise au ballon (0 : elle donnerait du lift aux tirs bras armé).</summary>

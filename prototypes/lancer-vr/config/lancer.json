@@ -43,13 +43,13 @@
     "gravite": 1.0,
     "trainee": 0.47,
     "traineeRapide": 0.25,
-    "traineeRapideDe": 12.0,
-    "traineeRapideA": 18.0,
+    "traineeRapideDe": 14.0,
+    "traineeRapideA": 20.0,
     "portanceMax": 0.45,
     "densiteAir": 1.2,
     "effetMagnus": 1.0,
     "effetDeLaMain": 0.0,
-    "retroToursParSeconde": 2.5,
+    "retroToursParSeconde": 1.0,
     "effetAvantBras": 0.4,
     "rebondSurLaMain": 0.5
   }
