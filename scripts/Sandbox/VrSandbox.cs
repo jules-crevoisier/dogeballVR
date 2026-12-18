@@ -761,8 +761,8 @@ public partial class VrSandbox : Node3D
             if (press > p.At && press - p.At < 0.6) { grip = $"grip fermé {(press - p.At) * 1000:0} ms après le passage (trop tard)"; why = "grip trop tard"; }
             else if (press <= p.At && p.At - press < 2.0)
             {
-                bool early = p.At - press > Assist.GripWindowSeconds;
-                grip = early ? $"grip fermé {(p.At - press) * 1000:0} ms avant (trop tôt : fenêtre {Assist.GripWindowSeconds * 1000:0} ms)" : $"grip fermé {(p.At - press) * 1000:0} ms avant (à temps)";
+                bool early = p.At - press > GripWindow;
+                grip = early ? $"grip fermé {(p.At - press) * 1000:0} ms avant (trop tôt : fenêtre {GripWindow * 1000:0} ms)" : $"grip fermé {(p.At - press) * 1000:0} ms avant (à temps)";
                 why = early ? $"grip trop tôt ({(p.At - press) * 1000:0} ms)" : "";
             }
             else { grip = "grip pas fermé"; why = "grip pas fermé"; }
@@ -856,6 +856,9 @@ public partial class VrSandbox : Node3D
         Verdict($"Exercice réussi ! Suivant : {(int)next + 1}. {Texts[next].Title}", Gold);
     }
 
+    /// <summary>Fenêtre de grip accordée pour un tir de palier 0 : doublée en prise facile (HandThrower, essai maison).</summary>
+    float GripWindow => Assist.GripWindowSeconds * (EasyGrab ? 2f : 1f);
+
     static readonly Color Good = new("5be37d"), Bad = new("ff5a5a"), Gold = new("ffd23f");
 
     /// <summary>Résultat du dernier geste, en grand devant le joueur pendant 3,5 s.</summary>
@@ -877,7 +880,7 @@ public partial class VrSandbox : Node3D
         var (what, have, need) = Goal(Current);
         sb.AppendLine(done.Contains(Current) ? $"Objectif atteint : {what} (OK)" : $"Objectif : {what} ({Math.Min(have, need)}/{need})");
         if (Current is not (Exercise.Vibrations or Exercise.Coeurs or Exercise.Lift))
-            sb.AppendLine(EasyGrab ? "Prise facile : grip OU gâchette, balle visée tirée à la main" : "Prise du match : grip seul, dans les 0,35 s avant le contact");
+            sb.AppendLine(EasyGrab ? "Prise facile : grip OU gâchette, balle visée tirée à la main, gardée si on lâche sans geste" : $"Prise du match : grip seul, dans les {Assist.GripWindowSeconds * 1000:0} ms avant le contact");
         switch (Current)
         {
             case Exercise.Ramasser:
@@ -893,7 +896,7 @@ public partial class VrSandbox : Node3D
                 break;
             case Exercise.Attraper:
                 sb.AppendLine($"Lanceur : {Pitcher.Speed:0} m/s vers {AimNames[aimIndex]}");
-                sb.AppendLine($"Fenêtre du grip : {Assist.GripWindowSeconds * 1000:0} ms · parfaite ≤ {Assist.PerfectWindowSeconds * 1000:0} ms");
+                sb.AppendLine($"Fenêtre du grip : {GripWindow * 1000:0} ms{(EasyGrab ? " (doublée : prise facile)" : "")} · parfaite ≤ {Assist.PerfectWindowSeconds * 1000:0} ms");
                 sb.AppendLine($"Prise ≤ {Assist.CatchRadius * 100:0} cm de la paume, aimant ≤ {Assist.MagnetRadius * 100:0} cm");
                 sb.AppendLine(GripLine());
                 sb.Append($"Attrapées {catches} (parfaites {perfects}) · manquées {misses}");

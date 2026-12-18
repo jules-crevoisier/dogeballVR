@@ -112,7 +112,8 @@ public partial class HandThrower : XRController3D
         double now = Time.GetTicksMsec() / 1000.0;
         lastGripAttemptTime = now;
         // Blocage après une attrape ratée (tenu par le joueur, pour les deux mains) : l'appui ne compte pas, la main reste fermée sans prendre.
-        if (!KcRules.PressGrip(Hurtbox, HoldAnchor.GlobalPosition, now)) { Pulse(0.15f, 0.05f); GripRefused?.Invoke(); return; }
+        // Essai maison : la fenêtre d'attrape est doublée, le blocage « attrape ratée » attend donc d'autant.
+        if (!KcRules.PressGrip(Hurtbox, HoldAnchor.GlobalPosition, now, HomeAssist ? Assist.CatchWindow(0, true) : 0)) { Pulse(0.15f, 0.05f); GripRefused?.Invoke(); return; }
         lastGripPressTime = now;
         if (BallActions.IsClient) BallActions.Net!.RequestGrip(HandIndex);   // l'hôte tient le même blocage en miroir
         else if (HomeAssist && aimed != null && CanCatch && IsInstanceValid(aimed) && !aimed.IsHeld) StartPull(aimed);
@@ -122,9 +123,19 @@ public partial class HandThrower : XRController3D
     {
         if (!grabButtons.Remove(name) || grabButtons.Count > 0) return;
         gripDown = false;
-        if (pulling != null) { CancelPull(); return; }
-        if (held != null || (BallActions.IsClient && Hurtbox.HeldHand == HandIndex)) ThrowHeld();
+        if (pulling != null) return;   // un simple clic suffit : la balle tirée finit sa course et reste en main
+        if (held == null && !(BallActions.IsClient && Hurtbox.HeldHand == HandIndex)) return;
+        // Essai maison : relâcher sans bouger la main garde la balle (prise « collante ») ; seul un vrai geste la lance.
+        if (HomeAssist && held != null && EstimateHandMotion().velocity.Length() < StickySpeed)
+        {
+            GD.Print("[VR] Balle gardée en main (relâché sans geste de lancer)");
+            return;
+        }
+        ThrowHeld();
     }
+
+    /// <summary>Vitesse de main (m/s) sous laquelle relâcher ne lance pas, en essai maison.</summary>
+    const float StickySpeed = 1.2f;
 
     /// <summary>Balle lente visée par la manette (cône de PullConeDegrees), la plus proche de l'axe ; null si aucune.</summary>
     Ball? FindAimed()
@@ -233,7 +244,9 @@ public partial class HandThrower : XRController3D
         {
             if (n is not Ball ball || !Catchable(ball)) continue;
             bool easy = HomeAssist && ball.LinearVelocity.Length() <= SlowBall;
-            if (!easy && !Assist.GripValid(now, lastGripPressTime, Assist.CatchWindow(ball.Charge, Hostile(ball, Hurtbox.Team)))) continue;
+            // Essai maison : fenêtre d'attrape doublée pour les tirs adverses (on apprend le geste).
+            float window = Assist.CatchWindow(ball.Charge, Hostile(ball, Hurtbox.Team)) * (HomeAssist ? 2f : 1f);
+            if (!easy && !Assist.GripValid(now, lastGripPressTime, window)) continue;
             var now3 = ball.GlobalPosition;
             if (!Assist.Contact(now3 - ball.LinearVelocity * (float)delta, now3, hand)) continue;
             Catch(ball);
@@ -290,7 +303,7 @@ public partial class HandThrower : XRController3D
             && (ball.ThrowMode == 0 || (ball.IsPass && KcRules.PerfectOnPass)) && Assist.PerfectAllowed(ball.LinearVelocity.Length(), ball.SpeedCap);
         bool hostile = Hostile(ball, Hurtbox.Team);
         float speed = ball.LinearVelocity.Length();
-        float window = Assist.CatchWindow(ball.Charge, hostile);
+        float window = Assist.CatchWindow(ball.Charge, hostile) * (HomeAssist ? 2f : 1f);   // fenêtre réellement accordée (doublée en essai maison)
         if (!BallActions.IsClient) held = ball;
         Hurtbox.HeldHand = HandIndex;
         Hurtbox.CatchLock.Caught();
