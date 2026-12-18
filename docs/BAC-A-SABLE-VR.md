@@ -6,7 +6,7 @@ On y essaie un geste à la fois, et un tableau dit ce que le jeu a mesuré et d�
 
 ## Installer
 
-Dans GitHub, onglet **Actions**, ouvrir un run **Build Quest** de la PR.
+Dans GitHub, onglet **Actions**, ouvrir le dernier run **Build Quest** vert de la PR #44 (ou de `main` une fois fusionnée).
 L'artifact **DogeballVR-quest-debug** contient trois APK.
 Le bac à sable est `DogeballVR-quest-bac-a-sable.apk`.
 
@@ -33,7 +33,7 @@ Mets-toi au milieu d'un espace libre d'environ 2 m × 2 m.
 2. **Lancer** : toucher 3 fois la cible.
 3. **Attraper** : attraper 3 tirs.
 
-Chaque exercice a un objectif écrit en haut du tableau. Quand il est atteint, le menu affiche « OK » à côté de l'exercice et propose le suivant.
+Chaque exercice a un objectif écrit en haut du tableau. Quand il est atteint, le menu affiche « OK » à côté de l'exercice et le message en grand propose le suivant.
 
 ## Boutons
 

@@ -87,7 +87,7 @@ public partial class HandThrower : XRController3D
     MeshInstance3D? beam;
 
     /// <summary>Balle lente visée pour être tirée jusqu'à la main (essai maison, bac à sable), ou null.</summary>
-    public Ball? Aimed => aimed;
+    public Ball? Aimed => aimed != null && IsInstanceValid(aimed) ? aimed : null;
     /// <summary>Balle en train de venir à la main.</summary>
     public bool Pulling => pulling != null;
 
@@ -116,7 +116,8 @@ public partial class HandThrower : XRController3D
         if (!KcRules.PressGrip(Hurtbox, HoldAnchor.GlobalPosition, now, HomeAssist ? Assist.CatchWindow(0, true) : 0)) { Pulse(0.15f, 0.05f); GripRefused?.Invoke(); return; }
         lastGripPressTime = now;
         if (BallActions.IsClient) BallActions.Net!.RequestGrip(HandIndex);   // l'hôte tient le même blocage en miroir
-        else if (HomeAssist && aimed != null && CanCatch && IsInstanceValid(aimed) && !aimed.IsHeld) StartPull(aimed);
+        // La balle sous la main passe avant la balle visée au loin : on ne tire pas si une balle prenable est déjà dans l'aimant.
+        else if (HomeAssist && aimed != null && CanCatch && IsInstanceValid(aimed) && !aimed.IsHeld && !BallWithinReach()) StartPull(aimed);
     }
 
     void OnButtonReleased(string name)
@@ -157,6 +158,15 @@ public partial class HandThrower : XRController3D
         return best;
     }
 
+    /// <summary>Une balle prenable est déjà à portée de la paume (rayon de l'aimant) : le contact passe avant le tirage à distance.</summary>
+    bool BallWithinReach()
+    {
+        var hand = HoldAnchor.GlobalPosition;
+        foreach (var n in GetTree().GetNodesInGroup("balls"))
+            if (n is Ball ball && Catchable(ball) && ball.GlobalPosition.DistanceTo(hand) <= Assist.MagnetRadius) return true;
+        return false;
+    }
+
     void StartPull(Ball ball)
     {
         pulling = ball;
@@ -194,7 +204,13 @@ public partial class HandThrower : XRController3D
     /// <summary>Rayon de la manette vers la balle visée : montre qu'un appui la fera venir.</summary>
     void UpdateBeam()
     {
-        if (!HomeAssist) return;
+        if (!HomeAssist)
+        {
+            // Prise facile coupée en cours de route (bac à sable) : plus de balle visée ni de rayon figé.
+            aimed = null;
+            if (beam != null) beam.Visible = false;
+            return;
+        }
         aimed = FindAimed();
         if (beam == null)
         {

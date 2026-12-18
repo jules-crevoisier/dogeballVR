@@ -30,15 +30,16 @@ installation directe, mais personne ne l'a encore vérifié.
 ## 2. Récupérer les APK
 
 Dans l'onglet **Actions** du dépôt, ouvrir le dernier run **Build Quest** terminé avec la coche verte
-(un run annulé ou en cours n'a pas d'artifact) de la PR #28
-(branche `claude/project-thread-otf5l0`).
+(un run annulé ou en cours n'a pas d'artifact) de la PR à essayer (par exemple la #44,
+branche `claude/project-thread-ph94gr`, ou un run de `main` après fusion).
 En bas de la page se trouve l'artifact **DogeballVR-quest-debug** (un zip ; il faut être
-connecté à GitHub). Il contient deux APK :
+connecté à GitHub). Il contient trois APK :
 
 | Fichier | Nom dans le casque | Au lancement |
 |---|---|---|
 | `DogeballVR-quest.apk` | Dogeball VR | Comme à EVA : Néon court, au centre de la zone 0 (15 × 8 m), contre les bots |
 | `DogeballVR-quest-essai.apk` | Dogeball Essai maison | La Fosse, départ **sur le pad du lift**, face au terrain adverse, bots faciles et lents |
+| `DogeballVR-quest-bac-a-sable.apk` | Dogeball Bac à sable | Un geste à la fois, avec les mesures du jeu : voir `docs/BAC-A-SABLE-VR.md` |
 
 Les deux applis s'installent côte à côte. Le keystore de debug de la CI est toujours le
 même : un nouvel APK s'installe par-dessus l'ancien.

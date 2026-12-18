@@ -121,7 +121,12 @@ public partial class SandboxSelfTest : Node
         // Position calée sur l'horloge murale, celle que lit HandThrower : la vitesse mesurée est exactement celle du geste.
         var start = rightAt;
         double t0 = Time.GetTicksMsec() / 1000.0;
-        await Frames(6, () => { float t = (float)(Time.GetTicksMsec() / 1000.0 - t0); rightAt = start + handVelocity * t; rightYaw = spin * t; });
+        // Au moins 6 pas et 0,1 s d'horloge : en rendu logiciel, plusieurs pas de physique peuvent tomber dans la même milliseconde.
+        void Move() { float t = (float)(Time.GetTicksMsec() / 1000.0 - t0); rightAt = start + handVelocity * t; rightYaw = spin * t; }
+        await Frames(6, Move);
+        for (int i = 0; i < 60 && Time.GetTicksMsec() / 1000.0 - t0 < 0.1; i++) { Move(); await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame); }
+        Move();
+        await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
         Sandbox.Right.SimButton("grip_click", false);
         await Frames(2);
         rightYaw = 0f;
@@ -165,7 +170,7 @@ public partial class SandboxSelfTest : Node
         Check("Ramasser : un geste la lance", s.Right.HeldBall == null, s.Right.HeldBall == null ? "lancée" : "encore en main");
         rightAt = new Vector3(0.3f, 1.2f, -0.3f);
         await Frames(30);
-        rightLook = new Vector3(-0.6f, 0.11f, -3.2f);
+        rightLook = new Vector3(-0.35f, 0.11f, -3.4f);
         await Until(1, () => s.Right.Aimed != null);
         await Frames(3);
         var hint = s.Right.GetNodeOrNull<Xr.ControllerHints>("Aide");
@@ -178,6 +183,18 @@ public partial class SandboxSelfTest : Node
         rightLook = null;
         s.Right.SimButton("grip_click", false);
         await Frames(20);
+        // La main vise encore une balle au sol quand on passe à un exercice en prise du match : plus de balle visée ni d'aide « Balle visée ».
+        Pick(VrSandbox.Exercise.Ramasser);
+        await Frames(5);
+        rightLook = new Vector3(1.0f, 0.11f, -3.6f);
+        await Until(1, () => s.Right.Aimed != null);
+        bool aimedBefore = s.Right.Aimed != null;
+        Pick(VrSandbox.Exercise.Attraper);
+        await Frames(5);
+        string after = s.Right.GetNodeOrNull<Xr.ControllerHints>("Aide")?.Text() ?? "";
+        Check("Changement vers la prise du match : rayon vert éteint", aimedBefore && s.Right.Aimed == null && !after.Contains("Balle visée"), $"visée avant {aimedBefore}, après {s.Right.Aimed != null}, aide « {after.Replace("\n", " ")} »");
+        rightLook = null;
+        await Frames(5);
 
         // 2. Lancer sur la cible, puis retour de la balle sur son socle.
         Pick(VrSandbox.Exercise.Lancer);
@@ -308,7 +325,8 @@ public partial class SandboxSelfTest : Node
         {
             from = s.RightPalm.GlobalPosition;
             await Throw(SandboxPitcher.Solve(from, s.Target.GlobalPosition, 10f, 0) / Assist.SpeedMultiplier);
-            Check("Palier : lancer chargé mesuré", s.LastThrow is { Charge: 1 }, s.LastThrow is ThrowReading t7 ? $"palier {t7.Charge}" : "aucun lancer");
+            Check("Palier : lancer chargé mesuré", s.LastThrow is ThrowReading { Charge: 1 } t7 && t7.Velocity.Length() > 1.5f,
+                s.LastThrow is ThrowReading t7b ? $"palier {t7b.Charge}, balle {t7b.Velocity.Length():0.0} m/s" : "aucun lancer");
         }
 
         // 8. Lift : debout 1 s (taille mesurée), accroupi 1,3 s, monte ; lancer d'en haut +1 palier ; « Redescendre ».

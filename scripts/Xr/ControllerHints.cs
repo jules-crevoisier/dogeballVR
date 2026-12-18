@@ -59,7 +59,8 @@ public partial class ControllerHints : Node3D
         if (h.Hurtbox != null && h.Hurtbox.Eliminated) return "";
         if (h.HeldBall == null && h.Hurtbox != null && h.Hurtbox.CatchLock.Locked(now)) return "Main bloquée un instant\n(attrape ratée)";
         if (h.Pulling) return "La balle arrive…";
-        if (h.HeldBall == null && Other?.HeldBall != null && !h.GripDown) return "Une balle à la fois :\nlance d'abord l'autre";
+        // Seulement quand la main vide essaie de prendre : sinon l'aide resterait affichée tout le temps qu'on tient la balle.
+        if (h.HeldBall == null && Other?.HeldBall != null && h.GripDown) return "Une balle à la fois :\nlance d'abord l'autre";
         if (h.HeldBall == null && h.Aimed != null) return HandThrower.HomeAssist ? "Balle visée (rayon vert) :\ngrip ou gâchette, elle vient" : "Balle visée :\ngrip pour la faire venir";
         if (Override?.Invoke(h) is { } custom) return custom;
         if (FadeAfterThrows > 0 && throws >= FadeAfterThrows) return "";

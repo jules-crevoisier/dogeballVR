@@ -72,13 +72,13 @@ public partial class VrSandbox : Node3D
     Node3D deck = null!, pillar = null!, wall = null!, padMark = null!;
     MapData rules = null!;
     Label3D titleLabel = null!, tipLabel = null!, liveLabel = null!, logLabel = null!;
-    const float BoardTop = 0.45f, BoardBottom = -0.45f;
+    const float BoardTop = 0.5f, BoardBottom = -0.5f;
     Action<float> fade = _ => { };
     readonly List<string> log = new();
     readonly Vector3[] homes = { new(-0.38f, 0.95f, -0.42f), new(0.38f, 0.95f, -0.42f) };   // socles, repère du plateau
     readonly Ball?[] docked = new Ball?[2 + FloorSpots.Length];
     /// <summary>Balles posées au sol (exercice Ramasser), repère du monde : une à portée de main, deux à viser.</summary>
-    static readonly Vector3[] FloorSpots = { new(0.45f, 0.11f, -0.55f), new(-0.6f, 0.11f, -3.2f), new(1.0f, 0.11f, -3.6f) };
+    static readonly Vector3[] FloorSpots = { new(0.45f, 0.11f, -0.55f), new(-0.35f, 0.11f, -3.4f), new(1.0f, 0.11f, -3.6f) };
     /// <summary>Aide à la prise de l'essai maison (HandThrower.HomeAssist) : gâchette = grip, ramassage des balles lentes, balle tirée à distance.</summary>
     public bool EasyGrab { get => HandThrower.HomeAssist; set => HandThrower.HomeAssist = value; }
     bool hints = true;
@@ -206,10 +206,10 @@ public partial class VrSandbox : Node3D
 
         Target = new SandboxTarget { Name = "Cible", PlayerId = PlayerId, Position = new Vector3(0, 1.3f, -7f) };
         AddChild(Target);
-        Target.Hit += (ball, offset) => OnTargetHit(offset, false);
+        Target.Hit += (ball, offset) => OnTargetHit(ball, offset, false);
         FloorTarget = new SandboxTarget { Name = "CibleAuSol", PlayerId = PlayerId, OnFloor = true, Position = new Vector3(0, 0.01f, -6.5f) };
         AddChild(FloorTarget);
-        FloorTarget.Hit += (ball, offset) => OnTargetHit(offset, true);
+        FloorTarget.Hit += (ball, offset) => OnTargetHit(ball, offset, true);
 
         pillar = Solid("Pilier", new CylinderShape3D { Radius = 0.25f, Height = 3f }, new CylinderMesh { TopRadius = 0.25f, BottomRadius = 0.25f, Height = 3f }, new Vector3(0, 1.5f, -2.5f));
         wall = Solid("Mur", new BoxShape3D { Size = new Vector3(4f, 2f, 0.2f) }, new BoxMesh { Size = new Vector3(4f, 2f, 0.2f) }, new Vector3(0, 1f, -3.2f));
@@ -315,29 +315,29 @@ public partial class VrSandbox : Node3D
         var board = new Node3D { Name = "Tableau", Position = new Vector3(0.75f, 1.35f, -1.25f) };
         deck.AddChild(board);
         board.Rotation = new Vector3(0, Mathf.Atan2(-board.Position.X, -board.Position.Z), 0);   // face (+Z) tournée vers le joueur
-        board.AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(0.9f, BoardTop - BoardBottom + 0.02f) }, MaterialOverride = Unshaded(new Color("141821")) });
-        titleLabel = BoardText(46, new Color("ff6414"));
-        tipLabel = BoardText(30, new Color("c9d2e3"));
-        liveLabel = BoardText(30, Colors.White);
-        logLabel = BoardText(28, new Color("dfe6f2"));
+        board.AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(1.0f, BoardTop - BoardBottom + 0.02f) }, MaterialOverride = Unshaded(new Color("141821")) });
+        titleLabel = BoardText(48, new Color("ff6414"));
+        tipLabel = BoardText(34, new Color("c9d2e3"));
+        liveLabel = BoardText(36, Colors.White);
+        logLabel = BoardText(32, new Color("dfe6f2"));
         foreach (var l in new[] { titleLabel, tipLabel, liveLabel, logLabel }) board.AddChild(l);
 
         // Verdict en grand, face au joueur, un peu au-dessus du regard : le résultat du dernier geste se lit sans tourner la tête.
         verdictLabel = new Label3D
         {
-            Name = "Verdict", FontSize = 60, PixelSize = 0.0011f, Font = UI.UiKit.Font, Modulate = Colors.White, OutlineSize = 12,
-            OutlineModulate = new Color("141821"), Width = 1300, AutowrapMode = TextServer.AutowrapMode.WordSmart,
+            Name = "Verdict", FontSize = 64, PixelSize = 0.0017f, Font = UI.UiKit.Font, Modulate = Colors.White, OutlineSize = 12,
+            OutlineModulate = new Color("141821"), Width = 1150, AutowrapMode = TextServer.AutowrapMode.WordSmart,
             Position = new Vector3(0, 2.0f, -1.9f), Visible = false,
         };
         deck.AddChild(verdictLabel);
     }
 
-    const int BoardWidthPx = 760;
+    const int BoardWidthPx = 860;
     const float BoardPixel = 0.0011f;
 
     static Label3D BoardText(int size, Color color) => new()
     {
-        FontSize = size, PixelSize = BoardPixel, Position = new Vector3(-0.42f, 0, 0.003f), Modulate = color, OutlineSize = 0, Font = UI.UiKit.Font,
+        FontSize = size, PixelSize = BoardPixel, Position = new Vector3(-0.47f, 0, 0.003f), Modulate = color, OutlineSize = 0, Font = UI.UiKit.Font,
         AutowrapMode = TextServer.AutowrapMode.WordSmart, Width = BoardWidthPx, HorizontalAlignment = HorizontalAlignment.Left,
         VerticalAlignment = VerticalAlignment.Top,
     };
@@ -405,7 +405,7 @@ public partial class VrSandbox : Node3D
         bool throwing = e is Exercise.Lancer or Exercise.Effet or Exercise.Cloche or Exercise.Lift or Exercise.Palier;
         bool pitching = e is Exercise.Attraper or Exercise.Parade or Exercise.Palier or Exercise.Coeurs;
         Target.Visible = e is Exercise.Lancer or Exercise.Effet or Exercise.Lift or Exercise.Palier;
-        Target.Position = e == Exercise.Palier ? new Vector3(2.2f, 1.3f, -7f) : new Vector3(0, 1.3f, -7f);
+        Target.Position = e == Exercise.Palier ? new Vector3(1.2f, 1.3f, -7f) : new Vector3(0, 1.3f, -7f);
         FloorTarget.Visible = e == Exercise.Cloche;
         Show(pillar, e == Exercise.Effet);
         Show(wall, e == Exercise.Cloche);
@@ -692,12 +692,12 @@ public partial class VrSandbox : Node3D
         Verdict($"{Cap(GestureName(r))} · {F(speed)} m/s", Colors.White);
     }
 
-    void OnTargetHit(float offset, bool floor)
+    void OnTargetHit(Ball ball, float offset, bool floor)
     {
         targetHits++;
-        if (floor) floorHits++;
+        if (floor && ball.ThrowMode == Ball.ModeLob) floorHits++;   // l'objectif de Cloche ne compte qu'une vraie cloche
         if (lastThrow is ThrowReading t && t.Curve) curveHits++;
-        if (lastThrow is ThrowReading c && c.Charge > 0) chargedHits++;
+        if (ball.Charge > 0) chargedHits++;
         lastTargetResult = $"touchée à {offset * 100f:0} cm du centre";
         Verdict($"Cible touchée ! ({offset * 100f:0} cm du centre)", Good);
         Note($"Cible {(floor ? "au sol " : "")}touchée à {offset * 100f:0} cm du centre");
@@ -879,8 +879,8 @@ public partial class VrSandbox : Node3D
         var sb = new StringBuilder();
         var (what, have, need) = Goal(Current);
         sb.AppendLine(done.Contains(Current) ? $"Objectif atteint : {what} (OK)" : $"Objectif : {what} ({Math.Min(have, need)}/{need})");
-        if (Current is not (Exercise.Vibrations or Exercise.Coeurs or Exercise.Lift))
-            sb.AppendLine(EasyGrab ? "Prise facile : grip OU gâchette, balle visée tirée à la main, gardée si on lâche sans geste" : $"Prise du match : grip seul, dans les {Assist.GripWindowSeconds * 1000:0} ms avant le contact");
+        if (Current is Exercise.Ramasser or Exercise.Attraper or Exercise.Parade or Exercise.Palier)
+            sb.AppendLine(EasyGrab ? "Prise facile : grip ou gâchette" : $"Prise du match : grip {Assist.GripWindowSeconds * 1000:0} ms avant le contact");
         switch (Current)
         {
             case Exercise.Ramasser:
