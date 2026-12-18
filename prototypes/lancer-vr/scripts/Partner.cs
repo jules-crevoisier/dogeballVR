@@ -116,12 +116,16 @@ public partial class Partner : Node3D
     public bool RequestPass(double now)
     {
         if (phase != Phase.Ready) return false;
+        // De préférence une balle loin du joueur : celle qui est à ses pieds ne disparaît pas sous ses yeux
+        // (sauf si c'est la seule libre).
         Ball? best = null;
         float bestD = float.MaxValue;
+        var player = Lancer.Instance?.Eye.GlobalPosition ?? Vector3.Zero;
         foreach (var b in Ball.All)
         {
             if (b.Mode != Ball.State.Free) continue;
-            float d = b.GlobalPosition.DistanceTo(GlobalPosition);
+            var flat = b.GlobalPosition - player; flat.Y = 0;
+            float d = b.GlobalPosition.DistanceTo(GlobalPosition) + (flat.Length() < 1.5f ? 100f : 0f);
             if (d < bestD) { bestD = d; best = b; }
         }
         if (best == null) return false;

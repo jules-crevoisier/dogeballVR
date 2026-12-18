@@ -42,28 +42,32 @@ public partial class TuningPanel : Node3D
 
         var board = new MeshInstance3D
         {
-            Mesh = new BoxMesh { Size = new Vector3(0.74f, 0.56f, 0.02f) },
+            Mesh = new BoxMesh { Size = new Vector3(0.74f, 0.66f, 0.02f) },
             MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.86f, 0.88f, 0.9f), Roughness = 0.8f },
             Position = new Vector3(0, 0, -0.012f),
         };
         AddChild(board);
-        AddChild(Text("RÉGLAGES : appuie du bout du doigt", new Vector3(0, 0.245f, 0.002f), 20, new Color(0.1f, 0.11f, 0.13f)));
+        AddChild(Text("RÉGLAGES : appuie du bout du doigt", new Vector3(0, 0.29f, 0.002f), 20, new Color(0.1f, 0.11f, 0.13f)));
 
-        AddRow(0.16f, () => $"Puissance ×{Tuning.Multiplier:0.00}",
+        AddRow(0.2f, () => $"Puissance ×{Tuning.Multiplier:0.00}",
             () => Tuning.Multiplier = Mathf.Max(0.6f, Tuning.Multiplier - 0.1f),
             () => Tuning.Multiplier = Mathf.Min(2.5f, Tuning.Multiplier + 0.1f));
-        AddRow(0.075f, () => Tuning.Method switch { 1 => "Calcul : pic de vitesse", 2 => "Calcul : vitesse du casque", _ => $"Calcul : régression {Tuning.RegressionMs:0} ms" },
+        AddRow(0.12f, () => Tuning.Method switch { 1 => "Calcul : pic de vitesse", 2 => "Calcul : vitesse du casque", _ => $"Calcul : régression {Tuning.RegressionMs:0} ms" },
             () => Tuning.Method = (Tuning.Method + 2) % 3,
             () => Tuning.Method = (Tuning.Method + 1) % 3);
-        AddRow(-0.01f, () => Tuning.ReleaseDrop > 0f ? $"Lâcher : chute de {Tuning.ReleaseDrop * 100:0} %" : "Lâcher : main ouverte",
+        AddRow(0.04f, () => Tuning.ReleaseDrop > 0f ? $"Lâcher : chute de {Tuning.ReleaseDrop * 100:0} %" : "Lâcher : main ouverte",
             () => Tuning.ReleaseDrop = Mathf.Max(0f, Tuning.ReleaseDrop - 0.1f),
             () => Tuning.ReleaseDrop = Mathf.Min(0.4f, Tuning.ReleaseDrop + 0.1f));
-        AddRow(-0.095f, () => $"Aide à la visée {Tuning.AimAssist * 100:0} %",
+        AddRow(-0.04f, () => $"Aide à la visée {Tuning.AimAssist * 100:0} %",
             () => Tuning.AimAssist = Mathf.Max(0f, Tuning.AimAssist - 0.25f),
             () => Tuning.AimAssist = Mathf.Min(1f, Tuning.AimAssist + 0.25f));
-        AddRow(-0.18f, () => Tuning.PartnerPasses switch { 1 => "Passes reçues : variées", 2 => "Passes reçues : en cloche", _ => "Passes reçues : droites" },
+        AddRow(-0.12f, () => Tuning.PartnerPasses switch { 1 => "Passes reçues : variées", 2 => "Passes reçues : en cloche", _ => "Passes reçues : droites" },
             () => Tuning.PartnerPasses = (Tuning.PartnerPasses + 2) % 3,
             () => Tuning.PartnerPasses = (Tuning.PartnerPasses + 1) % 3);
+        // Vitesse des passes du partenaire : 7 m/s pour apprendre, 12 à 20 m/s pour un vrai tir de dodgeball.
+        AddRow(-0.2f, () => $"Passes reçues à {Tuning.PartnerSpeed * 3.6f:0} km/h",
+            () => Tuning.PartnerSpeed = Mathf.Max(4f, Tuning.PartnerSpeed - 1f),
+            () => Tuning.PartnerSpeed = Mathf.Min(20f, Tuning.PartnerSpeed + 1f));
         Refresh();
     }
 
@@ -102,9 +106,13 @@ public partial class TuningPanel : Node3D
     /// Appelé à chaque image avec les mains : un bout d'index qui entre dans un bouton par devant l'actionne.
     /// Un doigt qui arrive par le côté ou par derrière (main qui passe en lançant), ou qui reste dedans, n'appuie pas.
     /// </summary>
-    public void Poke(IEnumerable<VrHand> hands, double now)
+    public void Poke(VrHand[] hands, double now)
     {
-        foreach (var k in keys) k.Mesh.MaterialOverride = now < k.LitUntil ? keyLit : keyMat;
+        foreach (var k in keys)
+        {
+            var m = now < k.LitUntil ? keyLit : keyMat;
+            if (k.Mesh.MaterialOverride != m) k.Mesh.MaterialOverride = m;
+        }
         foreach (var hand in hands)
         {
             var tip = hand.IndexTip;

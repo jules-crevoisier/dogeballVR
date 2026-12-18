@@ -188,10 +188,10 @@ public partial class SelfTest : Node
         await Frames(20);
         var fwdStep = L.HeadForward * 6f / 72f;
         for (int i = 0; i < 8; i++) { L.SimRight.GlobalPosition += fwdStep; await Frames(1); }
-        right.SimGrip = 0.7f;
+        right.SimGrip = 0.6f;
         await Frames(2);
         Check(right.Held == null && pedestal.LinearVelocity.Dot(L.HeadForward) > 3f,
-            $"pression qui chute de 30 % en plein geste : la balle part ({pedestal.LinearVelocity.Dot(L.HeadForward):0.0} m/s)");
+            $"pression qui chute de 40 % en plein geste : la balle part ({pedestal.LinearVelocity.Dot(L.HeadForward):0.0} m/s)");
         right.SimGrip = 0f; left.SimGrip = 0f;
         await Frames(3);
 
@@ -203,6 +203,44 @@ public partial class SelfTest : Node
         var eye = L.Eye.GlobalPosition;
         Check(L.Balls[1].GlobalPosition.DistanceTo(new Vector3(eye.X - 0.45f, Tuning.BallRadius, eye.Z - 0.75f)) < 0.05f
             && L.Balls[0].GlobalPosition.DistanceTo(new Vector3(0.42f, 1.0f, -0.55f)) < 0.05f, "A/X : les balles reviennent devant le joueur (et sur le socle)");
+
+        // 8. Index resté sur la gâchette après un lâcher à la poignée : on reprend quand même à la poignée.
+        var b1 = L.Balls[1];
+        var b2 = L.Balls[2];
+        PutHoldAt(right, L.SimRight, b1.GlobalPosition + new Vector3(0.02f, 0.02f, 0f));
+        await Frames(2);
+        right.SimTrigger = 1f; right.SimGrip = 1f;
+        await Frames(3);
+        bool got1 = right.Held == b1;
+        right.SimGrip = 0f; // la gâchette reste enfoncée
+        await Frames(3);
+        bool dropped1 = right.Held == null;
+        PutHoldAt(right, L.SimRight, b2.GlobalPosition + new Vector3(0.02f, 0.02f, 0f));
+        await Frames(3);
+        right.SimGrip = 1f; // moins de 0,15 s après le lâcher : la prise attend la fin du délai
+        await Frames(10);
+        Check(got1 && dropped1 && right.Held == b2, "index resté sur la gâchette : la poignée lâche puis reprend");
+        right.SimGrip = 0f; right.SimTrigger = 0f;
+        await Frames(20);
+
+        // 9. Balle qui arrive sur la main ouverte : elle rebondit dessus, et serrer juste après la rattrape.
+        PutHoldAt(right, L.SimRight, L.PlayerChest);
+        await Frames(3);
+        var hp9 = right.HoldPosition;
+        var start = hp9 + L.HeadForward * 3f + Vector3.Up * 0.2f;
+        b1.Reset(start);
+        await Frames(1);
+        var v9 = Ballistic(start, hp9, 8f) ?? (hp9 - start).Normalized() * 8f;
+        b1.Launch(v9, Vector3.Zero, Ball.By.Partner, Lancer.Now);
+        bool bounced = await WaitFor(() => b1.Mode == Ball.State.Free && b1.LinearVelocity.Dot(L.HeadForward) > 0.5f
+            && b1.GlobalPosition.DistanceTo(hp9) < 1f, 1.5f);
+        Check(bounced, "balle sur la main ouverte : elle rebondit au lieu de traverser le gant");
+        await Frames(4); // environ 55 ms plus tard
+        right.SimGrip = 1f;
+        await Frames(3);
+        Check(right.Held == b1, "serrer juste après le rebond : attrape tardive");
+        right.SimGrip = 0f;
+        await Frames(3);
 
         GD.Print($"[LancerTest] passes {PassCount() - passesBefore}, cible {target.Hits - hitsBefore}");
     }

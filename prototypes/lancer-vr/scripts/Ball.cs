@@ -164,8 +164,12 @@ public partial class Ball : RigidBody3D
     }
 
     /// <summary>Remise en place (bouton A/X) : libre, immobile.</summary>
+    /// <summary>Nombre de remises en place (A/X, sortie de salle) : une balle téléportée n'est plus « celle qui vient de frôler la main ».</summary>
+    public int Resets { get; private set; }
+
     public void Reset(Vector3 position)
     {
+        Resets++;
         Holder?.Forget(this);
         Solid(true);
         Mode = State.Free;

@@ -14,7 +14,7 @@
   "prise": {
     "seuilSerre": 0.6,
     "seuilLache": 0.3,
-    "lacherChute": 0.2,
+    "lacherChute": 0.3,
     "rayonProche": 0.13,
     "porteeRayon": 14.0,
     "coneRayonDegres": 9.0,

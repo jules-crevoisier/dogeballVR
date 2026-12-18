@@ -52,9 +52,12 @@ public partial class VrHand : Node3D
     double closedAt = -10;
     Ball? nearMissBall;
     double nearMissAt = -10;
+    int nearMissResets;
     float gripShown, triggerShown, thumbShown, holdShown;
     /// <summary>Pose des doigts sur la balle tenue : « hold » ou « cup » (poses du kit).</summary>
-    public static string HoldPose = "cup"; // « cup » enveloppe mieux un ballon de 18 cm que « hold » (captures comparées)
+    public static string HoldPose = "cup";
+    /// <summary>Part de la pose « cup » dans la tenue : le reste est la main mi-fermée, doigts plus ouverts autour d'un ballon de 18 cm.</summary>
+    public static float HoldBlend = 0.65f; // « cup » enveloppe mieux un ballon de 18 cm que « hold » (captures comparées)
 
     // Noms mis en cache : pas d'allocation à chaque image (le ramasse-miettes fait des à-coups au casque).
     static readonly StringName ActGrip = "grip", ActTrigger = "trigger", ActAx = "ax_button", ActBy = "by_button";
@@ -77,10 +80,21 @@ public partial class VrHand : Node3D
     StandardMaterial3D bandMat = null!, stripeMat = null!;
     float bandGlow = 1f;
     int beamWarm = 3;
+    bool pendingGrab;
+    /// <summary>Attrape tardive : la balle a frôlé la main dans les <see cref="Tuning.CatchAfterMs"/> précédentes et n'est
+    /// pas encore trop loin (à 7 m/s, elle fait 1,3 m en 180 ms) ; elle revient alors dans la main en glissant.</summary>
+    const float LateCatchReach = 1.3f;
+    static readonly Color BandCyan = new(0.25f, 0.9f, 1f), BandMiss = new(1f, 0.25f, 0.15f);
     Node3D? plate;
     Transform3D plateOffset;
     int plateBone = -1;
-    float rearm; // après un lâcher par chute de pression : resserrer franchement pour reprendre
+    // Réarmement séparé pour la poignée et la gâchette : après un lâcher, chaque commande doit remonter de 0,15 depuis son
+    // minimum pour refermer la main. Un index resté enfoncé sur la gâchette n'empêche donc pas de reprendre à la poignée.
+    float rearmGrip, rearmTrigger;
+    float closedMin; // pression la plus basse depuis la fermeture (resserrer relance la fenêtre d'attrape)
+    double regainedAt = -10, missAt = -10;
+    Ball? deflected;
+    double deflectedAt = -10;
     double cannotGrabUntil;
 
     public override void _Ready()
@@ -109,7 +123,7 @@ public partial class VrHand : Node3D
         skeleton = model.FindChildren("*", "Skeleton3D", true, false) is { Count: > 0 } s ? (Skeleton3D)s[0] : null;
         indexTip = skeleton?.FindBone(Left ? "Index_Tip_L" : "Index_Tip_R") ?? -1;
 
-        // Combinaison façon EVA : manche ouverte qui s'efface vers l'avant-bras, bande lumineuse au poignet,
+        // Combinaison façon EVA : manchette courte opaque au poignet (comme les gants de Half-Life: Alyx), bande lumineuse,
         // plaque sur le dos de la main avec un filet lumineux. Les bandes brillent plus fort quand la main est prête à attraper.
         // Le poignet du gant est une ellipse d'environ 5 × 7 cm centrée en (0,003 ; -0,0025) à z = 0,02 (repère du modèle).
         bandMat = (StandardMaterial3D)Lancer.BandMaterial.Duplicate();
@@ -118,25 +132,14 @@ public partial class VrHand : Node3D
         var sleeve = new MeshInstance3D
         {
             Name = "Manche",
-            Mesh = new CylinderMesh { TopRadius = 1.14f, BottomRadius = 1f, Height = 1f, RadialSegments = 28, Rings = 4, CapTop = false, CapBottom = false },
+            Mesh = new CylinderMesh { TopRadius = 1.1f, BottomRadius = 1f, Height = 1f, RadialSegments = 28, Rings = 1, CapTop = false, CapBottom = false },
             MaterialOverride = Lancer.SleeveMaterial,
-            Position = Mirror(ModelOffsetLeft + wrist + new Vector3(0f, 0f, 0.087f)),
+            Position = Mirror(ModelOffsetLeft + wrist + new Vector3(0f, 0f, 0.04f)),
             Rotation = new Vector3(Mathf.Pi / 2f, 0f, 0f),
-            Scale = new Vector3(0.029f, 0.14f, 0.04f), // x, longueur, y (après rotation)
+            Scale = new Vector3(0.029f, 0.055f, 0.04f), // x, longueur, y (après rotation)
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         };
         AddChild(sleeve);
-        // Fond de manche noir : on n'y voit pas le bout éclairé du gant (qui faisait « couvercle »), juste du noir, comme un bras.
-        AddChild(new MeshInstance3D
-        {
-            Name = "FondDeManche",
-            Mesh = new CylinderMesh { TopRadius = 1f, BottomRadius = 1f, Height = 1f, RadialSegments = 24, Rings = 1 },
-            MaterialOverride = Lancer.VoidMaterial,
-            Position = Mirror(ModelOffsetLeft + wrist + new Vector3(0f, 0f, 0.036f)),
-            Rotation = new Vector3(Mathf.Pi / 2f, 0f, 0f),
-            Scale = new Vector3(0.028f, 0.002f, 0.039f),
-            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-        });
         var band = new MeshInstance3D
         {
             Name = "Bande",
@@ -187,7 +190,7 @@ public partial class VrHand : Node3D
         // Paume vers +X pour la main gauche (le point de tenue est de ce côté) : le dos est à l'opposé.
         if (back.X * (Left ? -1f : 1f) < 0f) back = -back;
         across = back.Cross(along).Normalized();
-        var center = w.Lerp(m, 0.62f) + back * 0.011f;
+        var center = w.Lerp(m, 0.62f) + back * 0.009f;
         var basis = new Basis(across, back, -along); // X en travers, Y vers le dos, Z vers le poignet
         float width = (l - i).Length() + 0.012f;
 
@@ -202,14 +205,14 @@ public partial class VrHand : Node3D
         {
             Mesh = new SphereMesh { Radius = 1f, Height = 2f, RadialSegments = 24, Rings = 8 },
             MaterialOverride = Lancer.ArmorMaterial,
-            Scale = new Vector3(width / 2f - 0.008f, 0.0065f, 0.024f),
+            Scale = new Vector3(width / 2f - 0.008f, 0.0045f, 0.024f),
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         });
         holder.AddChild(new MeshInstance3D
         {
             Mesh = new BoxMesh { Size = new Vector3(0.0035f, 0.003f, 0.032f) },
             MaterialOverride = stripeMat,
-            Position = new Vector3(0f, 0.0058f, 0f),
+            Position = new Vector3(0f, 0.0042f, 0f),
         });
     }
 
@@ -288,7 +291,7 @@ public partial class VrHand : Node3D
             // Suivi perdu (manette hors champ, derrière le dos) : la main reste figée, mais on lit toujours la poignée,
             // et la balle part avec la dernière vitesse connue si on la lâche à ce moment-là.
             if (!tracked) trackingLost = true;
-            else if (trackingLost) { trackingLost = false; if (held != null) estimator.Clear(); }
+            else if (trackingLost) { trackingLost = false; regainedAt = now; } // on garde les échantillons d'avant la coupure
             Visible = tracked || held != null;
         }
 
@@ -300,24 +303,40 @@ public partial class VrHand : Node3D
         // un index resté sur la gâchette ne retient pas la balle.
         float squeeze = Mathf.Max(grip, trigger);
         bool wasClosed = closed;
-        rearm = Mathf.Min(rearm, squeeze);
-        if (!closed && squeeze >= Mathf.Max(Tuning.GrabOn, rearm + 0.15f))
+        rearmGrip = Mathf.Min(rearmGrip, grip);
+        rearmTrigger = Mathf.Min(rearmTrigger, trigger);
+        bool gripCloses = grip >= Mathf.Max(Tuning.GrabOn, rearmGrip + 0.15f);
+        bool triggerCloses = trigger >= Mathf.Max(Tuning.GrabOn, rearmTrigger + 0.15f);
+        if (!closed && (gripCloses || triggerCloses))
         {
             closed = true;
-            byTrigger = grip < Tuning.GrabOn;
+            byTrigger = !gripCloses;
             squeezeN = 0;
+            closedMin = squeeze;
         }
         else if (closed)
         {
+            // Poing serré en deux temps (gâchette d'abord, poignée ensuite) : c'est la poignée qui tient la balle.
+            if (byTrigger && grip >= Tuning.GrabOn) { byTrigger = false; squeezeN = 0; }
             float hold = byTrigger ? trigger : grip;
             PushSqueeze(now, hold);
-            if (hold <= Tuning.GrabOff || ReleaseByDrop(now, hold)) { closed = false; rearm = squeeze; }
+            // Main déjà fermée qui se resserre nettement : nouvelle tentative d'attrape (« je serre au moment où elle arrive »).
+            closedMin = Mathf.Min(closedMin, squeeze);
+            if (held == null && squeeze >= closedMin + 0.15f) { closedAt = now; closedMin = squeeze; }
+            if (hold <= Tuning.GrabOff || ReleaseByDrop(now, hold))
+            {
+                closed = false;
+                rearmGrip = grip;
+                rearmTrigger = trigger;
+            }
         }
 
         if (held != null && (!IsInstanceValid(held) || held.Holder != this)) held = null;
         if (pulling != null && (!IsInstanceValid(pulling) || pulling.Holder != this)) pulling = null;
 
         if (closed && !wasClosed) OnClose(now);
+        else if (closed && pendingGrab && now >= cannotGrabUntil) OnClose(now);
+        if (!closed) pendingGrab = false;
         if (!closed && wasClosed) OnOpen(now);
 
         if (pulling != null)
@@ -406,8 +425,13 @@ public partial class VrHand : Node3D
     void UpdateBands(double now, float dt)
     {
         bool ready = closed && held == null && (now - closedAt) * 1000.0 <= Tuning.CatchBeforeMs;
-        float target = ready ? 4.5f : held != null ? 3f : 1.4f;
+        bool missed = now - missAt < 0.3;
+        float target = missed ? 4f : ready ? 4.5f : held != null ? 3f : 1.4f;
         bandGlow = Mathf.MoveToward(bandGlow, target, dt * 30f);
+        // Attrape ratée (balle repoussée par la main) : la bande vire au rouge un instant.
+        var c = missed ? BandMiss : BandCyan;
+        bandMat.Emission = c;
+        bandMat.AlbedoColor = c;
         bandMat.EmissionEnergyMultiplier = bandGlow;
         stripeMat.EmissionEnergyMultiplier = bandGlow * 0.5f;
     }
@@ -415,12 +439,15 @@ public partial class VrHand : Node3D
     void OnClose(double now)
     {
         closedAt = now;
+        // Fermée juste après un lâcher (0,15 s) : la prise est reportée à la fin de ce délai, pas perdue.
+        pendingGrab = now < cannotGrabUntil;
         if (held != null || pulling != null || now < cannotGrabUntil || trackingLost) return;
 
         // 1. Balle qui vient de frôler la main ouverte : attrape tardive.
         if (nearMissBall != null && IsInstanceValid(nearMissBall) && nearMissBall.Mode == Ball.State.Free
             && (now - nearMissAt) * 1000.0 <= Tuning.CatchAfterMs
-            && nearMissBall.GlobalPosition.DistanceTo(holdPoint.GlobalPosition) <= 0.35f)
+            && nearMissBall.GlobalPosition.DistanceTo(holdPoint.GlobalPosition) <= LateCatchReach
+            && nearMissBall.Resets == nearMissResets) // pas une balle remise en place entre-temps (A/X)
         {
             Take(nearMissBall, now, inFlight: true);
             return;
@@ -450,7 +477,9 @@ public partial class VrHand : Node3D
         if (held == null) return;
         var ball = held;
         held = null;
-        var hand = Tuning.Method switch
+        // Juste après une coupure du suivi, la régression a peu de points frais : la vitesse du casque est plus sûre.
+        bool fresh = now - regainedAt < 0.12;
+        var hand = fresh && RuntimeVelocity(ball.GlobalPosition) is Vector3 rv ? rv : Tuning.Method switch
         {
             1 => estimator.Estimate(Tuning.PeakWindowMs, Tuning.SmoothMs),
             2 => RuntimeVelocity(ball.GlobalPosition) ?? estimator.Regression(Tuning.RegressionMs),
@@ -501,8 +530,34 @@ public partial class VrHand : Node3D
                 Take(b, now, inFlight: true);
                 return;
             }
-            if (!closed) { nearMissBall = b; nearMissAt = now; }
+            // Frôlement (pour l'attrape tardive), sauf la balle qu'on vient soi-même de lancer.
+            if (!closed && now >= cannotGrabUntil) { nearMissBall = b; nearMissAt = now; nearMissResets = b.Resets; }
+            if (d <= Tuning.BallRadius + PalmRadius && now >= cannotGrabUntil) Deflect(b, hp, now);
         }
+    }
+
+    const float PalmRadius = 0.045f;
+
+    /// <summary>
+    /// La balle touche la main sans être attrapée : elle rebondit dessus (au lieu de traverser le gant), la manette vibre
+    /// et la bande du poignet vire au rouge. On peut encore la saisir juste après (attrape tardive).
+    /// </summary>
+    void Deflect(Ball b, Vector3 hp, double now)
+    {
+        if (b == deflected && now - deflectedAt < 0.25) return;
+        var v = b.LinearVelocity;
+        var n = b.GlobalPosition - hp;
+        if (n.LengthSquared() < 1e-6f) n = -v;
+        n = n.Normalized();
+        float vn = v.Dot(n);
+        if (vn < 0f) v -= (1f + 0.35f) * vn * n; // rebond amorti sur la paume
+        b.GlobalPosition = hp + n * (Tuning.BallRadius + PalmRadius + 0.005f);
+        b.LinearVelocity = v * 0.8f;
+        deflected = b;
+        deflectedAt = now;
+        missAt = now;
+        b.Play(Sfx.Bounce, -6f);
+        Pulse(0.3f, 0.03f);
     }
 
     void Take(Ball ball, double now, bool inFlight)
@@ -510,7 +565,7 @@ public partial class VrHand : Node3D
         held = ball;
         HeldSince = now;
         snapOffset = ball.GlobalPosition - holdPoint.GlobalPosition;
-        if (snapOffset.Length() > 0.4f) snapOffset = snapOffset.Normalized() * 0.4f;
+        if (snapOffset.Length() > LateCatchReach) snapOffset = snapOffset.Normalized() * LateCatchReach;
         snapAt = now;
         ball.TakeBy(this);
         estimator.Clear();
@@ -593,7 +648,7 @@ public partial class VrHand : Node3D
         }
         if (aimed == null) return;
         aimed.Highlight(0.8f);
-        var from = origin + fwd * 0.08f;
+        var from = holdPoint.GlobalPosition; // le rayon part de la paume, pas de devant le gant
         var target = aimed.GlobalPosition;
         float len = from.DistanceTo(target) - Tuning.BallRadius;
         if (len < 0.1f) return;
@@ -629,7 +684,7 @@ public partial class VrHand : Node3D
         tree.Set(ParamGrip, gripShown);
         tree.Set(ParamTrigger, triggerShown);
         tree.Set(ParamThumb, thumbShown);
-        holdShown = Mathf.MoveToward(holdShown, holding ? 1f : 0f, dt * 12f);
+        holdShown = Mathf.MoveToward(holdShown, holding ? HoldBlend : 0f, dt * 12f);
         tree.Set(ParamHold, holdShown);
     }
 

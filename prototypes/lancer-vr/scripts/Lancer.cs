@@ -16,9 +16,9 @@ public partial class Lancer : Node3D
     public static double Now { get; private set; }
 
     public static StandardMaterial3D GloveMaterial = null!, CuffMaterial = null!, BandMaterial = null!;
-    /// <summary>Manche de la combinaison : opaque au poignet, effacée vers l'avant-bras (on ne voit pas de bout coupé).</summary>
+    /// <summary>Manchette de la combinaison (scenes/sleeve.gdshader).</summary>
     public static ShaderMaterial SleeveMaterial = null!;
-    public static StandardMaterial3D VoidMaterial = null!, ArmorMaterial = null!;
+    public static StandardMaterial3D ArmorMaterial = null!;
     public static StandardMaterial3D SuitMaterial = null!, VisorMaterial = null!, ShadowMaterial = null!;
 
     public bool XrActive { get; private set; }
@@ -134,9 +134,8 @@ public partial class Lancer : Node3D
         };
         ArmorMaterial = new StandardMaterial3D
         {
-            AlbedoColor = new Color(0.36f, 0.38f, 0.42f), Metallic = 0.5f, Roughness = 0.32f, RimEnabled = true, Rim = 0.4f, RimTint = 0.5f,
+            AlbedoColor = new Color(0.3f, 0.32f, 0.35f), Metallic = 0.3f, Roughness = 0.45f, RimEnabled = true, Rim = 0.35f, RimTint = 0.5f,
         };
-        VoidMaterial = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(0.012f, 0.013f, 0.016f) };
         SleeveMaterial = new ShaderMaterial { Shader = GD.Load<Shader>("res://scenes/sleeve.gdshader") };
         SuitMaterial = new StandardMaterial3D { AlbedoColor = new Color(0.2f, 0.21f, 0.24f), Roughness = 0.55f, RimEnabled = true, Rim = 0.3f };
         VisorMaterial = new StandardMaterial3D

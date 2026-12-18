@@ -21,7 +21,7 @@ public static class Tuning
     public static float GrabOn = 0.6f;
     public static float GrabOff = 0.3f;
     /// <summary>Lâcher aussi quand la pression chute de cette fraction depuis son maximum (0 = désactivé).</summary>
-    public static float ReleaseDrop = 0.2f;
+    public static float ReleaseDrop = 0.3f;
     public static float NearRadius = 0.13f;
     public static float PullRange = 14f;
     public static float PullConeDegrees = 9f;
@@ -106,7 +106,7 @@ public static class Tuning
         var d = new Godot.Collections.Dictionary
         {
             ["multiplicateur"] = Multiplier, ["methode"] = Method, ["lacherChute"] = ReleaseDrop,
-            ["aideVisee"] = AimAssist, ["passes"] = PartnerPasses,
+            ["aideVisee"] = AimAssist, ["passes"] = PartnerPasses, ["vitesseRenvoi"] = PartnerSpeed,
         };
         using var f = FileAccess.Open(UserPath, FileAccess.ModeFlags.Write);
         f?.StoreString(Json.Stringify(d));
@@ -123,6 +123,7 @@ public static class Tuning
         ReleaseDrop = F(d, "lacherChute", ReleaseDrop);
         AimAssist = F(d, "aideVisee", AimAssist);
         PartnerPasses = (int)F(d, "passes", PartnerPasses);
+        PartnerSpeed = F(d, "vitesseRenvoi", PartnerSpeed);
         GD.Print("[Lancer] Réglages du tableau repris de ", UserPath);
     }
 
