@@ -70,7 +70,7 @@ Le rayon ne se montre que pour une balle **lente** (posée ou qui roule), à **p
 
 Chaque exercice a un bouton **Prise** dans le menu (colonne de droite) :
 
-- **facile**, comme l'Essai maison : gâchette ou grip, balle lente prise main fermée, balle tirée à distance ;
+- **facile**, comme l'Essai maison : gâchette ou grip, balle lente prise main fermée, balle tirée à distance, balle gardée si on lâche le bouton sans geste, fenêtre d'attrape doublée ;
 - **du match**, comme à EVA : grip seul, fermé au bon moment.
 
 Par défaut, la prise est facile partout, sauf dans **Attraper**, **Parade** et **Palier**. On y apprend à fermer la main au bon moment, comme en match. Le réglage choisi est gardé pour chaque exercice.

@@ -155,6 +155,14 @@ public partial class SandboxSelfTest : Node
         await Until(1, () => s.Right.HeldBall != null);
         Check("Ramasser : balle au sol prise à la gâchette", s.Right.HeldBall != null, Line(s, "Prise") ?? "rien en main");
         s.Right.SimButton("trigger_click", false);
+        await Frames(5);
+        // Prise facile (#43) : lâcher sans geste garde la balle ; un vrai geste la lance.
+        Check("Ramasser : lâché sans geste, balle gardée", s.Right.HeldBall != null, s.Right.HeldBall != null ? "toujours en main" : "tombée");
+        rightAt = new Vector3(0.3f, 1.0f, -0.3f);
+        await Frames(3);
+        s.Right.SimButton("grip_click", true);
+        await Throw(new Vector3(0, 0.5f, -3f));
+        Check("Ramasser : un geste la lance", s.Right.HeldBall == null, s.Right.HeldBall == null ? "lancée" : "encore en main");
         rightAt = new Vector3(0.3f, 1.2f, -0.3f);
         await Frames(30);
         rightLook = new Vector3(-0.6f, 0.11f, -3.2f);
