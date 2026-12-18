@@ -77,17 +77,23 @@ public partial class Partner : Node3D
         {
             ball.GlobalPosition = handR.GlobalPosition + GlobalBasis * new Vector3(0, 0.02f, Tuning.BallRadius + 0.03f);
         }
+        foreach (var b in Ball.All) seen[b] = b.GlobalPosition;
     }
+
+    // Position de chaque balle au passage précédent : le segment couvre tout le pas de physique (Ball.PreviousPosition
+    // dépend de l'ordre des nœuds et ne couvre parfois que le saut du balayage).
+    readonly System.Collections.Generic.Dictionary<Ball, Vector3> seen = new();
 
     void TryCatch(double now)
     {
         var chest = ChestPoint;
         foreach (var b in Ball.All)
         {
+            var from = seen.TryGetValue(b, out var p0) ? p0 : b.GlobalPosition;
             if (b.Mode != Ball.State.Free) continue;
             // Passe en vol : la balle du joueur passe assez près du partenaire.
             if (b.LastThrower == Ball.By.Player && b.LinearVelocity.Length() > 1f
-                && VrHand.SegmentDistance(b.PreviousPosition, b.GlobalPosition, chest) <= Tuning.PartnerCatchRadius)
+                && VrHand.SegmentDistance(from, b.GlobalPosition, chest) <= Tuning.PartnerCatchRadius)
             {
                 Take(b, now);
                 PassReceived?.Invoke(b);

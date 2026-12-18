@@ -1,15 +1,11 @@
 {
-  "_lisezmoi": "Réglages du prototype Lancer VR. Ballon de handball taille 3 (règlement IHF : 58 à 60 cm de tour, 425 à 475 g, rebond de 90 à 110 cm lâché de 2 m). Certaines valeurs se changent aussi en jeu, sur le tableau de réglages.",
+  "_lisezmoi": "Constantes du prototype Lancer VR (rien ne se règle en jeu). Ballon de handball taille 3 (règlement IHF : 58 à 60 cm de tour, 425 à 475 g, rebond de 90 à 110 cm lâché de 2 m). La vitesse et la rotation du tir sont celles de la main, sans multiplicateur ni aide.",
   "lancer": {
-    "multiplicateur": 1.0,
-    "methode": 3,
     "fenetreRegressionMs": 100,
     "fenetrePicMs": 110,
     "lissageMs": 40,
     "vitesseMin": 1.2,
     "vitesseMax": 40.0,
-    "aideVisee": 0.0,
-    "angleAideDegres": 14.0,
     "reculPicMs": 130
   },
   "prise": {
@@ -32,13 +28,13 @@
     "distance": 6.0,
     "delaiRenvoi": 0.8,
     "vitesseRenvoi": 11.0,
-    "rayonAttrape": 1.0,
+    "rayonAttrape": 0.7,
     "passes": 0
   },
   "balle": {
     "rayon": 0.094,
     "masse": 0.45,
-    "rebond": 0.7,
+    "rebond": 0.73,
     "frottement": 0.85,
     "gravite": 1.0,
     "trainee": 0.47,
@@ -48,9 +44,6 @@
     "portanceMax": 0.45,
     "densiteAir": 1.2,
     "effetMagnus": 1.0,
-    "effetDeLaMain": 0.0,
-    "retroToursParSeconde": 1.0,
-    "effetAvantBras": 0.4,
     "rebondSurLaMain": 0.5
   }
 }

@@ -108,7 +108,6 @@ public partial class Ball : RigidBody3D
     {
         nudge = shift;
         nudgeTotal = nudgeLeft = Mathf.Max(1, frames);
-        ThrowOrigin += shift; // le tir part de là (mesures, trace)
     }
 
     public override void _PhysicsProcess(double delta)
@@ -140,13 +139,48 @@ public partial class Ball : RigidBody3D
     {
         var motion = LinearVelocity * dt;
         if (motion.Length() < 0.08f) return;
-        var r = CastMotion(motion, out float unsafeFraction);
-        if (r >= 1f || r <= 0.001f) return;
-        // Jusqu'à la fraction « non sûre » : un léger recouvrement, pour que le moteur crée le contact (et le rebond
-        // complet) à ce pas-ci. À la fraction sûre, il n'y a pas de contact et le pas enfoncerait la balle de v·dt.
-        GlobalPosition += motion * unsafeFraction;
-        SweepImpact = GlobalPosition + motion.Normalized() * Tuning.BallRadius;
+        var r = CastMotion(motion, out _);
+        if (r >= 1f) return;
+        // Avance jusqu'au contact (fraction sûre), puis colle la balle à la surface (2 mm d'enfoncement) d'après le point
+        // et la normale du contact : le moteur crée alors le contact à ce pas-ci et fait le rebond complet. Sans ça, le
+        // pas suivant enfoncerait la balle de v·dt (et un centre passé sous la surface d'une boîte n'est plus repoussé).
+        GlobalPosition += motion * r;
+        if (RestContact(out var point, out var normal))
+        {
+            GlobalPosition = point + normal * (Tuning.BallRadius - 0.002f);
+            SweepImpact = point;
+            SweepNormal = normal;
+        }
+        else
+        {
+            SweepImpact = GlobalPosition + motion.Normalized() * Tuning.BallRadius;
+            SweepNormal = -motion.Normalized();
+        }
         SweepImpactAt = Lancer.Now;
+    }
+
+    /// <summary>Normale de la surface touchée lors du dernier balayage (vers la balle).</summary>
+    public Vector3 SweepNormal { get; private set; } = Vector3.Up;
+
+    SphereShape3D? restShape;
+
+    /// <summary>Point de contact et normale avec l'obstacle le plus proche (sphère élargie de 4 mm).</summary>
+    bool RestContact(out Vector3 point, out Vector3 normal)
+    {
+        restShape ??= new SphereShape3D { Radius = Tuning.BallRadius + 0.004f };
+        var query = new PhysicsShapeQueryParameters3D
+        {
+            Shape = restShape, Transform = GlobalTransform, CollisionMask = CollisionMask,
+            Exclude = new Godot.Collections.Array<Rid> { GetRid() },
+        };
+        var info = GetWorld3D().DirectSpaceState.GetRestInfo(query);
+        point = normal = Vector3.Zero;
+        if (info.Count == 0) return false;
+        point = info["point"].AsVector3();
+        normal = info["normal"].AsVector3();
+        if (normal.LengthSquared() < 1e-6f) return false;
+        normal = normal.Normalized();
+        return true;
     }
 
     float Cast(Vector3 motion) => motion.LengthSquared() < 1e-8f ? 1f : CastMotion(motion, out _);

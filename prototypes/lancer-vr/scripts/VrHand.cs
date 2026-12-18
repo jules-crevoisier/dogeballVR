@@ -100,9 +100,9 @@ public partial class VrHand : Node3D
     public Vector3 LastSpin { get; private set; }
     /// <summary>Dernier tir : temps entre le pic du geste et le lâcher détecté (ms).</summary>
     public float LastPeakDelayMs { get; private set; }
-    /// <summary>Dernier tir : effet rétro et effet de côté (tours par seconde).</summary>
-    public float LastBackspinRevs { get; private set; }
-    public float LastSideSpinRevs { get; private set; }
+    /// <summary>Dernier tir : vrille (autour de la direction du tir) et effet latéral (tours par seconde).</summary>
+    public float LastTwistRevs { get; private set; }
+    public float LastCurveRevs { get; private set; }
     bool pendingGrab;
     /// <summary>Attrape tardive : la balle a frôlé la main dans les <see cref="Tuning.CatchAfterMs"/> précédentes et n'est
     /// pas encore trop loin (au-delà de 60 cm, on la laisse : la ramener se verrait) ; elle revient alors dans la main en glissant.</summary>
@@ -515,47 +515,37 @@ public partial class VrHand : Node3D
         if (held == null) return;
         var ball = held;
         held = null;
-        // Juste après une coupure du suivi, la régression a peu de points frais : la vitesse du casque est plus sûre.
-        // Lâcher pendant la perte de suivi : seule la vitesse du casque (centrales inertielles) est sûre ; sans elle, la balle
-        // tombe (les derniers points peuvent dater de l'armé derrière la tête et l'enverraient en arrière).
-        // (Seulement pour les calculs par positions : les capteurs n'ont pas besoin d'historique.)
-        bool fresh = now - regainedAt < 0.12 && Tuning.Method <= 1;
-        var spinHand = LatestSpin();
-        Vector3 hand;
+        // Physique pure : la balle part avec la vitesse et la rotation de la main au pic du geste (capteurs de la manette,
+        // ou positions et orientations sans capteurs), sans multiplicateur, sans aide, sans réglage.
+        // Lâcher pendant une perte de suivi : seule la vitesse donnée par le casque (centrales inertielles) est sûre ;
+        // sans elle, la balle tombe (les derniers points peuvent dater de l'armé derrière la tête).
+        Vector3 hand, spinHand;
         double peakAt = now;
         Vector3 peakPos = ball.GlobalPosition;
         if (trackingLost) hand = RuntimeMotion(ball.GlobalPosition, out spinHand) ?? Vector3.Zero;
-        else if (fresh && RuntimeMotion(ball.GlobalPosition, out var wf) is Vector3 rv) { hand = rv; spinHand = wf; }
-        else
-        {
-            switch (Tuning.Method)
-            {
-                case 1: hand = estimator.Estimate(Tuning.PeakWindowMs, Tuning.SmoothMs); break;
-                case 2: hand = RuntimeMotion(ball.GlobalPosition, out var w2) is Vector3 v2 ? v2 : estimator.Regression(Tuning.RegressionMs); spinHand = w2; break;
-                case 3: hand = PeakMotion(now, Tuning.ReleaseLookbackMs, out spinHand, out peakAt, out peakPos); break;
-                default: hand = estimator.Regression(Tuning.RegressionMs); break;
-            }
-        }
+        else hand = PeakMotion(now, Tuning.ReleaseLookbackMs, out spinHand, out peakAt, out peakPos);
         LastPeakHandSpeed = PeakMotion(now, 300f, out _, out _, out _).Length();
         LastPeakDelayMs = (float)((now - peakAt) * 1000.0);
-        var v = ThrowEstimator.Shape(hand, Tuning.Multiplier, Tuning.MinThrowSpeed, Tuning.MaxThrowSpeed);
+        var v = hand.Length() > Tuning.MaxThrowSpeed ? hand.Normalized() * Tuning.MaxThrowSpeed : hand; // garde-fou (144 km/h)
         bool isThrow = v.Length() >= Tuning.MinThrowSpeed;
-        if (isThrow && Tuning.AimAssist > 0f) v = Lancer.Instance?.AssistAim(ball.GlobalPosition, v) ?? v;
-        var spin = isThrow ? ThrowSpin(v, spinHand, ForearmAxis()) : Vector3.Zero;
+        var spin = isThrow ? ThrowSpin(v, spinHand) : Vector3.Zero;
         LastSpin = spin;
-        var backAxis = v.Normalized().Cross(Vector3.Up);
-        backAxis = backAxis.LengthSquared() > 1e-4f ? backAxis.Normalized() : Vector3.Zero;
-        LastBackspinRevs = spin.Dot(backAxis) / Mathf.Tau;
-        LastSideSpinRevs = (spin - backAxis * spin.Dot(backAxis)).Length() / Mathf.Tau;
+        SplitSpin(v, spin, out float twist, out float curve);
+        LastTwistRevs = twist;
+        LastCurveRevs = curve;
         ball.Launch(v, spin, isThrow ? Ball.By.Player : Ball.By.Nobody, now);
-        // La balle est partie au pic du geste, pas au lâcher détecté (jusqu'à 130 ms plus tard, main déjà freinée) :
-        // on la recale là où elle serait, en douceur sur 3 images pour ne pas la voir sauter.
-        if (isThrow && now > peakAt + 0.001)
+        if (isThrow)
         {
-            float dt = (float)(now - peakAt);
-            var shift = BallFlight.Simulate(peakPos, v, spin, dt) - ball.GlobalPosition;
-            if (shift.Length() > 1.5f) shift = shift.Normalized() * 1.5f;
-            ball.Nudge(shift, 3);
+            // La balle est partie au pic du geste, pas au lâcher détecté (jusqu'à 130 ms plus tard, main déjà freinée) :
+            // on la recale là où elle serait, en douceur sur 3 images pour ne pas la voir sauter.
+            if (now > peakAt + 0.001)
+            {
+                float dt = (float)(now - peakAt);
+                var shift = BallFlight.Simulate(peakPos, v, spin, dt) - ball.GlobalPosition;
+                if (shift.Length() > 1.5f) shift = shift.Normalized() * 1.5f;
+                ball.Nudge(shift, 3);
+            }
+            ball.ThrowOrigin = peakPos; // point de départ réel (mesures, trace)
         }
         estimator.Clear();
         cannotGrabUntil = now + 0.15;
@@ -681,22 +671,32 @@ public partial class VrHand : Node3D
         return axis.Normalized() * (angle / dt);
     }
 
-    /// <summary>Axe de l'avant-bras (vers l'avant de la manette).</summary>
-    Vector3 ForearmAxis() => -((GetParent() as Node3D)?.GlobalBasis.Z ?? GlobalBasis.Z).Normalized();
-
     /// <summary>
-    /// Rotation donnée au ballon : rétro naturel (la balle roule au bout des doigts) + rotation de l'avant-bras autour de
-    /// son axe (effet de côté) + part réglable de toute la rotation de la main. Plafonnée à 60 rad/s (≈ 10 tr/s).
+    /// Rotation donnée au ballon par la main, sans constante inventée. Le ballon tenu tourne avec la main, sauf autour de
+    /// l'axe latéral du tir (perpendiculaire à la vitesse, à l'horizontale) : dans le plan du geste, il roule sur les doigts
+    /// en partant, et la rotation du bras qui fouette ne lui est pas transmise. Restent la vrille (autour de la direction
+    /// du tir : roucoulette, tir avec effet au rebond) et l'effet latéral (autour de la verticale du tir : la balle courbe).
     /// </summary>
-    public static Vector3 ThrowSpin(Vector3 velocity, Vector3 handSpin, Vector3 forearm)
+    public static Vector3 ThrowSpin(Vector3 velocity, Vector3 handSpin)
     {
         var dir = velocity.Normalized();
-        var spin = Vector3.Zero;
-        var side = dir.Cross(Vector3.Up);
-        if (side.LengthSquared() > 1e-4f) spin += side.Normalized() * (Tuning.BackspinRevs * Mathf.Tau);
-        if (forearm.LengthSquared() > 1e-6f) spin += forearm * handSpin.Dot(forearm) * Tuning.ForearmSpin;
-        spin += handSpin * Tuning.SpinFromHand;
+        var lateral = dir.Cross(Vector3.Up);
+        var spin = handSpin;
+        if (lateral.LengthSquared() > 1e-4f)
+        {
+            lateral = lateral.Normalized();
+            spin -= lateral * spin.Dot(lateral);
+        }
         return spin.Length() > 60f ? spin.Normalized() * 60f : spin;
+    }
+
+    /// <summary>Vrille (autour de la direction du tir) et effet latéral (le reste), en tours par seconde.</summary>
+    public static void SplitSpin(Vector3 velocity, Vector3 spin, out float twistRevs, out float curveRevs)
+    {
+        var dir = velocity.LengthSquared() > 1e-6f ? velocity.Normalized() : Vector3.Forward;
+        float tw = spin.Dot(dir);
+        twistRevs = Mathf.Abs(tw) / Mathf.Tau;
+        curveRevs = (spin - dir * tw).Length() / Mathf.Tau;
     }
 
     /// <summary>Attrape d'une balle en vol : la main doit s'être fermée peu avant le contact (ou juste après, voir OnClose).</summary>

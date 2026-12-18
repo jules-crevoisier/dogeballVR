@@ -2,26 +2,16 @@ using Godot;
 
 namespace LancerVR;
 
-/// <summary>Réglages du prototype, lus dans res://config/lancer.json (valeurs par défaut si le fichier manque).</summary>
+/// <summary>Constantes du prototype (physique du ballon, seuils de prise et d'attrape), lues dans res://config/lancer.json. Rien ne se règle en jeu.</summary>
 public static class Tuning
 {
     // Lancer
-    public static float Multiplier = 1f;
-    /// <summary>
-    /// 0 = droite de régression sur <see cref="RegressionMs"/>, 1 = pic de vitesse lissé (positions), 2 = vitesse du casque
-    /// à l'instant du lâcher, 3 = capteurs de la manette au pic du geste (le plus rapide des <see cref="ReleaseLookbackMs"/>
-    /// dernières ms : la balle part au bout du fouetté, pas au moment où la poignée finit de s'ouvrir).
-    /// </summary>
-    public static int Method = 3;
-    public const int MethodCount = 4;
     public static float ReleaseLookbackMs = 130f;
     public static float RegressionMs = 100f;
     public static float PeakWindowMs = 110f;
     public static float SmoothMs = 40f;
     public static float MinThrowSpeed = 1.2f;
     public static float MaxThrowSpeed = 40f;
-    public static float AimAssist;
-    public static float AimAssistDegrees = 14f;
 
     // Prise
     public static float GrabOn = 0.6f;
@@ -44,7 +34,7 @@ public static class Tuning
     public static float PartnerDistance = 6f;
     public static float PartnerDelay = 0.8f;
     public static float PartnerSpeed = 11f;
-    public static float PartnerCatchRadius = 1f;
+    public static float PartnerCatchRadius = 0.7f;
     /// <summary>0 = passes droites, 1 = variées (gauche, droite, haut, bas), 2 = en cloche.</summary>
     public static int PartnerPasses;
 
@@ -53,7 +43,7 @@ public static class Tuning
     // sur une plaque d'acier, soit un coefficient de restitution d'environ 0,7.
     public static float BallRadius = 0.094f;
     public static float BallMass = 0.45f;
-    public static float BallBounce = 0.7f;
+    public static float BallBounce = 0.73f;
     public static float BallFriction = 0.85f;
     public static float Gravity = 1f;
     /// <summary>
@@ -69,15 +59,6 @@ public static class Tuning
     /// <summary>Force de Magnus (effet) : facteur sur le coefficient de portance mesuré CL = 1,15·S^0,83 (S = rω/v), plafonné à <see cref="LiftMax"/>. 0 = pas d'effet.</summary>
     public static float Magnus = 1f;
     public static float LiftMax = 0.45f;
-    /// <summary>
-    /// Rétro naturel au lâcher (tours par seconde) : la balle roule au bout des doigts et part avec un effet rétro,
-    /// dans tous les lancers à une main (comme la balle rapide au baseball).
-    /// </summary>
-    public static float BackspinRevs = 1f;
-    /// <summary>Part de la rotation de l'avant-bras (prosupination, autour de son axe) transmise au ballon : effet de côté, « dreher ».</summary>
-    public static float ForearmSpin = 0.4f;
-    /// <summary>Part de toute la rotation de la main transmise au ballon (0 : elle donnerait du lift aux tirs bras armé).</summary>
-    public static float SpinFromHand = 0f;
     /// <summary>Restitution d'un ballon qui heurte une main sans être attrapé (la main est molle).</summary>
     public static float HandBounce = 0.5f;
 
@@ -89,16 +70,12 @@ public static class Tuning
         var root = json.AsGodotDictionary();
 
         var l = Section(root, "lancer");
-        Multiplier = F(l, "multiplicateur", Multiplier);
-        Method = (int)F(l, "methode", Method);
         RegressionMs = F(l, "fenetreRegressionMs", RegressionMs);
         PeakWindowMs = F(l, "fenetrePicMs", PeakWindowMs);
         SmoothMs = F(l, "lissageMs", SmoothMs);
         MinThrowSpeed = F(l, "vitesseMin", MinThrowSpeed);
         MaxThrowSpeed = F(l, "vitesseMax", MaxThrowSpeed);
         ReleaseLookbackMs = F(l, "reculPicMs", ReleaseLookbackMs);
-        AimAssist = F(l, "aideVisee", AimAssist);
-        AimAssistDegrees = F(l, "angleAideDegres", AimAssistDegrees);
 
         var p = Section(root, "prise");
         GrabOn = F(p, "seuilSerre", GrabOn);
@@ -134,48 +111,13 @@ public static class Tuning
         DragFastFrom = F(b, "traineeRapideDe", DragFastFrom);
         DragFastTo = F(b, "traineeRapideA", DragFastTo);
         LiftMax = F(b, "portanceMax", LiftMax);
-        BackspinRevs = F(b, "retroToursParSeconde", BackspinRevs);
-        ForearmSpin = F(b, "effetAvantBras", ForearmSpin);
         AirDensity = F(b, "densiteAir", AirDensity);
         Magnus = F(b, "effetMagnus", Magnus);
-        SpinFromHand = F(b, "effetDeLaMain", SpinFromHand);
         HandBounce = F(b, "rebondSurLaMain", HandBounce);
     }
 
-    const string UserPath = "user://reglages-lancer.json";
-    const int UserVersion = 3;
-
     /// <summary>Surface frontale du ballon (m²).</summary>
     public static float BallArea => Mathf.Pi * BallRadius * BallRadius;
-
-    /// <summary>Réglages changés au casque sur le tableau : gardés d'une session à l'autre (par-dessus lancer.json).</summary>
-    public static void SaveUser()
-    {
-        var d = new Godot.Collections.Dictionary
-        {
-            ["version"] = UserVersion, ["multiplicateur"] = Multiplier, ["methode"] = Method, ["lacherChute"] = ReleaseDrop,
-            ["aideVisee"] = AimAssist, ["passes"] = PartnerPasses, ["vitesseRenvoi"] = PartnerSpeed,
-        };
-        using var f = FileAccess.Open(UserPath, FileAccess.ModeFlags.Write);
-        f?.StoreString(Json.Stringify(d));
-    }
-
-    public static void LoadUser()
-    {
-        if (!FileAccess.FileExists(UserPath)) return;
-        var json = Json.ParseString(FileAccess.GetFileAsString(UserPath));
-        if (json.VariantType != Variant.Type.Dictionary) return;
-        var d = json.AsGodotDictionary();
-        // Réglages d'une version précédente du prototype (autres valeurs par défaut) : on repart de lancer.json.
-        if ((int)F(d, "version", 0) != UserVersion) { GD.Print("[Lancer] Réglages du tableau d'une ancienne version : ignorés"); return; }
-        Multiplier = F(d, "multiplicateur", Multiplier);
-        Method = (int)F(d, "methode", Method);
-        ReleaseDrop = F(d, "lacherChute", ReleaseDrop);
-        AimAssist = F(d, "aideVisee", AimAssist);
-        PartnerPasses = (int)F(d, "passes", PartnerPasses);
-        PartnerSpeed = F(d, "vitesseRenvoi", PartnerSpeed);
-        GD.Print("[Lancer] Réglages du tableau repris de ", UserPath);
-    }
 
     static Godot.Collections.Dictionary Section(Godot.Collections.Dictionary root, string key) =>
         root.TryGetValue(key, out var v) && v.VariantType == Variant.Type.Dictionary ? v.AsGodotDictionary() : new Godot.Collections.Dictionary();

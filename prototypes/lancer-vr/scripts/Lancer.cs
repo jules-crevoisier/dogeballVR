@@ -6,7 +6,7 @@ namespace LancerVR;
 
 /// <summary>
 /// Scène du prototype : salle vide, deux mains gantées, trois ballons, un partenaire de passes, trois cibles,
-/// un tableau d'aide, un tableau des mesures et un tableau de réglages.
+/// un tableau d'aide et un tableau des mesures (rien ne se règle : physique pure).
 /// Arguments (après « -- ») : --lancer-test (test automatique, sans casque), --lancer-shots=DOSSIER (captures, sans casque).
 /// </summary>
 public partial class Lancer : Node3D
@@ -36,7 +36,6 @@ public partial class Lancer : Node3D
     XROrigin3D origin = null!;
     public XROrigin3D Origin => origin;
     XRCamera3D xrCamera = null!;
-    TuningPanel panel = null!;
     Label3D stats = null!;
     OpenXRInterface? openXr;
     double recenterAt = -1;
@@ -54,8 +53,6 @@ public partial class Lancer : Node3D
     float lastSpeed, bestSpeed;
     string lastThrowNote = "-", lastShot = "";
     ShotTrace trace = null!;
-    /// <summary>Nom court de la méthode de calcul du tir (tableaux).</summary>
-    public static string ThrowMethodName => Tuning.Method switch { 1 => "pic (positions)", 2 => "casque au lâcher", 3 => "capteurs au pic", _ => "régression" };
     int throws, passes, catches, catchTries, targetHits;
     string lastPass = "";
     public int Passes => passes;
@@ -68,7 +65,6 @@ public partial class Lancer : Node3D
         Tuning.Load();
         var args = OS.GetCmdlineUserArgs();
         bool testing = args.Any(a => a.StartsWith("--lancer-"));
-        if (!testing) Tuning.LoadUser(); // les tests partent toujours des mêmes réglages
         InitXr(); // d'abord : une exception plus loin ne doit pas laisser le casque sur un écran noir
         BuildMaterials();
         Room.Build(this, XrActive);
@@ -222,7 +218,8 @@ public partial class Lancer : Node3D
             Balls.Add(b);
         }
 
-        Partner = new Partner { Name = "Partenaire", Position = new Vector3(0, 0, -Tuning.PartnerDistance) };
+        // Partenaire un peu à droite : les tirs vers le but (au fond à gauche) ne passent pas par lui.
+        Partner = new Partner { Name = "Partenaire", Position = new Vector3(1.5f, 0, -Tuning.PartnerDistance) };
         AddChild(Partner);
         Partner.PassReceived += _ => passes++;
         Partner.PassSent += (_, kind) => { lastPass = $"Passe {kind} : attrape-la !"; catchTries++; };
@@ -259,9 +256,11 @@ public partial class Lancer : Node3D
             "    près d'une balle, même au sol.\n" +
             "Attirer : vise une balle au loin (rayon bleu)\n" +
             "    et serre : elle vient dans ta main.\n" +
-            "Lancer : geste du bras, ouvre la main.\n" +
+            "Lancer : ton geste de tir, ouvre la main.\n" +
+            "    Le poignet donne l'effet (roucoulette).\n" +
             "Attraper : serre quand la balle arrive.\n" +
-            "Passe : lance vers le partenaire, il renvoie.\n\n" +
+            "Passe : lance vers le partenaire, il renvoie.\n" +
+            "But : au fond à gauche.\n\n" +
             "A / X : les balles reviennent devant toi\n" +
             "B / Y : le partenaire t'envoie une passe",
             new Vector3(-0.49f, 0.28f, 0.012f), 30, HorizontalAlignment.Left, VerticalAlignment.Top));
@@ -277,20 +276,6 @@ public partial class Lancer : Node3D
         stats = Label("", new Vector3(-0.38f, 0.33f, 0.012f), 30, HorizontalAlignment.Left, VerticalAlignment.Top);
         board.AddChild(stats);
         board.LookAt(new Vector3(0, 1.45f, 0), Vector3.Up, true);
-
-        // Réglages à portée de main droite.
-        panel = new TuningPanel { Name = "Reglages", Position = new Vector3(0.75f, 1.18f, -0.15f) };
-        AddChild(panel);
-        panel.Changed += text => { lastPass = "Réglé : " + text; Tuning.SaveUser(); };
-        panel.LookAt(new Vector3(0, 1.3f, -0.1f), Vector3.Up, true);
-        panel.RotateObjectLocal(Vector3.Right, Mathf.DegToRad(-20f));
-        var foot = new MeshInstance3D
-        {
-            Mesh = new CylinderMesh { TopRadius = 0.025f, BottomRadius = 0.06f, Height = 0.95f },
-            MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.14f, 0.15f, 0.17f), Metallic = 0.4f, Roughness = 0.4f },
-            Position = new Vector3(0.75f, 0.475f, -0.12f),
-        };
-        AddChild(foot);
     }
 
     Node3D Board(Vector3 pos, float w, float h)
@@ -335,7 +320,6 @@ public partial class Lancer : Node3D
             XRServer.CenterOnHmd(XRServer.RotationMode.ResetButKeepTilt, true);
             GD.Print("[Lancer] Recentré sur le casque");
         }
-        panel.Poke(hands ??= new[] { LeftHand, RightHand }, Now);
         foreach (var b in Balls)
             if (b.Mode == Ball.State.Free && (b.GlobalPosition.Y < -2f || b.GlobalPosition.Length() > 40f)) b.Reset(SpawnPoint(Balls.IndexOf(b)));
         UpdateStats();
@@ -355,9 +339,7 @@ public partial class Lancer : Node3D
             $"Passes réussies : {passes}\n" +
             $"Attrapées : {catches} sur {catchTries}\n" +
             lastPass + "\n\n" +
-            // Réglages actifs (ceux du tableau sont gardés d'une session à l'autre : on les voit toujours ici).
-            $"×{Tuning.Multiplier:0.0} · {ThrowMethodName} · " +
-            $"lâcher {(Tuning.ReleaseDrop > 0f ? $"{Tuning.ReleaseDrop * 100:0} %" : "ouvert")} · aide {Tuning.AimAssist * 100:0} %";
+            "Physique pure, sans réglage";
     }
 
     void OnThrown(VrHand hand, Ball ball, Vector3 v)
@@ -372,7 +354,7 @@ public partial class Lancer : Node3D
         float side = flat.LengthSquared() > 1e-4f ? Mathf.RadToDeg(HeadForward.SignedAngleTo(flat.Normalized(), Vector3.Down)) : 0f;
 
         lastShot = $"Angle {angle:+0;-0}°, {(Mathf.Abs(side) < 1f ? "droit devant" : side > 0 ? $"{side:0}° à droite" : $"{-side:0}° à gauche")}\n" +
-            $"Effet : rétro {hand.LastBackspinRevs:0.0}, côté {hand.LastSideSpinRevs:0.0} tr/s\n" +
+            $"Effet : vrille {hand.LastTwistRevs:0.0}, latéral {hand.LastCurveRevs:0.0} tr/s\n" +
             $"Main au pic {hand.LastPeakHandSpeed * 3.6f:0} km/h, lâcher {hand.LastPeakDelayMs:0} ms après";
         trace.Start(ball, Now);
     }
@@ -440,35 +422,6 @@ public partial class Lancer : Node3D
             return r.LengthSquared() > 1e-4f ? r.Normalized() : Vector3.Right;
         }
     }
-
-    /// <summary>
-    /// Aide à la visée : si une cible ou le partenaire est à moins de <see cref="Tuning.AimAssistDegrees"/> de l'axe du lancer,
-    /// la vitesse est tirée vers la trajectoire qui l'atteint à la même vitesse, en proportion de <see cref="Tuning.AimAssist"/>.
-    /// </summary>
-    public Vector3 AssistAim(Vector3 from, Vector3 v)
-    {
-        float speed = v.Length();
-        if (speed < 3f) return v;
-        var flatV = new Vector3(v.X, 0, v.Z);
-        if (flatV.LengthSquared() < 1e-4f) return v;
-        Vector3? best = null;
-        float bestAngle = Tuning.AimAssistDegrees;
-        var points = Targets.Select(t => t.GlobalPosition).Append(Partner.ChestPoint).Append(Goal.ToGlobal(new Vector3(0, Goal.Height / 2f, 0)));
-        foreach (var p in points)
-        {
-            var to = new Vector3(p.X - from.X, 0, p.Z - from.Z);
-            float a = Mathf.RadToDeg(flatV.AngleTo(to));
-            if (a >= bestAngle) continue;
-            var ideal = Ballistic(from, p, speed);
-            if (ideal == null) continue;
-            bestAngle = a;
-            best = ideal;
-        }
-        return best == null ? v : v.Lerp(best.Value, Tuning.AimAssist).Normalized() * speed;
-    }
-
-    /// <summary>Trajectoire tendue à cette vitesse, air compris (sans effet).</summary>
-    static Vector3? Ballistic(Vector3 from, Vector3 to, float speed) => BallFlight.SolveThrow(from, to, speed);
 
     public void PlayAt(AudioStream stream, Vector3 pos, float db)
     {

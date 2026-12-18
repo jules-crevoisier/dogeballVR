@@ -13,6 +13,7 @@ public partial class ShotTrace : Node3D
     MultiMeshInstance3D dots = null!;
     MultiMesh mm = null!;
     MeshInstance3D ring = null!;
+    Label3D speedLabel = null!;
     Ball? ball;
     Vector3 origin, lastDot;
     double startedAt;
@@ -50,6 +51,14 @@ public partial class ShotTrace : Node3D
             Visible = false,
         };
         AddChild(ring);
+        // Vitesse du tir en grand à côté de l'anneau : on la lit en regardant où la balle arrive.
+        speedLabel = new Label3D
+        {
+            Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, FontSize = 96, PixelSize = 0.0025f, OutlineSize = 18,
+            Modulate = new Color(1f, 0.85f, 0.45f), OutlineModulate = new Color(0.05f, 0.05f, 0.08f),
+            NoDepthTest = true, TopLevel = true, Visible = false,
+        };
+        AddChild(speedLabel);
         Ball.Contact += OnContact;
     }
 
@@ -66,6 +75,7 @@ public partial class ShotTrace : Node3D
         post = "";
         mm.VisibleInstanceCount = 0;
         ring.Visible = false;
+        speedLabel.Visible = false;
         Impact = "Impact : balle en l'air…";
     }
 
@@ -106,6 +116,8 @@ public partial class ShotTrace : Node3D
         bool swept = Lancer.Now - b.SweepImpactAt < 0.05;
         var v = (swept ? b.SweepImpact - lastDot : b.GlobalPosition - b.PreviousPosition).Normalized();
         var at = swept ? b.SweepImpact : b.PreviousPosition + v * Tuning.BallRadius;
+        // Sol reconnu à la normale de la surface (un rebond rasant touche le sol loin sous le bord avant de la balle).
+        bool floor = swept ? b.SweepNormal.Y > 0.7f : at.Y < 0.05f;
         if (other is Goal g)
         {
             // Poteau ou barre : le tir peut encore rentrer, on continue de le suivre.
@@ -114,7 +126,7 @@ public partial class ShotTrace : Node3D
             Impact = $"Sur le {post} à {Flat(at):0.0} m, hauteur {at.Y:0.00} m";
             return;
         }
-        if (other is StaticBody3D && other is not Target && at.Y < 0.05f && bounces == 0)
+        if (other is StaticBody3D && other is not Target && floor && bounces == 0)
         {
             // Premier rebond au sol (tir à rebond) : on note et on continue.
             bounces++;
@@ -122,7 +134,7 @@ public partial class ShotTrace : Node3D
             return;
         }
         Mark(at, v);
-        string what = other is Target ? "cible" : other is StaticBody3D ? (at.Y < 0.05f ? "sol" : "mur") : "obstacle";
+        string what = other is Target ? "cible" : other is StaticBody3D ? (floor ? "sol" : "mur") : "obstacle";
         Impact = $"Impact ({what}) à {Flat(at):0.0} m, hauteur {at.Y:0.00} m{After()}";
         ball = null;
     }
@@ -146,5 +158,11 @@ public partial class ShotTrace : Node3D
         var z = x.Cross(y).Normalized();
         ring.GlobalTransform = new Transform3D(new Basis(x, y, z), at);
         ring.Visible = true;
+        if (shot != null)
+        {
+            speedLabel.Text = $"{shot.ThrowSpeed * 3.6f:0} km/h";
+            speedLabel.GlobalPosition = at + Vector3.Up * 0.32f;
+            speedLabel.Visible = true;
+        }
     }
 }

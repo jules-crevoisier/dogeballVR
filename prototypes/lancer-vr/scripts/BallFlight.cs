@@ -11,7 +11,7 @@ public static class BallFlight
 {
     static Vector3 G => new(0f, -9.8f * Tuning.Gravity, 0f);
 
-    /// <summary>Coefficient de traînée à la vitesse s (m/s) : sphère lente, puis crise de traînée entre 12 et 18 m/s.</summary>
+    /// <summary>Coefficient de traînée à la vitesse s (m/s) : sphère lente, puis crise de traînée entre 14 et 20 m/s.</summary>
     public static float DragCoefficient(float s)
     {
         float k = Mathf.Clamp((s - Tuning.DragFastFrom) / Mathf.Max(0.1f, Tuning.DragFastTo - Tuning.DragFastFrom), 0f, 1f);
@@ -119,15 +119,4 @@ public static class BallFlight
         return flat.Normalized() * Mathf.Cos(angle) * speed + Vector3.Up * Mathf.Sin(angle) * speed;
     }
 
-    /// <summary>
-    /// Vitesse de départ d'un lancer du joueur à <paramref name="speed"/> m/s pour arriver en <paramref name="to"/>,
-    /// en tenant compte du rétro naturel qu'il recevra au lâcher (<see cref="VrHand.ThrowSpin"/>).
-    /// </summary>
-    public static Vector3? SolveThrow(Vector3 from, Vector3 to, float speed)
-    {
-        var v0 = SolveSpeed(from, to, speed, Vector3.Zero);
-        if (v0 == null) return null;
-        var spin = VrHand.ThrowSpin(v0.Value, Vector3.Zero, Vector3.Zero);
-        return SolveSpeed(from, to, speed, spin) ?? v0;
-    }
 }
