@@ -717,7 +717,8 @@ public partial class Main : Node3D
     {
         origin.RotationDegrees = new Vector3(0, zone.FacingDegrees, 0);
         if (zone.Lift != null) origin.Position = new Vector3(zone.Lift.Pad.X, zone.Y, zone.Lift.Pad.Z);
-        origin.AddChild(new Xr.HomeTestRecenter { Name = "HomeTestRecenter" });
+        // Terrain calé sur la limite tracée dans le casque, ligne au sol et passthrough près du bord ; sans limite lisible, recentrage sur la tête.
+        origin.AddChild(new Xr.RoomBounds { Name = "RoomBounds", Start = origin.Position, FacingDegrees = zone.FacingDegrees });
         GD.Print($"[Essai maison] Départ en ({origin.Position.X:0.0}, {origin.Position.Z:0.0}), face au terrain adverse ({zone.FacingDegrees:0}°)");
     }
 
