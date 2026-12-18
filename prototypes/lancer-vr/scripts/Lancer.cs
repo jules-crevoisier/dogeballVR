@@ -126,7 +126,8 @@ public partial class Lancer : Node3D
         };
         CuffMaterial = new StandardMaterial3D
         {
-            AlbedoColor = new Color(0.1f, 0.11f, 0.12f), Metallic = 0.55f, Roughness = 0.38f,
+            // Bout de manchette côté avant-bras : mat et sombre, on y lit la fin du bras, pas un tube vide.
+            AlbedoColor = new Color(0.045f, 0.048f, 0.055f), Roughness = 0.85f,
         };
         BandMaterial = new StandardMaterial3D
         {

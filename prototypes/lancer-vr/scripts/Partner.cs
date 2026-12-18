@@ -123,7 +123,7 @@ public partial class Partner : Node3D
         var player = Lancer.Instance?.Eye.GlobalPosition ?? Vector3.Zero;
         foreach (var b in Ball.All)
         {
-            if (b.Mode != Ball.State.Free) continue;
+            if (b.Mode != Ball.State.Free || b.LinearVelocity.Length() > 1.5f) continue; // pas une balle en plein vol
             var flat = b.GlobalPosition - player; flat.Y = 0;
             float d = b.GlobalPosition.DistanceTo(GlobalPosition) + (flat.Length() < 1.5f ? 100f : 0f);
             if (d < bestD) { bestD = d; best = b; }

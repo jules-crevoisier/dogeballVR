@@ -37,7 +37,7 @@ un ballon de façon naturelle, si :
 | Serrer la poignée (ou la gâchette) près d'une balle | La prendre, même au sol |
 | Viser une balle au loin (rayon bleu) et serrer | Elle vient dans la main |
 | Geste du bras puis ouvrir la main | Lancer |
-| Serrer quand la balle arrive (jusqu'à 0,45 s avant ou 0,18 s après le contact ; main déjà fermée : resserrer) | Attraper (le rayon s'éteint quand une balle arrive) |
+| Serrer quand la balle arrive (jusqu'à 0,7 s avant ou 0,18 s après le contact ; main déjà fermée : resserrer) | Attraper (le rayon s'éteint quand une balle arrive) |
 | Serrer près de la balle tenue par l'autre main (tenue depuis plus de 0,3 s) | Changer de main |
 | Lancer vers le partenaire | Passe : il la renvoie |
 | A / X | Les balles au sol reviennent devant soi, celle du socle sur le socle |

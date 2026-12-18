@@ -27,11 +27,11 @@ public static class Tuning
     public static float PullConeDegrees = 9f;
     public static float PullMaxBallSpeed = 3.5f;
     public static float PullSeconds = 0.32f;
-    public static float HoldClosure = 0.42f;
+    public static float HoldClosure = 0.5f;
 
     // Attrape
     public static float CatchRadius = 0.2f;
-    public static float CatchBeforeMs = 450f;
+    public static float CatchBeforeMs = 700f;
     public static float CatchAfterMs = 180f;
 
     // Partenaire

@@ -20,11 +20,11 @@
     "coneRayonDegres": 9.0,
     "vitesseMaxRappel": 3.5,
     "dureeRappel": 0.32,
-    "fermetureTenue": 0.42
+    "fermetureTenue": 0.5
   },
   "attrape": {
     "rayon": 0.2,
-    "fenetreAvantMs": 450,
+    "fenetreAvantMs": 700,
     "fenetreApresMs": 180
   },
   "partenaire": {

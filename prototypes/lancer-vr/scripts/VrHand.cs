@@ -30,6 +30,10 @@ public partial class VrHand : Node3D
     public Vector3 IndexTip => skeleton != null && indexTip >= 0
         ? skeleton.GlobalTransform * skeleton.GetBoneGlobalPose(indexTip).Origin
         : GlobalTransform * new Vector3(Left ? 0.02f : -0.02f, -0.03f, -0.05f);
+    /// <summary>Bout du pouce (tests).</summary>
+    public Vector3 ThumbTip => skeleton != null && thumbTip >= 0
+        ? skeleton.GlobalTransform * skeleton.GetBoneGlobalPose(thumbTip).Origin : GlobalPosition;
+    int thumbTip = -1;
     /// <summary>Direction pointée par la manette (pose « aim »).</summary>
     public Vector3 AimForward => -GlobalBasis.Z;
 
@@ -76,14 +80,14 @@ public partial class VrHand : Node3D
     // La balle prise glisse jusqu'au point de tenue en 60 ms au lieu de s'y téléporter.
     Vector3 snapOffset;
     double snapAt = -10;
-    const double SnapSeconds = 0.06;
+    const double SnapSeconds = 0.1;
     StandardMaterial3D bandMat = null!, stripeMat = null!;
     float bandGlow = 1f;
     int beamWarm = 3;
     bool pendingGrab;
     /// <summary>Attrape tardive : la balle a frôlé la main dans les <see cref="Tuning.CatchAfterMs"/> précédentes et n'est
-    /// pas encore trop loin (à 7 m/s, elle fait 1,3 m en 180 ms) ; elle revient alors dans la main en glissant.</summary>
-    const float LateCatchReach = 1.3f;
+    /// pas encore trop loin (au-delà de 60 cm, on la laisse : la ramener se verrait) ; elle revient alors dans la main en glissant.</summary>
+    const float LateCatchReach = 0.6f;
     static readonly Color BandCyan = new(0.25f, 0.9f, 1f), BandMiss = new(1f, 0.25f, 0.15f);
     Node3D? plate;
     Transform3D plateOffset;
@@ -122,6 +126,7 @@ public partial class VrHand : Node3D
             ((MeshInstance3D)mesh).MaterialOverride = mat;
         skeleton = model.FindChildren("*", "Skeleton3D", true, false) is { Count: > 0 } s ? (Skeleton3D)s[0] : null;
         indexTip = skeleton?.FindBone(Left ? "Index_Tip_L" : "Index_Tip_R") ?? -1;
+        thumbTip = skeleton?.FindBone(Left ? "Thumb_Tip_L" : "Thumb_Tip_R") ?? -1;
 
         // Combinaison façon EVA : manchette courte opaque au poignet (comme les gants de Half-Life: Alyx), bande lumineuse,
         // plaque sur le dos de la main avec un filet lumineux. Les bandes brillent plus fort quand la main est prête à attraper.
@@ -140,6 +145,17 @@ public partial class VrHand : Node3D
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         };
         AddChild(sleeve);
+        // Fond de la manchette côté avant-bras, un peu en retrait du bord : on n'y voit pas l'intérieur du gant.
+        AddChild(new MeshInstance3D
+        {
+            Name = "FondDeManchette",
+            Mesh = new CylinderMesh { TopRadius = 1f, BottomRadius = 1f, Height = 1f, RadialSegments = 28, Rings = 1 },
+            MaterialOverride = Lancer.CuffMaterial,
+            Position = Mirror(ModelOffsetLeft + wrist + new Vector3(0f, 0f, 0.046f)),
+            Rotation = new Vector3(Mathf.Pi / 2f, 0f, 0f),
+            Scale = new Vector3(0.029f * 1.06f, 0.002f, 0.04f * 1.06f),
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        });
         var band = new MeshInstance3D
         {
             Name = "Bande",
@@ -237,11 +253,12 @@ public partial class VrHand : Node3D
         bt.AddNode("ClosedHand2", closed2, new Vector2(-360, 300));
         bt.AddNode("Trigger", trigger, new Vector2(-360, 20));
         bt.AddNode("Grip", grip, new Vector2(0, 20));
-        // Pouce levé quand il ne touche ni le stick ni les boutons (capteurs tactiles des manettes Touch).
+        // Pouce posé (stick, boutons, repose-pouce : capteurs tactiles des manettes Touch) : à moitié plié vers la manette.
+        // Levé : il suit seulement le grip (main ouverte, pouce tendu).
         var thumb = new AnimationNodeBlend2 { FilterEnabled = true };
         foreach (var p in new[] { "Distal", "Metacarpal", "Proximal" })
             thumb.SetFilterPath($"Armature/Skeleton3D:Thumb_{p}_{s}", true);
-        bt.AddNode("OpenHand2", new AnimationNodeAnimation { Animation = "Grip 5" }, new Vector2(0, 300));
+        bt.AddNode("OpenHand2", new AnimationNodeAnimation { Animation = "Grip" }, new Vector2(0, 300));
         bt.AddNode("Thumb", thumb, new Vector2(240, 20));
         bt.ConnectNode("Trigger", 0, "OpenHand");
         bt.ConnectNode("Trigger", 1, "ClosedHand1");
@@ -478,8 +495,11 @@ public partial class VrHand : Node3D
         var ball = held;
         held = null;
         // Juste après une coupure du suivi, la régression a peu de points frais : la vitesse du casque est plus sûre.
+        // Lâcher pendant la perte de suivi : seule la vitesse du casque (centrales inertielles) est sûre ; sans elle, la balle
+        // tombe (les derniers points peuvent dater de l'armé derrière la tête et l'enverraient en arrière).
         bool fresh = now - regainedAt < 0.12;
-        var hand = fresh && RuntimeVelocity(ball.GlobalPosition) is Vector3 rv ? rv : Tuning.Method switch
+        var hand = trackingLost ? RuntimeVelocity(ball.GlobalPosition) ?? Vector3.Zero
+            : fresh && RuntimeVelocity(ball.GlobalPosition) is Vector3 rv ? rv : Tuning.Method switch
         {
             1 => estimator.Estimate(Tuning.PeakWindowMs, Tuning.SmoothMs),
             2 => RuntimeVelocity(ball.GlobalPosition) ?? estimator.Regression(Tuning.RegressionMs),
@@ -677,7 +697,7 @@ public partial class VrHand : Node3D
         bool holding = held != null || pulling != null;
         float g = holding ? Tuning.HoldClosure : grip;
         float t = holding ? Tuning.HoldClosure : Mathf.Max(trigger, triggerTouch ? 0.22f : 0f);
-        float thumb = holding || thumbTouch || grip > 0.5f ? 0f : 1f;
+        float thumb = !holding && thumbTouch ? 0.5f : 0f;
         gripShown = Mathf.MoveToward(gripShown, g, dt * 12f);
         triggerShown = Mathf.MoveToward(triggerShown, t, dt * 12f);
         thumbShown = Mathf.MoveToward(thumbShown, thumb, dt * 8f);

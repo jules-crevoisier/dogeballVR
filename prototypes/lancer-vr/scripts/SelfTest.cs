@@ -94,6 +94,13 @@ public partial class SelfTest : Node
         var tipClosed = right.ToLocal(right.IndexTip);
         right.SimTrigger = 0f;
         Check(tipOpen.DistanceTo(tipClosed) > 0.03f, $"gâchette : l'index se plie ({tipOpen.DistanceTo(tipClosed) * 100:0.0} cm)");
+        right.SimThumbTouch = false;
+        await Seconds(0.3f);
+        var thumbUp = right.ToLocal(right.ThumbTip);
+        right.SimThumbTouch = true;
+        await Seconds(0.3f);
+        var thumbDown = right.ToLocal(right.ThumbTip);
+        Check(thumbUp.DistanceTo(thumbDown) > 0.015f, $"capteur tactile : le pouce se pose ({thumbUp.DistanceTo(thumbDown) * 100:0.0} cm)");
         await Seconds(0.3f);
 
         // 1. Ramasser au sol.
@@ -299,11 +306,12 @@ public partial class SelfTest : Node
 
         // 1. Vue du joueur : main droite qui tient la balle du socle, main gauche ouverte, salle et partenaire.
         PutHoldAt(right, L.SimRight, L.Balls[0].GlobalPosition);
-        L.SimRight.RotationDegrees = new Vector3(-20f, -15f, -25f);
+        // Poses naturelles : manette tenue un peu relevée, avant-bras plus bas que la main (comme au casque).
+        L.SimRight.RotationDegrees = new Vector3(15f, -15f, -25f);
         PutHoldAt(right, L.SimRight, L.Balls[0].GlobalPosition);
         right.SimGrip = 1f;
         L.SimLeft.GlobalPosition = new Vector3(-0.26f, 1.2f, -0.36f);
-        L.SimLeft.RotationDegrees = new Vector3(-30f, 15f, 30f);
+        L.SimLeft.RotationDegrees = new Vector3(12f, 15f, 30f);
         await Frames(4);
         PutHoldAt(right, L.SimRight, new Vector3(0.2f, 1.28f, -0.42f));
         await Seconds(0.5f);
