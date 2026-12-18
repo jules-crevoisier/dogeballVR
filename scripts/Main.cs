@@ -124,7 +124,10 @@ public partial class Main : Node3D
         UI.GameSettings.Load();
         UI.GameSettings.WatchScene(GetTree());
         Audio.Sfx.Preload();   // pas de lecture disque ni de synthèse en pleine partie
-        System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.SustainedLowLatency;   // pas de collecte complète bloquante en pleine partie   // préréglage de qualité sur chaque ciel et soleil chargés
+        // Pas de collecte complète bloquante en pleine partie. Le runtime Mono du Quest (Android) ne le permet pas
+        // (PlatformNotSupportedException) : sans ce garde-fou, _Ready s'arrêtait là et le casque restait noir.
+        try { System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.SustainedLowLatency; }
+        catch (System.PlatformNotSupportedException) { }
         UI.InputSetup.Register();
         UI.GameSettings.Apply(xrActive ? null : GetViewport());
         if (xrActive || Tools.DevFlags.Has("--vr-end-stage") || Tools.EvaDemoControl.Active) UI.EvaSettings.Load();   // salle EVA : réglages de l'opérateur, pas de menu dans le casque
