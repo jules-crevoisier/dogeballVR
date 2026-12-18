@@ -216,8 +216,10 @@ public partial class VrSandbox : Node3D
         FloorTarget.Hit += (ball, offset) => OnTargetHit(ball, offset, true);
 
         pillar = Solid("Pilier", new CylinderShape3D { Radius = 0.25f, Height = 3f }, new CylinderMesh { TopRadius = 0.25f, BottomRadius = 0.25f, Height = 3f }, new Vector3(0, 1.5f, -2.5f));
-        // Mur de 1,2 m : la cloche doit passer au-dessus, mais l'anneau au sol reste visible derrière.
+        // Mur de 1,2 m : la cloche doit passer au-dessus.
         wall = Solid("Mur", new BoxShape3D { Size = new Vector3(4f, 1.2f, 0.2f) }, new BoxMesh { Size = new Vector3(4f, 1.2f, 0.2f) }, new Vector3(0, 0.6f, -3.2f));
+        // Mur translucide : on voit l'anneau derrière (sinon le mur le cache jusqu'à 7 m).
+        wall.GetChild<MeshInstance3D>(1).MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.24f, 0.29f, 0.42f, 0.45f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded };
         // Balise au-dessus de l'anneau : on vise ce point haut, la balle retombe dedans (décor seul, sans collision).
         FloorTarget.AddChild(new MeshInstance3D { Name = "Balise", Mesh = new CylinderMesh { TopRadius = 0.015f, BottomRadius = 0.015f, Height = 2.4f, RadialSegments = 6 }, MaterialOverride = Unshaded(new Color("ffd23f")), Position = new Vector3(0, 1.2f, 0) });
         FloorTarget.AddChild(new MeshInstance3D { Name = "Sommet", Mesh = new TorusMesh { InnerRadius = 0.16f, OuterRadius = 0.22f, Rings = 24, RingSegments = 6 }, MaterialOverride = Unshaded(new Color("ffd23f")), Position = new Vector3(0, 2.4f, 0), RotationDegrees = new Vector3(90, 0, 0) });
