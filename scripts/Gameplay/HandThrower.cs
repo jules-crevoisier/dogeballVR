@@ -5,6 +5,15 @@ using DogeballVR.Net;
 namespace DogeballVR.Gameplay;
 
 /// <summary>
+/// Mesures d'un lancer VR (bac à sable des contrôles) : geste brut de la main (vitesse sur les 4 dernières images, rotation du poignet)
+/// et décision du jeu (vitesse retenue, mode, effet). Mêmes valeurs que celles que reçoit la balle.
+/// </summary>
+public readonly record struct ThrowReading(int Hand, Vector3 HandVelocity, float HandSpin, Vector3 Velocity, float Spin, int Mode, bool Curve, int Charge);
+
+/// <summary>Mesures d'une prise VR : avance du grip sur le contact, fenêtre accordée, attrape parfaite, balle adverse ou non, palier obtenu.</summary>
+public readonly record struct CatchReading(int Hand, double GripLead, float Window, bool Perfect, bool Hostile, float BallSpeed, int Charge);
+
+/// <summary>
 /// Une main : attrape (grip) et lance. La vitesse du lancer vient du déplacement réel de la main
 /// (moyenne sur les dernières frames), l'effet de la rotation du poignet.
 /// À régler sur casque : c'est ici que se joue le plaisir du jeu.
@@ -45,11 +54,30 @@ public partial class HandThrower : XRController3D
     readonly float[] yawHistory = new float[HistorySize];
     int historyCount;
 
+    /// <summary>Lancer parti de cette main (bac à sable des contrôles : affichage des mesures).</summary>
+    public event System.Action<ThrowReading>? Thrown;
+    /// <summary>Prise faite par cette main.</summary>
+    public event System.Action<CatchReading>? Caught;
+    /// <summary>Parade de la paume réussie par cette main.</summary>
+    public event System.Action? Parried;
+    /// <summary>Appui du grip refusé : blocage après une attrape ratée en cours.</summary>
+    public event System.Action? GripRefused;
+    /// <summary>Attrape ratée : le blocage commence (signalé par chaque main).</summary>
+    public event System.Action? MissLocked;
+
+    /// <summary>Grip tenu (main fermée).</summary>
+    public bool GripDown => gripDown;
+    /// <summary>Instant (s, horloge Time.GetTicksMsec) du dernier appui du grip accepté.</summary>
+    public double LastGripPressTime => lastGripPressTime;
+
     public override void _Ready()
     {
         ButtonPressed += OnButtonPressed;
         ButtonReleased += OnButtonReleased;
     }
+
+    /// <summary>Essai sans casque (bac à sable, <c>--bac-a-sable-test</c>) : même chemin qu'un bouton de la manette.</summary>
+    public void SimButton(string name, bool pressed) { if (pressed) OnButtonPressed(name); else OnButtonReleased(name); }
 
     void OnButtonPressed(string name)
     {
@@ -57,7 +85,7 @@ public partial class HandThrower : XRController3D
         gripDown = true;
         double now = Time.GetTicksMsec() / 1000.0;
         // Blocage après une attrape ratée (tenu par le joueur, pour les deux mains) : l'appui ne compte pas, la main reste fermée sans prendre.
-        if (!KcRules.PressGrip(Hurtbox, HoldAnchor.GlobalPosition, now)) { Pulse(0.15f, 0.05f); return; }
+        if (!KcRules.PressGrip(Hurtbox, HoldAnchor.GlobalPosition, now)) { Pulse(0.15f, 0.05f); GripRefused?.Invoke(); return; }
         lastGripPressTime = now;
         if (BallActions.IsClient) BallActions.Net!.RequestGrip(HandIndex);   // l'hôte tient le même blocage en miroir
     }
@@ -105,21 +133,36 @@ public partial class HandThrower : XRController3D
     /// Une seule parade par seconde et demie et par main : pas de bouclier permanent. La normale de déviation est l'axe main vers balle
     /// (l'axe de la paume dépend du modèle de manette, à confirmer au casque).
     /// </summary>
+    /// <summary>Main en garde de parade : entre 0,55 m sous la tête et 0,1 m au-dessus, à 0,25..0,8 m de la tête.</summary>
+    public static bool ParryStance(Vector3 head, Vector3 hand)
+    {
+        if (hand.Y < head.Y - ParryBelowHead || hand.Y > head.Y + ParryAboveHead) return false;
+        float d = head.DistanceTo(hand);
+        return d >= ParryMinReach && d <= ParryMaxReach;
+    }
+    public const float ParryBelowHead = 0.55f, ParryAboveHead = 0.1f, ParryMinReach = 0.25f, ParryMaxReach = 0.8f;
+    /// <summary>Délai (s) entre deux parades d'une même main.</summary>
+    public const double ParryCooldown = 1.5;
+
+    /// <summary>La main peut parer maintenant : ouverte, vide, en garde et hors délai entre deux parades.</summary>
+    public bool ParryReady => !gripDown && held == null && Hurtbox.HeldHand < 0 && !Hurtbox.Eliminated && Time.GetTicksMsec() / 1000.0 >= nextParry
+        && Hurtbox.Head != null && ParryStance(Hurtbox.Head.GlobalPosition, HoldAnchor.GlobalPosition);
+
     void TryParry(double now, double delta)
     {
         if (gripDown || held != null || Hurtbox.HeldHand >= 0 || Hurtbox.Eliminated || now < nextParry) return;
         var head = Hurtbox.Head;
         var hand = HoldAnchor.GlobalPosition;
-        if (head == null || hand.Y < head.GlobalPosition.Y - 0.55f || hand.Y > head.GlobalPosition.Y + 0.1f) return;
-        if (head.GlobalPosition.DistanceTo(hand) < 0.25f || head.GlobalPosition.DistanceTo(hand) > 0.8f) return;
+        if (head == null || !ParryStance(head.GlobalPosition, hand)) return;
         foreach (var n in GetTree().GetNodesInGroup("balls"))
         {
             if (n is not Ball ball || ball.IsHeld || ball.HasExploded || ball.Charge > 0 || ball.IsPass || ball.OwnerTeam < 0 || ball.OwnerTeam == Hurtbox.Team) continue;
             var pos = ball.GlobalPosition;
             if (ball.LinearVelocity.Length() < Ball.HitMinSpeed || !Assist.Contact(pos - ball.LinearVelocity * (float)delta, pos, hand)) continue;
-            nextParry = now + 1.5;
+            nextParry = now + ParryCooldown;
             BallActions.Parry(ball, HandIndex, (pos - hand).Normalized());
             Pulse(0.8f, 0.1f);
+            Parried?.Invoke();
             Audio.Sfx.Play(this, Audio.SfxKind.Parry, pos);   // la parade était muette
             return;
         }
@@ -130,37 +173,61 @@ public partial class HandThrower : XRController3D
         double now = Time.GetTicksMsec() / 1000.0;
         bool perfect = now - lastGripPressTime <= Assist.PerfectWindowSeconds && Hostile(ball, Hurtbox.Team)
             && (ball.ThrowMode == 0 || (ball.IsPass && KcRules.PerfectOnPass)) && Assist.PerfectAllowed(ball.LinearVelocity.Length(), ball.SpeedCap);
+        bool hostile = Hostile(ball, Hurtbox.Team);
+        float speed = ball.LinearVelocity.Length();
+        float window = Assist.CatchWindow(ball.Charge, hostile);
         if (!BallActions.IsClient) held = ball;
         Hurtbox.HeldHand = HandIndex;
         Hurtbox.CatchLock.Caught();
         catchRequestedAt = now;
         BallActions.Catch(ball, HoldAnchor, HandIndex, Hurtbox.PlayerId, Hurtbox.Team, perfect);
         if (perfect) GD.Print("[VR] Attrape parfaite demandée");
+        Caught?.Invoke(new CatchReading(HandIndex, now - lastGripPressTime, window, perfect, hostile, speed, ball.Charge));
     }
 
-    void ThrowHeld()
+    /// <summary>Cloche : vitesse retenue au-dessus de LobMinSpeed, montée au-dessus de LobMinRise et pente montée/horizontale au-dessus de LobSlope (≈ 32°).</summary>
+    public const float LobMinSpeed = 2.5f, LobSlope = 0.62f, LobMinRise = 3.5f;
+    /// <summary>Effet : vitesse retenue au-dessus de CurveMinSpeed et rotation du poignet au-dessus de CurveMinSpin (rad/s).</summary>
+    public const float CurveMinSpeed = 3.0f, CurveMinSpin = 2.2f;
+
+    /// <summary>
+    /// Décision du jeu pour un geste de main (vitesse m/s, rotation du poignet rad/s) : vitesse retenue (×SpeedMultiplier, plancher et plafond
+    /// de la map), cloche si le lancer monte nettement, effet si le poignet tourne franchement. Utilisée par le lancer et par le bac à sable.
+    /// </summary>
+    public static (Vector3 velocity, float spin, int mode, bool curve) Classify(Vector3 handVelocity, float handSpin)
     {
-        var (vel, spin) = EstimateHandMotion();
-        vel = (vel * Assist.SpeedMultiplier).LimitLength(Assist.VrRules ? Assist.MaxLaunchSpeedVR : Assist.MaxLaunchSpeedOther);
+        var vel = (handVelocity * Assist.SpeedMultiplier).LimitLength(Assist.VrRules ? Assist.MaxLaunchSpeedVR : Assist.MaxLaunchSpeedOther);
+        float spin = handSpin;
         // Vrai lancer (mouvement net) : vitesse minimale de la map, pour qu'un geste mou parte quand même tendu (l'hôte replanifie, voir Assist.Plan).
         if (vel.Length() > 1.5f && vel.Length() < Assist.MinLaunchSpeed) vel = vel.Normalized() * Assist.MinLaunchSpeed;
         int mode = 0;
+        bool curve = false;
         float flatSpeed = new Vector2(vel.X, vel.Z).Length();
         // Geste naturel de Cloche (Lob Shot) en VR : lancer nettement vers le haut (> 32°) pour passer par-dessus un muret.
-        if (vel.Length() > 2.5f && vel.Y > flatSpeed * 0.62f && vel.Y > 3.5f)
+        if (vel.Length() > LobMinSpeed && vel.Y > flatSpeed * LobSlope && vel.Y > LobMinRise)
         {
             mode = Ball.ModeLob;
             spin = 0f;
             vel = new Vector3(vel.X, Mathf.Max(vel.Y, 9.5f), vel.Z).LimitLength(22f);
         }
         // Geste naturel de Courbe (Curve Shot) en VR : coup de poignet franc (|spin| > 2.2 rad/s) pour contourner un pilier.
-        else if (vel.Length() > 3.0f && Mathf.Abs(spin) > 2.2f)
+        else if (vel.Length() > CurveMinSpeed && Mathf.Abs(spin) > CurveMinSpin)
         {
             float dir = Mathf.Sign(spin);
             vel = vel.Rotated(Vector3.Up, -dir * Mathf.DegToRad(18f));
             spin = -dir * Mathf.Clamp(Mathf.Abs(spin) * 1.4f, 7.5f, 10.5f);
+            curve = true;
         }
+        return (vel, spin, mode, curve);
+    }
+
+    void ThrowHeld()
+    {
+        var (handVel, handSpin) = EstimateHandMotion();
+        var (vel, spin, mode, curve) = Classify(handVel, handSpin);
+        int charge = held != null && IsInstanceValid(held) ? held.Charge : 0;
         if (held != null && IsInstanceValid(held)) held.LocalHoldOverride = null;
+        Thrown?.Invoke(new ThrowReading(HandIndex, handVel, handSpin, vel, spin, mode, curve, charge));
         if (held != null) BallActions.Throw(held, HandIndex, vel, spin, mode);
         else BallActions.Net!.RequestThrow(HandIndex, vel, spin, mode); // relâché avant la confirmation de la prise : l'hôte les traite dans l'ordre
         ignoreHeldUntil = Time.GetTicksMsec() / 1000.0 + 0.4;
@@ -203,6 +270,7 @@ public partial class HandThrower : XRController3D
         {
             seenLockUntil = Hurtbox.CatchLock.LockedUntil;
             Pulse(0.45f, 0.12f);
+            MissLocked?.Invoke();
             if (HandIndex == 1) GD.Print($"[VR] Attrape ratée : blocage {KcRules.Def.VrMissedCatchLockSeconds:0.##} s");
         }
 

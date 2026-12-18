@@ -1,0 +1,815 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
+using Godot;
+using DogeballVR.Gameplay;
+using DogeballVR.Maps;
+
+namespace DogeballVR.Sandbox;
+
+/// <summary>
+/// Bac à sable des contrôles VR (<c>--bac-a-sable</c>, APK « Dogeball Bac à sable ») : sans hôte, sans bots ni manches, le joueur
+/// essaie un geste à la fois, choisi dans un menu visé au laser (<see cref="SandboxMenu"/>), et lit sur un tableau à sa droite ce que
+/// le jeu a mesuré et décidé. Tout passe par le vrai code du jeu (HandThrower, Ball, Assist, KcRules, LiftController, Feedback) :
+/// les seuils affichés sont ceux du match. Règles de balle et de lift : celles de La Fosse (carte VR à lift), recharge du lift
+/// raccourcie à 3 s pour enchaîner les essais.
+/// Le joueur reste au centre (rond au sol) ; le jeu est recalé sur sa tête au lancement et à chaque recentrage du casque.
+/// </summary>
+public partial class VrSandbox : Node3D
+{
+    public enum Exercise { Lancer, Effet, Cloche, Attraper, Parade, Palier, Lift, Coeurs, Vibrations }
+
+    /// <summary>Identifiant du joueur (équipe 0, zone 0).</summary>
+    public const int PlayerId = 0;
+    /// <summary>Recharge du lift dans le bac à sable (s) : 18 s sur La Fosse, trop long pour enchaîner des essais.</summary>
+    public const float LiftCooldown = 3f;
+    /// <summary>Durée du KO dans l'exercice des cœurs (s), avant que les cœurs reviennent.</summary>
+    public const double KoSeconds = 3.0;
+    static readonly float[] PitchSpeeds = { 7f, 10f, 14f, 18f };
+
+    public bool XrActive { get; init; }
+
+    // Joueur
+    public XROrigin3D Origin { get; private set; } = null!;
+    public XRCamera3D Head { get; private set; } = null!;
+    public HandThrower Left { get; private set; } = null!;
+    public HandThrower Right { get; private set; } = null!;
+    /// <summary>Paumes (gants sur la pose « grip ») : c'est là que la balle se prend.</summary>
+    public Node3D LeftPalm { get; private set; } = null!;
+    public Node3D RightPalm { get; private set; } = null!;
+    public Hurtbox Player { get; private set; } = null!;
+
+    // Décor et exercices
+    public SandboxMenu Menu { get; private set; } = null!;
+    public SandboxPitcher Pitcher { get; private set; } = null!;
+    public SandboxTarget Target { get; private set; } = null!;
+    public SandboxTarget FloorTarget { get; private set; } = null!;
+    public LiftController? Lift { get; private set; }
+    public Exercise Current { get; private set; } = Exercise.Lancer;
+    /// <summary>Cœurs du joueur (exercice des cœurs).</summary>
+    public int Lives { get; private set; } = 2;
+    /// <summary>Texte du tableau des mesures (essais sans casque).</summary>
+    public string Readout { get; private set; } = "";
+    /// <summary>Journal des derniers événements, le plus récent en premier.</summary>
+    public IReadOnlyList<string> Log => log;
+    /// <summary>Balle posée sur le socle 0 (gauche) ou 1 (droite), ou null.</summary>
+    public Ball? Docked(int slot) => docked[slot];
+    /// <summary>Position du socle dans le repère du joueur (XROrigin3D).</summary>
+    public Vector3 Home(int slot) => homes[slot];
+    /// <summary>Plateau qui porte le joueur (monte avec le lift).</summary>
+    public Node3D Deck => deck;
+    public ThrowReading? LastThrow => lastThrow;
+    public int TargetHits => targetHits;
+    public int Catches => catches;
+    public int Perfects => perfects;
+    public int Misses => misses;
+    public int Parries => parries;
+    /// <summary>Vibrations demandées (essais sans casque : la manette n'existe pas, on compte les demandes).</summary>
+    public int HapticRequests { get; private set; }
+
+    Node3D deck = null!, pillar = null!, wall = null!, padMark = null!;
+    MapData rules = null!;
+    Label3D titleLabel = null!, tipLabel = null!, liveLabel = null!, logLabel = null!;
+    Action<float> fade = _ => { };
+    readonly List<string> log = new();
+    readonly Vector3[] homes = { new(-0.38f, 0.95f, -0.42f), new(0.38f, 0.95f, -0.42f) };   // socles, repère du plateau
+    readonly Ball?[] docked = new Ball?[2];
+    readonly Dictionary<Ball, Flight> flights = new();
+    readonly Dictionary<Ball, Pass> passes = new();
+    double clock, koUntil = -1, nextReadout;
+    int speedIndex = 1, vibrationHand = -1, aimIndex;
+    int throwsCount, targetHits, catches, perfects, misses, parries, hits;
+    ThrowReading? lastThrow;
+    string lastTargetResult = "";
+    float lastFlightAngle;
+    readonly HandMotion[] motion = { new(), new() };
+
+    sealed class Flight { public double Since; public bool Pedestal; public int Slot; }
+
+    /// <summary>Balle du lanceur suivie pour expliquer une attrape manquée : main la plus proche, instant du passage, grip.</summary>
+    sealed class Pass
+    {
+        public float MinDistance = float.PositiveInfinity;
+        public double At;
+        public int Hand = -1;
+        public bool Closed;
+        public bool Done;
+    }
+
+    /// <summary>Vitesse de la main et rotation du poignet sur 4 images (même fenêtre que HandThrower).</summary>
+    sealed class HandMotion
+    {
+        readonly Vector3[] pos = new Vector3[4];
+        readonly float[] yaw = new float[4];
+        readonly double[] time = new double[4];
+        int count;
+        public float Speed, Spin;
+        public void Push(Vector3 p, float y, double t)
+        {
+            for (int i = 3; i > 0; i--) { pos[i] = pos[i - 1]; yaw[i] = yaw[i - 1]; time[i] = time[i - 1]; }
+            pos[0] = p; yaw[0] = y; time[0] = t;
+            count = Math.Min(count + 1, 4);
+            if (count < 2) return;
+            double dt = time[0] - time[count - 1];
+            if (dt <= 1e-4) return;
+            Speed = (pos[0] - pos[count - 1]).Length() / (float)dt;
+            Spin = Mathf.AngleDifference(yaw[count - 1], yaw[0]) / (float)dt;
+        }
+    }
+
+    static readonly Dictionary<Exercise, (string Title, string Tip)> Texts = new()
+    {
+        [Exercise.Lancer] = ("Lancer", "Prends une balle sur un socle en fermant le grip, lance vers la cible et lâche le grip au bout du geste. La balle revient seule sur son socle."),
+        [Exercise.Effet] = ("Effet", "Lance en tournant le poignet d'un coup sec, comme un frisbee : la balle part d'un côté puis revient. Contourne le pilier pour toucher la cible."),
+        [Exercise.Cloche] = ("Cloche", "Lance vers le haut, bras qui monte franchement (plus de 32°) : la balle passe le mur et retombe dans l'anneau au sol."),
+        [Exercise.Attraper] = ("Attraper", "Le lanceur prévient : anneau jaune puis rouge, deux bips. Main ouverte vers la balle, ferme le grip juste avant qu'elle arrive : moins de 0,35 s avant, moins de 0,15 s pour une attrape parfaite."),
+        [Exercise.Parade] = ("Parade", "Mains vides et ouvertes. Lève une main devant le visage, bras à moitié tendu : une balle non chargée qui la touche est déviée. Une parade par main toutes les 1,5 s."),
+        [Exercise.Palier] = ("Palier", "Attrape la passe de ton allié (balle orange) : elle passe au palier 1. Une attrape parfaite d'un tir adverse ajoute aussi un palier. Lance ensuite sur la cible."),
+        [Exercise.Lift] = ("Lift", "Reste sur le rond au sol et accroupis-toi 1 s : tu montes de 1,6 m pour 6 s. Une balle lancée d'en haut gagne un palier."),
+        [Exercise.Coeurs] = ("Cœurs", "Tes cœurs sont au dos de ta main gauche : tourne-la vers toi. Laisse le lanceur te toucher : un cœur de moins par touche, KO à zéro, retour des cœurs 3 s plus tard."),
+        [Exercise.Vibrations] = ("Vibrations", "Choisis une vibration du jeu à droite pour la sentir dans les manettes. Si rien ne vibre, regarde la force réglée en bas du tableau."),
+    };
+
+    public override void _Ready()
+    {
+        Name = "BacASable";
+        rules = MapData.Load("res://maps/la_fosse.json");
+        KcRules.Configure(rules.Rules, true);
+        Assist.Configure(rules.BallRules);
+        Assist.VrRules = true;   // lancers planifiés comme au casque, même dans l'essai sans casque
+        BuildWorld();
+        BuildPlayer();
+        BuildBoard();
+        BuildMenu();
+        AddFeedback();
+        Ball.Released += OnReleased;
+        Player.Hit += OnHit;
+        Select(Exercise.Lancer);
+        GD.Print($"[BacASable] Prêt ({(XrActive ? "casque" : "sans casque")}) : {Texts.Count} exercices, règles de {rules.Name}");
+    }
+
+    public override void _ExitTree() => Ball.Released -= OnReleased;
+
+    // ------------------------------------------------------------------ construction
+
+    void BuildWorld()
+    {
+        var env = new Godot.Environment
+        {
+            BackgroundMode = Godot.Environment.BGMode.Sky,
+            Sky = new Sky { SkyMaterial = new ProceduralSkyMaterial { SkyTopColor = new Color("2b4f86"), SkyHorizonColor = new Color("9cc3e6"), GroundBottomColor = new Color("1b2540"), GroundHorizonColor = new Color("6d7f99") } },
+            AmbientLightSource = Godot.Environment.AmbientSource.Sky, AmbientLightEnergy = 0.8f,
+        };
+        AddChild(new WorldEnvironment { Name = "Ambiance", Environment = env });
+        AddChild(new DirectionalLight3D { Name = "Soleil", RotationDegrees = new Vector3(-55, 30, 0), LightEnergy = 1.1f, ShadowEnabled = !XrActive });
+
+        var floor = new StaticBody3D { Name = "Sol" };
+        floor.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(40, 0.2f, 40) }, Position = new Vector3(0, -0.1f, 0) });
+        floor.AddChild(new MeshInstance3D { Mesh = new PlaneMesh { Size = new Vector2(40, 40) }, MaterialOverride = Visual.Materials.Grid(Visual.Palette.Floor, new Color("5c6684")) });
+        AddChild(floor);
+
+        // Plateau du joueur : monte avec le lift, porte les socles et le rond où rester.
+        deck = new Node3D { Name = "Plateau" };
+        AddChild(deck);
+        var slab = new MeshInstance3D { Name = "Dalle", Mesh = new CylinderMesh { TopRadius = 0.9f, BottomRadius = 0.9f, Height = 0.04f, RadialSegments = 40 }, MaterialOverride = Visual.Materials.Flat(new Color("2b3658")), Position = new Vector3(0, 0.02f, 0) };
+        deck.AddChild(slab);
+        padMark = new MeshInstance3D { Name = "Rond", Mesh = new TorusMesh { InnerRadius = 0.56f, OuterRadius = 0.6f, Rings = 48, RingSegments = 4 }, MaterialOverride = Unshaded(Visual.Palette.Beacon), Position = new Vector3(0, 0.045f, 0), Scale = new Vector3(1, 0.2f, 1) };
+        deck.AddChild(padMark);
+        foreach (var h in homes)
+        {
+            deck.AddChild(new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = 0.05f, BottomRadius = 0.07f, Height = h.Y - 0.12f }, MaterialOverride = Visual.Materials.Flat(new Color("1b2540")), Position = new Vector3(h.X, (h.Y - 0.12f) / 2, h.Z) });
+            deck.AddChild(new MeshInstance3D { Mesh = new TorusMesh { InnerRadius = 0.09f, OuterRadius = 0.11f }, MaterialOverride = Unshaded(Visual.Palette.Beacon), Position = new Vector3(h.X, h.Y - 0.13f, h.Z) });
+        }
+
+        Target = new SandboxTarget { Name = "Cible", PlayerId = PlayerId, Position = new Vector3(0, 1.3f, -7f) };
+        AddChild(Target);
+        Target.Hit += (ball, offset) => OnTargetHit(offset, false);
+        FloorTarget = new SandboxTarget { Name = "CibleAuSol", PlayerId = PlayerId, OnFloor = true, Position = new Vector3(0, 0.01f, -6.5f) };
+        AddChild(FloorTarget);
+        FloorTarget.Hit += (ball, offset) => OnTargetHit(offset, true);
+
+        pillar = Solid("Pilier", new CylinderShape3D { Radius = 0.25f, Height = 3f }, new CylinderMesh { TopRadius = 0.25f, BottomRadius = 0.25f, Height = 3f }, new Vector3(0, 1.5f, -2.5f));
+        wall = Solid("Mur", new BoxShape3D { Size = new Vector3(4f, 2f, 0.2f) }, new BoxMesh { Size = new Vector3(4f, 2f, 0.2f) }, new Vector3(0, 1f, -3.2f));
+
+        Pitcher = new SandboxPitcher { Name = "Lanceur", Position = new Vector3(0, 1.3f, -7f) };
+        AddChild(Pitcher);
+        Pitcher.Pitched += OnPitched;
+    }
+
+    Node3D Solid(string name, Shape3D shape, Mesh mesh, Vector3 at)
+    {
+        var body = new StaticBody3D { Name = name, Position = at };
+        body.AddChild(new CollisionShape3D { Shape = shape });
+        body.AddChild(new MeshInstance3D { Mesh = mesh, MaterialOverride = Visual.Materials.Flat(new Color("3d4a6b")) });
+        AddChild(body);
+        return body;
+    }
+
+    static StandardMaterial3D Unshaded(Color c) => new() { AlbedoColor = c, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded };
+
+    void BuildPlayer()
+    {
+        Origin = new XROrigin3D { Name = "XROrigin3D" };
+        Head = new XRCamera3D { Name = "XRCamera3D", Position = new Vector3(0, 1.6f, 0) };
+        Player = new Hurtbox { Name = "Joueur", PlayerId = PlayerId, Team = 0, Head = Head };
+        Left = new HandThrower { Name = "LeftHand", Tracker = "left_hand", Hurtbox = Player, Position = new Vector3(-0.25f, 1.2f, -0.35f) };
+        Right = new HandThrower { Name = "RightHand", Tracker = "right_hand", Hurtbox = Player, Position = new Vector3(0.25f, 1.2f, -0.35f) };
+        Origin.AddChild(Head);
+        // Gants sur la pose « grip » (paume), comme en match (Main.BuildLocalPlayer).
+        foreach (var tracker in new[] { "left_hand", "right_hand" })
+        {
+            bool isLeft = tracker == "left_hand";
+            var grip = new Xr.GripGlove { Name = isLeft ? "LeftGlove" : "RightGlove", Tracker = tracker, Position = isLeft ? Left.Position : Right.Position };
+            var glove = Visual.Avatar.Glove();
+            glove.Name = "Glove";
+            if (isLeft) glove.Scale = new Vector3(-1, 1, 1);
+            glove.RotationDegrees = new Vector3(Main.GlovePitchDegrees, 0, isLeft ? Main.GloveRollDegrees : -Main.GloveRollDegrees);
+            grip.AddChild(glove);
+            Origin.AddChild(grip);
+            if (isLeft) { Left.PalmNode = grip; LeftPalm = grip; } else { Right.PalmNode = grip; RightPalm = grip; }
+        }
+        Origin.AddChild(Left);
+        Origin.AddChild(Right);
+        Origin.AddChild(Player);
+        if (XrActive) Origin.AddChild(new Xr.HomeTestRecenter { Name = "Recentrage" });
+        deck.AddChild(Origin);
+        Head.Current = true;
+
+        Left.Thrown += OnThrown;
+        Right.Thrown += OnThrown;
+        Left.Caught += OnCaught;
+        Right.Caught += OnCaught;
+        Left.Parried += () => OnParried(0);
+        Right.Parried += () => OnParried(1);
+        Right.MissLocked += () => Note($"Attrape ratée : main bloquée {KcRules.Def.VrMissedCatchLockSeconds:0.##} s");
+        Left.GripRefused += () => Note("Grip refusé : main encore bloquée après une attrape ratée");
+        Right.GripRefused += () => Note("Grip refusé : main encore bloquée après une attrape ratée");
+
+        // Cœurs au dos de la main gauche, comme en match (Main.AddKnockoutFeedback).
+        if (LeftPalm.GetNodeOrNull<Node3D>("Glove") is { } leftGlove)
+        {
+            var hearts = Visual.HeartsDisplay.Create(() => Lives, 2, Visual.Palette.Team(0), 0.0007f, false);
+            hearts.Name = "Coeurs";
+            hearts.Position = new Vector3(0, 0.14f, 0.04f);
+            hearts.RotationDegrees = new Vector3(-90, 0, 0);
+            if (leftGlove.Scale.X < 0f) hearts.Scale = new Vector3(-1, 1, 1);
+            leftGlove.AddChild(hearts);
+        }
+
+        // Fondu du lift : voile noir devant les yeux (Main.MakeFade).
+        var veil = new MeshInstance3D
+        {
+            Name = "Voile", Mesh = new QuadMesh { Size = new Vector2(4, 4) }, Position = new Vector3(0, 0, -0.25f), Visible = false,
+            MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0, 0, 0, 0), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, NoDepthTest = true, RenderPriority = 100 },
+        };
+        Head.AddChild(veil);
+        fade = a => { veil.Visible = a > 0.001f; ((StandardMaterial3D)veil.MaterialOverride!).AlbedoColor = new Color(0, 0, 0, a); };
+    }
+
+    void BuildBoard()
+    {
+        // Tableau des mesures à droite, tourné vers le joueur.
+        var board = new Node3D { Name = "Tableau", Position = new Vector3(1.0f, 1.35f, -0.85f) };
+        deck.AddChild(board);
+        board.Rotation = new Vector3(0, Mathf.Atan2(board.Position.X, board.Position.Z), 0);
+        board.AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(0.9f, 0.86f) }, MaterialOverride = Unshaded(new Color("141821")) });
+        titleLabel = BoardText(48, new Vector3(0, 0.37f, 0.003f), new Color("ff6414"), 760);
+        tipLabel = BoardText(26, new Vector3(0, 0.30f, 0.003f), new Color("c9d2e3"), 760);
+        tipLabel.VerticalAlignment = VerticalAlignment.Top;
+        liveLabel = BoardText(30, new Vector3(0, 0.11f, 0.003f), Colors.White, 760);
+        liveLabel.VerticalAlignment = VerticalAlignment.Top;
+        logLabel = BoardText(24, new Vector3(0, -0.24f, 0.003f), new Color("9aa6bd"), 760);
+        logLabel.VerticalAlignment = VerticalAlignment.Top;
+        foreach (var l in new[] { titleLabel, tipLabel, liveLabel, logLabel }) board.AddChild(l);
+    }
+
+    static Label3D BoardText(int size, Vector3 at, Color color, int width) => new()
+    {
+        FontSize = size, PixelSize = 0.0011f, Position = at, Modulate = color, OutlineSize = 0, Font = UI.UiKit.Font,
+        AutowrapMode = TextServer.AutowrapMode.WordSmart, Width = width, HorizontalAlignment = HorizontalAlignment.Left,
+    };
+
+    void BuildMenu()
+    {
+        Menu = new SandboxMenu { Name = "Menu", Position = new Vector3(-1.0f, 1.3f, -0.85f) };
+        Menu.Rotation = new Vector3(0, Mathf.Atan2(Menu.Position.X, Menu.Position.Z), 0);
+        Menu.Pointers.Add(Left);
+        Menu.Pointers.Add(Right);
+        deck.AddChild(Menu);
+        var items = new List<SandboxMenu.Item>();
+        foreach (Exercise e in Enum.GetValues(typeof(Exercise)))
+        {
+            var ex = e;
+            items.Add(new SandboxMenu.Item(() => $"{(int)ex + 1}. {Texts[ex].Title}", () => Select(ex), () => Current == ex));
+        }
+        Menu.SetExercises(items);
+    }
+
+    void AddFeedback()
+    {
+        var hands = new[] { Left, Right };
+        Action<int, float, float> haptic = (hand, a, d) => { foreach (var h in hands) if (hand < 0 || (hand == 0) == (h == Left)) Buzz(h, a, d); };
+        AddChild(new Visual.Feedback { Name = "Feedback", Local = Player, Lives = id => id == PlayerId ? Lives : 0, MaxLives = 2, GrayWhenKo = false, Haptic = haptic });
+        AddChild(new Visual.ThreatIndicator { Name = "Alerte", Local = Player, Haptic = (a, d) => { foreach (var h in hands) Buzz(h, a, d); } });
+        if (XrActive) Visual.VrVignette.Attach(Head);
+    }
+
+    // ------------------------------------------------------------------ exercices
+
+    /// <summary>Passe à un exercice : décor, lanceur, socles et boutons d'action.</summary>
+    public void Select(Exercise e)
+    {
+        Current = e;
+        bool throwing = e is Exercise.Lancer or Exercise.Effet or Exercise.Cloche or Exercise.Lift or Exercise.Palier;
+        bool pitching = e is Exercise.Attraper or Exercise.Parade or Exercise.Palier or Exercise.Coeurs;
+        Target.Visible = e is Exercise.Lancer or Exercise.Effet or Exercise.Lift or Exercise.Palier;
+        Target.Position = e == Exercise.Palier ? new Vector3(2.2f, 1.3f, -7f) : new Vector3(0, 1.3f, -7f);
+        FloorTarget.Visible = e == Exercise.Cloche;
+        Show(pillar, e == Exercise.Effet);
+        Show(wall, e == Exercise.Cloche);
+        Pitcher.Visible = pitching;
+        Pitcher.Pass = e == Exercise.Palier;
+        Pitcher.Charge = 0;
+        Pitcher.Auto = e != Exercise.Palier;
+        Pitcher.Speed = e == Exercise.Palier ? 8f : PitchSpeeds[speedIndex];
+        Pitcher.Position = e == Exercise.Palier ? new Vector3(-1.5f, 1.3f, -6f) : new Vector3(0, 1.3f, -7f);
+        Pitcher.LookAt(new Vector3(0, 1.3f, 0), Vector3.Up);
+        Pitcher.Rotate(Vector3.Up, Mathf.Pi);   // le canon (+Z du lanceur) face au joueur
+        aimIndex = e == Exercise.Parade ? 3 : e == Exercise.Coeurs ? 0 : aimIndex == 3 ? 0 : aimIndex;
+        Pitcher.AimPoint = AimPoint;
+        Player.Eliminated = false;
+        Lives = 2;
+        koUntil = -1;
+        if (Lift != null && e != Exercise.Lift) DropLift();
+        if (e == Exercise.Lift && Lift == null) MakeLift();
+        padMark.Visible = true;
+        // Socles : une balle par main dans les exercices de lancer ; mains vides pour attraper et parer. Les balles en vol reviennent tout de suite.
+        ClearFlights();
+        for (int i = 0; i < 2; i++)
+        {
+            bool want = throwing && e != Exercise.Palier;
+            if (want && docked[i] == null && !HasFlyingPedestal(i)) Dock(i, null);
+            if (!want && docked[i] is Ball b) { docked[i] = null; b.QueueFree(); }
+        }
+        titleLabel.Text = $"{(int)e + 1}. {Texts[e].Title.ToUpperInvariant()}";
+        tipLabel.Text = Texts[e].Tip;
+        Menu.SetActions(Texts[e].Title, Actions(e));
+        throwsCount = targetHits = catches = perfects = misses = parries = hits = 0;   // compteurs propres à l'exercice
+        lastThrow = null;
+        lastTargetResult = "";
+        log.Clear();
+        Note($"Exercice : {Texts[e].Title}");
+        nextReadout = 0;
+    }
+
+    static void Show(Node3D n, bool on)
+    {
+        n.Visible = on;
+        if (n is CollisionObject3D c) { c.CollisionLayer = on ? 1u : 0u; c.CollisionMask = on ? 1u : 0u; }
+    }
+
+    static readonly string[] AimNames = { "poitrine", "main droite", "main gauche", "visage" };
+
+    /// <summary>Point visé par le lanceur : poitrine, une main ou le visage (parade).</summary>
+    Vector3 AimPoint() => aimIndex switch
+    {
+        1 => RightPalm.GlobalPosition,
+        2 => LeftPalm.GlobalPosition,
+        3 => Head.GlobalPosition + new Vector3(0, -0.12f, 0),
+        _ => Head.GlobalPosition + new Vector3(0, -0.4f, 0),
+    };
+
+    List<SandboxMenu.Item> Actions(Exercise e)
+    {
+        var list = new List<SandboxMenu.Item>();
+        SandboxMenu.Item Speed() => new(() => $"Vitesse : {Pitcher.Speed:0} m/s", () => { speedIndex = (speedIndex + 1) % PitchSpeeds.Length; Pitcher.Speed = PitchSpeeds[speedIndex]; });
+        SandboxMenu.Item Auto() => new(() => Pitcher.Auto ? "Tirs : toutes les 3,5 s" : "Tirs : à la demande", () => Pitcher.Auto = !Pitcher.Auto);
+        SandboxMenu.Item Now() => new(() => "Lancer maintenant", Pitcher.FireSoon);
+        SandboxMenu.Item Recall() => new(() => "Rappeler les balles", RecallBalls);
+        SandboxMenu.Item Reset() => new(() => "Remettre à zéro", ResetCounters);
+        switch (e)
+        {
+            case Exercise.Lancer:
+            case Exercise.Effet:
+            case Exercise.Cloche:
+                list.Add(Recall());
+                list.Add(Reset());
+                break;
+            case Exercise.Attraper:
+                list.Add(Speed());
+                list.Add(new(() => $"Viser : {AimNames[aimIndex]}", () => aimIndex = (aimIndex + 1) % 3));
+                list.Add(Auto());
+                list.Add(Now());
+                list.Add(Reset());
+                break;
+            case Exercise.Parade:
+                list.Add(Speed());
+                list.Add(Auto());
+                list.Add(Now());
+                list.Add(Reset());
+                break;
+            case Exercise.Palier:
+                list.Add(new(() => "Passe alliée", () => { Pitcher.Pass = true; Pitcher.Speed = 8f; Pitcher.FireSoon(); }));
+                list.Add(new(() => "Tir adverse palier 0", () => { Pitcher.Pass = false; Pitcher.Charge = 0; Pitcher.Speed = PitchSpeeds[speedIndex]; Pitcher.FireSoon(); }));
+                list.Add(new(() => "Tir adverse palier 1", () => { Pitcher.Pass = false; Pitcher.Charge = 1; Pitcher.Speed = PitchSpeeds[speedIndex]; Pitcher.FireSoon(); }));
+                list.Add(new(() => $"Vitesse des tirs : {PitchSpeeds[speedIndex]:0} m/s", () => speedIndex = (speedIndex + 1) % PitchSpeeds.Length));
+                list.Add(Recall());
+                break;
+            case Exercise.Lift:
+                list.Add(new(() => "Redescendre", () => { DropLift(); MakeLift(); }));
+                list.Add(Recall());
+                break;
+            case Exercise.Coeurs:
+                list.Add(Auto());
+                list.Add(Now());
+                list.Add(new(() => "Rendre les cœurs", () => { Lives = 2; Player.Eliminated = false; koUntil = -1; }));
+                break;
+            case Exercise.Vibrations:
+                list.Add(new(() => vibrationHand switch { 0 => "Main : gauche", 1 => "Main : droite", _ => "Main : les deux" }, () => vibrationHand = vibrationHand == 1 ? -1 : vibrationHand + 1));
+                foreach (var (name, play) in Patterns()) { var p = play; var n = name; list.Add(new(() => n, () => { Note($"Vibration : {n}"); p(); })); }
+                break;
+        }
+        return list;
+    }
+
+    /// <summary>Les vibrations du match, aux mêmes forces et durées (Feedback, ThreatIndicator, HandThrower, Main.WarnEdgeVr).</summary>
+    List<(string, Action)> Patterns()
+    {
+        void Hands(float a, float d, bool safety = false)
+        {
+            foreach (var h in new[] { Left, Right }) if (vibrationHand < 0 || (vibrationHand == 0) == (h == Left)) Buzz(h, a, d, safety);
+        }
+        void Later(double s, Action a) => GetTree().CreateTimer(s).Timeout += a;
+        return new List<(string, Action)>
+        {
+            ("Prise", () => Hands(0.45f, 0.05f)),
+            ("Prise d'un tir adverse", () => { Hands(1f, 0.09f); Later(0.12, () => Hands(0.55f, 0.05f)); }),
+            ("Lancer", () => Hands(0.35f, 0.05f)),
+            ("Touché", () => Hands(1f, 0.14f)),
+            ("KO", () => Hands(1f, 0.35f)),
+            ("Alerte de tir", () => { for (int i = 0; i < 6; i++) { float a = Mathf.Lerp(0.25f, 1f, i / 5f); Later(i * 0.1, () => Hands(a, 0.08f)); } }),
+            ("Attrape ratée", () => Hands(0.45f, 0.12f)),
+            ("Bord de zone", () => { for (int i = 0; i < 4; i++) { float a = Mathf.Lerp(0.25f, 0.6f, i / 3f); Later(i * Mathf.Lerp(0.6f, 0.3f, i / 3f), () => Hands(a, 0.25f, true)); } }),
+        };
+    }
+
+    void Buzz(HandThrower hand, float amplitude, float seconds, bool safety = false)
+    {
+        HapticRequests++;
+        hand.Pulse(amplitude, seconds, safety);
+    }
+
+    void ResetCounters()
+    {
+        throwsCount = targetHits = catches = perfects = misses = parries = hits = 0;
+        lastThrow = null;
+        lastTargetResult = "";
+        log.Clear();
+        Note("Compteurs remis à zéro");
+    }
+
+    // ------------------------------------------------------------------ balles
+
+    bool HasFlyingPedestal(int slot)
+    {
+        foreach (var (b, f) in flights) if (f.Pedestal && f.Slot == slot && IsInstanceValid(b)) return true;
+        return false;
+    }
+
+    /// <summary>Pose une balle neutre sur le socle <paramref name="slot"/> (neuve si <paramref name="ball"/> est null).</summary>
+    void Dock(int slot, Ball? ball)
+    {
+        if (ball == null)
+        {
+            ball = Ball.Create();
+            ball.Name = $"BalleSocle{slot}";
+            GetTree().CurrentScene.AddChild(ball);
+        }
+        if (ball.OwnerTeam >= 0) ball.Spent();
+        ball.LinearVelocity = Vector3.Zero;
+        ball.AngularVelocity = Vector3.Zero;
+        ball.Freeze = true;
+        ball.FreezeMode = RigidBody3D.FreezeModeEnum.Kinematic;
+        ball.GlobalPosition = deck.ToGlobal(homes[slot]);
+        docked[slot] = ball;
+        flights.Remove(ball);
+    }
+
+    void RecallBalls()
+    {
+        ClearFlights();
+        Note("Balles rappelées");
+    }
+
+    /// <summary>Balles libres : celles des socles y retournent, celles du lanceur disparaissent (une balle tenue reste en main).</summary>
+    void ClearFlights()
+    {
+        foreach (var b in new List<Ball>(flights.Keys))
+        {
+            if (!IsInstanceValid(b) || b.IsHeld) continue;
+            var f = flights[b];
+            if (f.Pedestal) Dock(f.Slot, b); else { flights.Remove(b); passes.Remove(b); b.QueueFree(); }
+        }
+    }
+
+    void OnPitched(Ball ball)
+    {
+        flights[ball] = new Flight { Since = clock, Pedestal = false };
+        if (!ball.IsPass && Current == Exercise.Attraper) passes[ball] = new Pass();
+        // Pas plus de 4 balles du lanceur en jeu : la plus ancienne libre disparaît.
+        int count = 0;
+        Ball? oldest = null;
+        double oldestAt = double.MaxValue;
+        foreach (var (b, f) in flights)
+        {
+            if (f.Pedestal || !IsInstanceValid(b)) continue;
+            count++;
+            if (!b.IsHeld && f.Since < oldestAt) { oldest = b; oldestAt = f.Since; }
+        }
+        if (count > 4 && oldest != null) { flights.Remove(oldest); passes.Remove(oldest); oldest.QueueFree(); }
+    }
+
+    void OnReleased(Ball ball)
+    {
+        if (ball.OwnerPlayerId != PlayerId) return;
+        // Lift : une balle lancée d'en haut gagne un palier, comme en match (MatchController.OnBallReleased).
+        if (Lift != null && Lift.IsHigh && ball.LinearVelocity.Length() > 1.5f)
+        {
+            int to = KcRules.ChargeAfterLift(ball.Charge);
+            if (to > ball.Charge) { while (ball.Charge < to) ball.AddCharge(); Note($"Lancée d'en haut : palier {ball.Charge}"); }
+        }
+        var flat = new Vector2(ball.LinearVelocity.X, ball.LinearVelocity.Z).Length();
+        lastFlightAngle = Mathf.RadToDeg(Mathf.Atan2(ball.LinearVelocity.Y, flat));
+        for (int i = 0; i < 2; i++)
+            if (docked[i] == ball) { docked[i] = null; flights[ball] = new Flight { Since = clock, Pedestal = true, Slot = i }; return; }
+        if (flights.TryGetValue(ball, out var f)) f.Since = clock;
+        else flights[ball] = new Flight { Since = clock, Pedestal = false };
+    }
+
+    /// <summary>Balles qui reviennent : au socle si elles en viennent, sinon retirées, dès qu'elles s'arrêtent, tombent ou volent trop longtemps.</summary>
+    void UpdateBalls()
+    {
+        for (int i = 0; i < 2; i++)
+        {
+            if (docked[i] is not Ball b) continue;
+            if (!IsInstanceValid(b)) { docked[i] = null; continue; }
+            if (b.IsHeld) { docked[i] = null; flights[b] = new Flight { Since = clock, Pedestal = true, Slot = i }; continue; }
+            b.GlobalPosition = deck.ToGlobal(homes[i]);   // suit le plateau du lift
+        }
+        foreach (var b in new List<Ball>(flights.Keys))
+        {
+            var f = flights[b];
+            if (!IsInstanceValid(b)) { flights.Remove(b); passes.Remove(b); continue; }
+            if (b.IsHeld) { f.Since = clock; continue; }
+            bool done = b.RestTime > 0.8 || b.GlobalPosition.Y < -2f || clock - f.Since > 6.0 || b.GlobalPosition.Length() > 30f;
+            if (!done) continue;
+            if (f.Pedestal) Dock(f.Slot, b);
+            else { flights.Remove(b); passes.Remove(b); b.QueueFree(); }
+        }
+    }
+
+    // ------------------------------------------------------------------ événements du jeu
+
+    void OnThrown(ThrowReading r)
+    {
+        throwsCount++;
+        lastThrow = r;
+        lastTargetResult = "en vol…";
+        float speed = r.Velocity.Length();
+        if (speed < 1.5f) { lastTargetResult = "balle lâchée sans élan"; Note("Balle lâchée sans élan (geste < 1,1 m/s)"); return; }
+        Note($"Lancer {HandName(r.Hand)} : main {F(r.HandVelocity.Length())} m/s → balle {F(speed)} m/s, {GestureName(r)}");
+    }
+
+    void OnTargetHit(float offset, bool floor)
+    {
+        targetHits++;
+        lastTargetResult = $"touchée à {offset * 100f:0} cm du centre";
+        Note($"Cible {(floor ? "au sol " : "")}touchée à {offset * 100f:0} cm du centre");
+    }
+
+    void OnCaught(CatchReading r)
+    {
+        catches++;
+        if (r.Perfect) perfects++;
+        foreach (var (b, p) in passes) if (IsInstanceValid(b) && b.IsHeld) p.Done = true;
+        string what = r.Hostile ? (r.Perfect ? "ATTRAPE PARFAITE" : "attrape") : "prise";
+        string lead = r.Hostile || r.BallSpeed > 1.5f ? $", grip fermé {r.GripLead * 1000:0} ms avant (fenêtre {r.Window * 1000:0} ms, parfaite ≤ {Assist.PerfectWindowSeconds * 1000:0} ms)" : "";
+        Note($"{Cap(what)} {HandName(r.Hand)}{lead}, palier {r.Charge}");
+    }
+
+    void OnParried(int hand)
+    {
+        parries++;
+        Note($"Parade {HandName(hand)} : balle déviée");
+    }
+
+    void OnHit(int playerId, int shooterId, int charge, float distance)
+    {
+        hits++;
+        if (Current == Exercise.Coeurs)
+        {
+            Lives = Math.Max(0, Lives - KcRules.Damage(charge));
+            if (Lives == 0) { Player.Eliminated = true; koUntil = clock + KoSeconds; Note("KO ! Les cœurs reviennent dans 3 s"); }
+            else Note($"Touché : {Lives} cœur{(Lives > 1 ? "s" : "")}");
+            return;   // Feedback vibre et voile l'écran d'après les cœurs perdus
+        }
+        foreach (var h in new[] { Left, Right }) Buzz(h, 1f, 0.14f);
+        Note("Touché (balle pas attrapée)");
+    }
+
+    /// <summary>Attrape manquée : main la plus proche au passage de la balle et moment du grip, pour comprendre ce qui a raté.</summary>
+    void WatchPasses()
+    {
+        foreach (var (b, p) in passes)
+        {
+            if (p.Done || !IsInstanceValid(b)) continue;
+            if (b.IsHeld) { p.Done = true; continue; }
+            var palms = new[] { LeftPalm.GlobalPosition, RightPalm.GlobalPosition };
+            for (int i = 0; i < 2; i++)
+            {
+                float d = palms[i].DistanceTo(b.GlobalPosition);
+                if (d < p.MinDistance) { p.MinDistance = d; p.At = Now; p.Hand = i; p.Closed = (i == 0 ? Left : Right).GripDown; }
+            }
+            if (p.Hand < 0 || Now - p.At < 0.35) continue;   // on attend aussi un grip un peu tardif
+            p.Done = true;
+            misses++;
+            var hand = p.Hand == 0 ? Left : Right;
+            double press = hand.LastGripPressTime;
+            string grip = press > p.At && press - p.At < 0.6 ? $"grip fermé {(press - p.At) * 1000:0} ms après le passage (trop tard)"
+                : press <= p.At && p.At - press < 2.0 ? (p.At - press > Assist.GripWindowSeconds
+                    ? $"grip fermé {(p.At - press) * 1000:0} ms avant (trop tôt : fenêtre {Assist.GripWindowSeconds * 1000:0} ms)"
+                    : $"grip fermé {(p.At - press) * 1000:0} ms avant (à temps)")
+                : "grip pas fermé";
+            string reach = p.MinDistance <= Assist.CatchRadius ? "à portée" : p.MinDistance <= Assist.MagnetRadius ? "dans l'aimant" : "trop loin";
+            Note($"Manquée : {HandName(p.Hand)} à {p.MinDistance * 100f:0} cm ({reach}, prise ≤ {Assist.CatchRadius * 100f:0} cm, aimant ≤ {Assist.MagnetRadius * 100f:0} cm), {grip}");
+        }
+    }
+
+    // ------------------------------------------------------------------ lift
+
+    void MakeLift()
+    {
+        var def = new LiftDef { Pad = new LiftPadDef { X = 0, Z = 0, Radius = 0.6f }, LevelElevations = new List<float> { 0f, 1.6f }, FadeSeconds = 0.4f, MaxHighSeconds = 6f, CooldownSeconds = LiftCooldown };
+        if (rules.Zones.Find(z => z.Lift != null)?.Lift is { } fosse) { def.FadeSeconds = fosse.FadeSeconds; def.MaxHighSeconds = fosse.MaxHighSeconds; def.LevelElevations = new List<float>(fosse.LevelElevations); }
+        Lift = new LiftController
+        {
+            Name = "Lift", Lift = def, Rules = rules.LiftRules,
+            HeadPosition = () => Head.GlobalPosition - new Vector3(0, deck.Position.Y, 0),
+            HeadHeight = () => Head.Position.Y,
+            Locked = () => rules.LiftRules.LockWhenHoldingChargedBall && (Left.HeldBall ?? Right.HeldBall) is { Charge: >= 2 },
+            Eliminated = () => Player.Eliminated,
+            Apply = e => { deck.Position = new Vector3(0, e, 0); Player.Elevation = e; Note(e > 0 ? $"Lift : en haut ({e:0.0} m)" : "Lift : en bas"); },
+            Fade = a => fade(a),
+        };
+        AddChild(Lift);
+    }
+
+    void DropLift()
+    {
+        if (Lift == null) return;
+        Lift.QueueFree();
+        Lift = null;
+        deck.Position = Vector3.Zero;
+        Player.Elevation = 0f;
+        fade(0f);
+    }
+
+    // ------------------------------------------------------------------ boucle
+
+    static double Now => Time.GetTicksMsec() / 1000.0;
+
+    public override void _PhysicsProcess(double delta)
+    {
+        clock += delta;
+        motion[0].Push(Left.GlobalPosition, Left.GlobalRotation.Y, clock);
+        motion[1].Push(Right.GlobalPosition, Right.GlobalRotation.Y, clock);
+        if (koUntil > 0 && clock >= koUntil) { koUntil = -1; Lives = 2; Player.Eliminated = false; Note("Cœurs rendus"); }
+        UpdateBalls();
+        WatchPasses();
+        if (clock >= nextReadout)
+        {
+            nextReadout = clock + 0.1;
+            Readout = BuildReadout();
+            liveLabel.Text = Readout;
+            logLabel.Text = string.Join("\n", log.GetRange(0, Math.Min(log.Count, 4)));
+        }
+    }
+
+    string BuildReadout()
+    {
+        var sb = new StringBuilder();
+        switch (Current)
+        {
+            case Exercise.Lancer:
+            case Exercise.Effet:
+            case Exercise.Cloche:
+                ThrowLines(sb);
+                sb.Append($"Lancers {throwsCount} · cible touchée {targetHits}");
+                break;
+            case Exercise.Attraper:
+                sb.AppendLine($"Lanceur : {Pitcher.Speed:0} m/s vers {AimNames[aimIndex]}");
+                sb.AppendLine($"Fenêtre du grip : {Assist.GripWindowSeconds * 1000:0} ms · parfaite ≤ {Assist.PerfectWindowSeconds * 1000:0} ms");
+                sb.AppendLine($"Prise ≤ {Assist.CatchRadius * 100:0} cm de la paume, aimant ≤ {Assist.MagnetRadius * 100:0} cm");
+                sb.AppendLine(GripLine());
+                sb.Append($"Attrapées {catches} (parfaites {perfects}) · manquées {misses}");
+                break;
+            case Exercise.Parade:
+                sb.AppendLine(ParryLine(Left, LeftPalm, 0));
+                sb.AppendLine(ParryLine(Right, RightPalm, 1));
+                sb.AppendLine($"Garde : main entre {HandThrower.ParryBelowHead * 100:0} cm sous les yeux et {HandThrower.ParryAboveHead * 100:0} cm au-dessus, à {HandThrower.ParryMinReach * 100:0}-{HandThrower.ParryMaxReach * 100:0} cm de la tête");
+                sb.Append($"Parades {parries} · touché {hits}");
+                break;
+            case Exercise.Palier:
+                var held = Left.HeldBall ?? Right.HeldBall;
+                sb.AppendLine(held != null ? $"Balle en main : palier {held.Charge}" : "Mains vides : attrape la passe");
+                sb.AppendLine("Passe alliée attrapée : palier 1 · attrape parfaite d'un tir : +1");
+                ThrowLines(sb);
+                sb.Append($"Attrapées {catches} (parfaites {perfects}) · cible touchée {targetHits}");
+                break;
+            case Exercise.Lift:
+                if (Lift != null)
+                {
+                    float headH = Head.Position.Y;
+                    float threshold = LiftController.CrouchThreshold(Lift.StandingHeight);
+                    var hp = Head.GlobalPosition;
+                    bool onPad = new Vector2(hp.X, hp.Z).Length() < 0.6f;
+                    sb.AppendLine($"Tête {F(headH)} m · debout retenu {F(Lift.StandingHeight)} m · seuil accroupi {F(threshold)} m");
+                    sb.AppendLine($"Sur le rond : {(onPad ? "oui" : "NON")} · accroupi {Bar(Lift.CrouchProgress)} {F(Lift.CrouchProgress * rules.LiftRules.HoldCrouchSeconds)} / {F(rules.LiftRules.HoldCrouchSeconds)} s");
+                    sb.AppendLine($"État : {Lift.Phase}{(Lift.HighLeft > 0 ? $", encore {Lift.HighLeft:0} s" : "")}{(Lift.CooldownLeft > 0 ? $", recharge {Lift.CooldownLeft:0.0} s" : "")}");
+                }
+                ThrowLines(sb);
+                break;
+            case Exercise.Coeurs:
+                sb.AppendLine($"Cœurs : {new string('♥', Lives)}{new string('♡', 2 - Lives)}{(Player.Eliminated ? $" · KO, retour dans {Math.Max(0, koUntil - clock):0.0} s" : "")}");
+                sb.AppendLine("Regarde le dos de ta main gauche : les mêmes cœurs y sont affichés.");
+                sb.Append($"Touché {hits} fois");
+                break;
+            case Exercise.Vibrations:
+                sb.AppendLine($"Force réglée : opérateur EVA {UI.EvaSettings.Haptics * 100:0} % × joueur {UI.GameSettings.Haptics * 100:0} %");
+                sb.AppendLine($"Le bord de zone vibre toujours à {UI.EvaSettings.SafetyFloor * 100:0} % au moins (sécurité).");
+                sb.Append($"Vibrations envoyées : {HapticRequests}");
+                break;
+        }
+        return sb.ToString();
+    }
+
+    void ThrowLines(StringBuilder sb)
+    {
+        var hold = Right.HeldBall != null ? 1 : Left.HeldBall != null ? 0 : -1;
+        if (hold >= 0) sb.AppendLine($"En main ({HandName(hold)}) : {F(motion[hold].Speed)} m/s · poignet {F(motion[hold].Spin)} rad/s");
+        if (lastThrow is not ThrowReading r) { sb.AppendLine("Pas encore de lancer."); return; }
+        var v = r.Velocity;
+        sb.AppendLine($"Dernier lancer ({HandName(r.Hand)}) : main {F(r.HandVelocity.Length())} m/s, poignet {F(r.HandSpin)} rad/s");
+        sb.AppendLine($"Balle : {F(v.Length())} m/s (×{F(Assist.SpeedMultiplier)}), départ {lastFlightAngle:+0;-0}°");
+        if (Current == Exercise.Effet || r.Curve)
+            sb.AppendLine($"Poignet {F(Mathf.Abs(r.HandSpin))} rad/s (seuil {F(HandThrower.CurveMinSpin)}) → {(r.Curve ? $"EFFET, courbe vers la {(r.Spin > 0 ? "droite" : "gauche")}" : "pas d'effet")}");
+        if (Current == Exercise.Cloche || r.Mode == Ball.ModeLob)
+        {
+            var raw = r.HandVelocity * Assist.SpeedMultiplier;
+            float rawFlat = new Vector2(raw.X, raw.Z).Length();
+            float rawSlope = Mathf.RadToDeg(Mathf.Atan2(raw.Y, rawFlat));
+            sb.AppendLine($"Pente {rawSlope:0}° (seuil {Mathf.RadToDeg(Mathf.Atan(HandThrower.LobSlope)):0}°), montée {F(raw.Y)} m/s (seuil {F(HandThrower.LobMinRise)}) → {(r.Mode == Ball.ModeLob ? "CLOCHE" : "pas de cloche")}");
+        }
+        sb.AppendLine($"Geste : {GestureName(r).ToUpperInvariant()}{(r.Charge > 0 ? $" · palier {r.Charge}" : "")} · {lastTargetResult}");
+    }
+
+    string GripLine()
+    {
+        string One(HandThrower h, int i)
+        {
+            if (h.HeldBall != null) return $"{HandName(i)} : tient une balle (lâche-la)";
+            if (Player.CatchLock.Locked(Now)) return $"{HandName(i)} : bloquée (attrape ratée)";
+            return $"{HandName(i)} : {(h.GripDown ? "fermée" : "ouverte")}";
+        }
+        return $"{One(Left, 0)} · {One(Right, 1)}";
+    }
+
+    string ParryLine(HandThrower h, Node3D palm, int i)
+    {
+        var head = Head.GlobalPosition;
+        var p = palm.GlobalPosition;
+        string state = h.HeldBall != null ? "tient une balle" : h.GripDown ? "fermée (ouvre-la)" : h.ParryReady ? "EN GARDE" : HandThrower.ParryStance(head, p) ? "en garde (attends 1,5 s)" : "hors garde";
+        return $"{Cap(HandName(i))} : {(head.Y - p.Y) * 100:0} cm sous les yeux, {head.DistanceTo(p) * 100:0} cm de la tête → {state}";
+    }
+
+    static string GestureName(ThrowReading r) => r.Mode == Ball.ModeLob ? "cloche" : r.Curve ? $"effet vers la {(r.Spin > 0 ? "droite" : "gauche")}" : "tendu";
+
+    static string HandName(int hand) => hand == 0 ? "main gauche" : "main droite";
+    static string Cap(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..];
+    static readonly CultureInfo Fr = CultureInfo.GetCultureInfo("fr-FR");
+    static string F(float v) => v.ToString("0.0", Fr);
+    static string F(double v) => v.ToString("0.0", Fr);
+    static string Bar(float t)
+    {
+        int n = Mathf.Clamp(Mathf.RoundToInt(t * 8f), 0, 8);
+        return "[" + new string('■', n) + new string('·', 8 - n) + "]";
+    }
+
+    void Note(string text)
+    {
+        log.Insert(0, text);
+        if (log.Count > 12) log.RemoveAt(log.Count - 1);
+        GD.Print($"[BacASable] {text}");
+    }
+}
