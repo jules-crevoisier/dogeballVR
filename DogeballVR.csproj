@@ -10,6 +10,13 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- Steam (succès, salons, P2P relayé). Natifs : tools/steam/fetch-steam-natives.sh -->
-    <PackageReference Include="Steamworks.NET" Version="2024.8.0" />
+    <PackageReference Include="Steamworks.NET" Version="2024.8.0" GeneratePathProperty="true" />
   </ItemGroup>
+  <!-- Quest (Android) : pour android-arm64, le paquet ne fournit que lib/netstandard2.1, qui est un assembly de référence
+       (identique à ref/), non chargeable à l'exécution. Le jeu plantait alors dans Main._Ready (TypeLoadException sur
+       SteamPlatform) avant d'activer la VR : écran noir dans le casque. On publie à sa place la version Linux, purement
+       managée ; SteamPlatform.Init s'arrête d'office sur Android, sans aucun appel natif. -->
+  <Target Name="SteamworksManagedPourAndroid" AfterTargets="Publish" Condition=" '$(GodotTargetPlatform)' == 'android' ">
+    <Copy SourceFiles="$(PkgSteamworks_NET)/runtimes/linux-x64/lib/netstandard2.1/Steamworks.NET.dll" DestinationFolder="$(PublishDir)" />
+  </Target>
 </Project>

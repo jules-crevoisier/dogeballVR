@@ -44,6 +44,7 @@ public static class SteamPlatform
         attempted = true;
         AddRunner();
         if (HasArg("--no-steam")) return Fail("désactivé par --no-steam");
+        if (OS.HasFeature("android")) return Fail("pas de Steam sur Quest (Android)");
 
         string? fileAppId = ReadAppIdFile();
         AppId = fileAppId != null && uint.TryParse(fileAppId, NumberStyles.Integer, CultureInfo.InvariantCulture, out uint id) && id != 0
