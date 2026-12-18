@@ -354,7 +354,7 @@ public partial class Lancer : Node3D
         float side = flat.LengthSquared() > 1e-4f ? Mathf.RadToDeg(HeadForward.SignedAngleTo(flat.Normalized(), Vector3.Down)) : 0f;
 
         lastShot = $"Angle {angle:+0;-0}°, {(Mathf.Abs(side) < 1f ? "droit devant" : side > 0 ? $"{side:0}° à droite" : $"{-side:0}° à gauche")}\n" +
-            $"Effet : vrille {hand.LastTwistRevs:0.0}, latéral {hand.LastCurveRevs:0.0} tr/s\n" +
+            $"Effet : vrille {Mathf.Abs(hand.LastTwistRevs):0.0} tr/s{(Mathf.Abs(hand.LastTwistRevs) < 0.3f ? "" : hand.LastTwistRevs > 0f ? " (horaire)" : " (anti-horaire)")}, latéral {hand.LastCurveRevs:0.0} tr/s\n" +
             $"Main au pic {hand.LastPeakHandSpeed * 3.6f:0} km/h, lâcher {hand.LastPeakDelayMs:0} ms après";
         trace.Start(ball, Now);
     }

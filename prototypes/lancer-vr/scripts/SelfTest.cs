@@ -434,9 +434,35 @@ public partial class SelfTest : Node
         Check(lever.DistanceTo(new Vector3(-1f, 0, 0)) < 1e-3f && w.DistanceTo(new Vector3(0, 10f, 0)) < 1e-3f, "bras de levier : la rotation de la main entraîne la balle");
         var av = VrHand.AngularVelocity(Basis.Identity, new Basis(Vector3.Right, 0.1f), 0.01f);
         Check(av.DistanceTo(new Vector3(10f, 0, 0)) < 0.05f, $"rotation déduite des orientations ({av.X:0.0} rad/s pour 10)");
-        // Rotation de la main transmise au ballon : vrille et effet latéral gardés, rotation du bras dans le plan du tir non.
-        var spin = VrHand.ThrowSpin(new Vector3(0, 0, -15f), new Vector3(5f, 3f, -20f));
+        // Rotation de la main transmise au ballon : vrille et effet hors du plan gardés, rotation du bras dans le plan non.
+        var spin = VrHand.ThrowSpin(new Vector3(0, 0, -15f), new Vector3(5f, 3f, -20f), Vector3.Zero);
         Check(spin.DistanceTo(new Vector3(0f, 3f, -20f)) < 1e-3f, $"effet donné par la main : vrille et latéral gardés ({spin.X:0}; {spin.Y:0}; {spin.Z:0})");
+        // Bras rigide de 70 cm qui fouette à 20 m/s par-dessus, à 3/4 et à la hanche : la rotation du bras ne donne
+        // aucun effet au ballon, quel que soit le plan du geste ; et la direction au pic suit la tangente de l'arc.
+        foreach (var (name, tilt, last) in new[] { ("par-dessus", 90f, 3), ("à 3/4", 45f, 3), ("à la hanche", 0f, 3), ("par-dessus, lâché au pic", 90f, 0) })
+        {
+            // Plan du geste : contient l'avant (-Z) et l'axe « haut » tourné autour de -Z de (90 - tilt)°.
+            var upAxis = new Basis(Vector3.Forward, Mathf.DegToRad(90f - tilt)) * Vector3.Up;
+            var normal = Vector3.Forward.Cross(upAxis).Normalized();
+            const float armR = 0.7f, speed = 20f;
+            float omega = speed / armR;
+            var tt = new double[48]; var vv = new Vector3[48]; var ww = new Vector3[48];
+            int head = 0, cnt = 0; double now = 0;
+            // Accélération angulaire jusqu'au pic à l'angle 0 (balle au sommet, vitesse vers l'avant), puis freinage.
+            for (int f = -14; f <= last; f++)
+            {
+                float ang = f / 72f * omega;                         // angle de l'arc à cette image
+                float sp = speed * (1f - Mathf.Abs(f) * 0.03f);       // pic à f = 0
+                var tangent = (Vector3.Forward * Mathf.Cos(ang) - upAxis * Mathf.Sin(ang)).Normalized();
+                tt[head] = (f + 14) / 72.0; vv[head] = tangent * sp; ww[head] = normal * (sp / armR) * -1f;
+                head = (head + 1) % 48; cnt++; now = tt[(head + 47) % 48];
+            }
+            VrHand.FindPeak(tt, vv, head, cnt, now, 130f, out var pv, out var pw, out var pn, ww);
+            var given = VrHand.ThrowSpin(pv, pw, pn);
+            float angErr = Mathf.RadToDeg(pv.AngleTo(Vector3.Forward));
+            Check(given.Length() / Mathf.Tau < 0.5f && angErr < 3f,
+                $"bras {name} : pas d'effet parasite ({given.Length() / Mathf.Tau:0.0} tr/s), direction au pic à {angErr:0.0}°");
+        }
         var lift = BallFlight.AirForce(new Vector3(0, 0, -15f), new Vector3(10f, 0, 0));
         Check(lift.Y > 0f, $"sens de l'effet Magnus : rétro → portance ({lift.Y:0.00} N)");
         // Pic du fouetté avec une main qui freine avant le lâcher détecté (accélération 150 ms jusqu'à 22 m/s, puis
@@ -455,7 +481,7 @@ public partial class SelfTest : Node
                 tt[head] = tf; vv[head] = new Vector3(0.2f, 0.1f, -1f).Normalized() * sp;
                 head = (head + 1) % 48; cnt = Mathf.Min(cnt + 1, 48); now = tf;
             }
-            VrHand.FindPeak(tt, vv, head, cnt, now, 130f, out var pv, out _);
+            VrHand.FindPeak(tt, vv, head, cnt, now, 130f, out var pv, out _, out _);
             Check(pv.Length() > 20f && pv.Z < 0f, $"pic retrouvé avec un lâcher détecté {lateMs} ms après : {pv.Length() * 3.6f:0} km/h (pic 79)");
         }
         Check(Goal.Zone(new Vector3(-1.2f, 1.8f, 0)) == "lucarne gauche" && Goal.Zone(new Vector3(1.2f, 0.2f, 0)) == "à ras de terre à droite",
@@ -469,10 +495,8 @@ public partial class SelfTest : Node
         for (int i = 0; i < 20; i++) { e.Add(t, new Vector3(10f * (float)t, 0, 0)); t += 1.0 / 72.0; }
         var r = e.Regression(100f);
         Check(Mathf.Abs(r.X - 10f) < 0.05f && Mathf.Abs(r.Y) < 0.01f, $"régression : vitesse constante retrouvée ({r.X:0.00})");
-        var p = e.Estimate(110f, 40f);
-        Check(Mathf.Abs(p.X - 10f) < 0.05f, $"pic : vitesse constante retrouvée ({p.X:0.00})");
 
-        // Main qui freine avant l'ouverture : le pic garde la vitesse du geste, la régression la moyenne récente.
+        // Main qui freine avant l'ouverture : la régression donne une vitesse récente plausible (sert au sens du lâcher).
         e.Clear(); t = 0; float x = 0;
         for (int i = 0; i < 17; i++)
         {
@@ -480,15 +504,9 @@ public partial class SelfTest : Node
             x += v / 72f; t += 1.0 / 72.0;
             e.Add(t, new Vector3(0, 0, -x));
         }
-        var peak = e.Estimate(110f, 40f);
-        Check(peak.Length() > 10.5f, $"pic : le freinage final ne ralentit pas le lancer ({peak.Length():0.0} m/s)");
         var reg = e.Regression(100f);
         Check(reg.Length() > 6f && reg.Length() < 12f, $"régression : vitesse plausible pendant le freinage ({reg.Length():0.0} m/s)");
 
-        var shaped = ThrowEstimator.Shape(new Vector3(0, 0, -30f), 1.3f, 1.2f, 24f);
-        Check(Mathf.Abs(shaped.Length() - 24f) < 0.01f, "plafond de vitesse respecté");
-        var drop = ThrowEstimator.Shape(new Vector3(0, -0.5f, 0), 1.3f, 1.2f, 24f);
-        Check(drop.IsEqualApprox(new Vector3(0, -0.5f, 0)), "simple lâcher : pas de multiplicateur");
     }
 
     async Task Shots(string dir)

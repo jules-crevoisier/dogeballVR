@@ -160,7 +160,7 @@ public partial class ShotTrace : Node3D
         ring.Visible = true;
         if (shot != null)
         {
-            speedLabel.Text = $"{shot.ThrowSpeed * 3.6f:0} km/h";
+            speedLabel.Text = $"départ {shot.ThrowSpeed * 3.6f:0} km/h";
             speedLabel.GlobalPosition = at + Vector3.Up * 0.32f;
             speedLabel.Visible = true;
         }

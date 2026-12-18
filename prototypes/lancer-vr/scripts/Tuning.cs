@@ -7,9 +7,6 @@ public static class Tuning
 {
     // Lancer
     public static float ReleaseLookbackMs = 130f;
-    public static float RegressionMs = 100f;
-    public static float PeakWindowMs = 110f;
-    public static float SmoothMs = 40f;
     public static float MinThrowSpeed = 1.2f;
     public static float MaxThrowSpeed = 40f;
 
@@ -70,9 +67,6 @@ public static class Tuning
         var root = json.AsGodotDictionary();
 
         var l = Section(root, "lancer");
-        RegressionMs = F(l, "fenetreRegressionMs", RegressionMs);
-        PeakWindowMs = F(l, "fenetrePicMs", PeakWindowMs);
-        SmoothMs = F(l, "lissageMs", SmoothMs);
         MinThrowSpeed = F(l, "vitesseMin", MinThrowSpeed);
         MaxThrowSpeed = F(l, "vitesseMax", MaxThrowSpeed);
         ReleaseLookbackMs = F(l, "reculPicMs", ReleaseLookbackMs);

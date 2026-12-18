@@ -33,10 +33,14 @@ et « la balle doit avoir la même physique que du hand, niveau bounce ». Ce qu
 - **Air** : traînée d'un ballon à panneaux (Cd 0,47 lent, 0,25 au-delà de 65 km/h, crise de traînée mesurée sur
   les ballons de foot) : un tir à 90 km/h perd environ 4 km/h en 0,2 s. **Effet** (Magnus, CL = 1,15·S^0,83
   plafonné à 0,45) : **l'effet vient de la rotation réelle de la main**, rien n'est ajouté. Le ballon tenu tourne
-  avec la main, sauf autour de l'axe latéral du tir (dans le plan du geste, il roule sur les doigts en partant, et la
-  rotation du bras qui fouette ne lui est pas transmise). Restent la **vrille** (autour de la direction du tir :
-  roucoulette, tir avec effet qui part de côté au rebond) et l'**effet latéral** (la balle courbe en l'air). Une main
-  qui ne tourne pas donne un ballon sans effet.
+  avec la main, sauf autour de la normale du **plan du geste** (mesuré au pic : par-dessus, à 3/4 ou à la hanche) :
+  dans ce plan il roule sur les doigts en partant, et la rotation du bras qui fouette ne lui est pas transmise.
+  Restent la **vrille** (autour de la direction du tir : roucoulette, tir avec effet qui part de côté au rebond ; le
+  tableau dit si elle tourne dans le sens horaire ou anti-horaire vu du tireur) et l'**effet latéral** (hors du plan
+  du geste : la balle courbe en l'air). Une main qui ne tourne pas donne un ballon sans effet. Limite du matériel :
+  la manette mesure le poignet, pas les doigts ; une roucoulette sera sans doute un peu moins coupée qu'au hand.
+- **Instant du pic affiné entre deux images** (parabole sur la vitesse) et direction prise à cet instant ; lâcher
+  pile au pic : l'image du pic telle quelle. La hauteur du tir ne dépend plus de l'image où le lâcher est vu.
 - **Ballon** : coque (inertie 2/3·m·r²), presque pas d'amortissement de la rotation en vol, résistance au
   roulement au sol (0,4 m/s²).
 - **Rebond sur la main ouverte** moins vif (moitié de la vitesse rendue), comme une main qui amortit.
@@ -51,7 +55,7 @@ et « la balle doit avoir la même physique que du hand, niveau bounce ». Ce qu
   entre le pic et le lâcher détecté (ms), puis **point d'impact** (but et zone, cible et écart au centre, poteau ou
   barre, sol ou mur, à quelle distance et quelle hauteur ; « captée par le partenaire » pour une passe). La trace
   continue après un rebond au sol ou un poteau, et ses points grossissent avec la distance pour rester lisibles.
-  La vitesse du tir s'affiche aussi en grand au point d'impact. La **trajectoire réelle** s'affiche en pointillés
+  La vitesse de départ du tir s'affiche aussi en grand au point d'impact. La **trajectoire réelle** s'affiche en pointillés
   orange dans la salle, avec un anneau au point d'impact, jusqu'au tir suivant.
 
 ## Ce qu'il y a dans la salle
@@ -118,8 +122,9 @@ remettre les balles en place, avec des mains simulées. Il vérifie aussi la phy
 (90 à 110 cm lâché de 2 m), traînée de l'air, courbe due à l'effet, rétro au lâcher, qu'un tir à 38 m/s ne
 traverse pas le mur, un tir dans la lucarne gauche du but et un tir à côté, des tirs à 90 km/h sur un poteau et une
 cible (ils rebondissent), un tir à 100 km/h que le filet garde, la recherche du pic avec une main qui freine
-avant un lâcher détecté 0 à 120 ms trop tard, une roucoulette (le poignet tourne autour de l'axe du tir : le ballon
-part avec cette vrille), un tir à rebond avec vrille (il part de côté au rebond, pas sans vrille) et une main qui ne
+avant un lâcher détecté 0 à 120 ms trop tard, des bras rigides qui fouettent par-dessus, à 3/4 et à la hanche (aucun
+effet parasite, direction exacte au pic, même lâché pile au pic), une roucoulette (le poignet tourne autour de
+l'axe du tir : le ballon part avec cette vrille), un tir à rebond avec vrille (il part de côté au rebond, pas sans vrille) et une main qui ne
 tourne pas (ballon sans effet). Et les calculs purs : vitesses des
 capteurs tournées comme la pose (origine et recentrage), bras de levier, rotation déduite des orientations.
 

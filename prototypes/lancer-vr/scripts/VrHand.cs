@@ -524,11 +524,12 @@ public partial class VrHand : Node3D
         Vector3 peakPos = ball.GlobalPosition;
         if (trackingLost) hand = RuntimeMotion(ball.GlobalPosition, out spinHand) ?? Vector3.Zero;
         else hand = PeakMotion(now, Tuning.ReleaseLookbackMs, out spinHand, out peakAt, out peakPos);
+        var plane = trackingLost ? Vector3.Zero : lastPlaneNormal;
         LastPeakHandSpeed = PeakMotion(now, 300f, out _, out _, out _).Length();
         LastPeakDelayMs = (float)((now - peakAt) * 1000.0);
         var v = hand.Length() > Tuning.MaxThrowSpeed ? hand.Normalized() * Tuning.MaxThrowSpeed : hand; // garde-fou (144 km/h)
         bool isThrow = v.Length() >= Tuning.MinThrowSpeed;
-        var spin = isThrow ? ThrowSpin(v, spinHand) : Vector3.Zero;
+        var spin = isThrow ? ThrowSpin(v, spinHand, plane) : Vector3.Zero;
         LastSpin = spin;
         SplitSpin(v, spin, out float twist, out float curve);
         LastTwistRevs = twist;
@@ -583,10 +584,12 @@ public partial class VrHand : Node3D
         motionN = Mathf.Min(motionN + 1, MotionSize);
     }
 
+    Vector3 lastPlaneNormal;
+
     /// <summary>Le pic du fouetté parmi les mouvements notés dans les <paramref name="windowMs"/> dernières ms (voir <see cref="FindPeak"/>).</summary>
     Vector3 PeakMotion(double now, float windowMs, out Vector3 spin, out double at, out Vector3 pos)
     {
-        int idx = FindPeak(motionT, motionV, motionHead, motionN, now, windowMs, out var v, out spin, motionW);
+        int idx = FindPeak(motionT, motionV, motionHead, motionN, now, windowMs, out var v, out spin, out lastPlaneNormal, motionW);
         if (idx < 0) { at = now; pos = holdPoint.GlobalPosition; return Vector3.Zero; }
         at = motionT[idx];
         pos = motionP[idx];
@@ -595,42 +598,55 @@ public partial class VrHand : Node3D
 
     /// <summary>
     /// Pic du fouetté dans un tampon circulaire (dernier échantillon en head − 1) : l'échantillon le plus rapide de la
-    /// fenêtre parmi ceux qui vont dans le sens du geste final (sens des 3 derniers : l'armé qui recule ne compte pas),
-    /// puis la moyenne de ce pic et de ses deux voisins (une seule image a une direction bruitée).
-    /// Renvoie l'indice du pic dans le tampon, ou −1.
+    /// fenêtre parmi ceux qui vont dans le sens du geste final (l'armé qui recule ne compte pas ; à égalité, le plus
+    /// récent). Avec ses deux voisins, l'instant du pic est affiné entre les images (parabole sur la vitesse) et la
+    /// direction prise à cet instant ; sans voisin plus récent (lâcher au pic), on garde l'échantillon tel quel, pour ne
+    /// pas tirer la direction vers le passé. <paramref name="planeNormal"/> = normale du plan du geste au pic (nulle si
+    /// le geste est droit). Renvoie l'indice du pic dans le tampon, ou −1.
     /// </summary>
     public static int FindPeak(double[] t, Vector3[] v, int head, int count, double now, float windowMs,
-        out Vector3 velocity, out Vector3 spin, Vector3[]? w = null)
+        out Vector3 velocity, out Vector3 spin, out Vector3 planeNormal, Vector3[]? w = null)
     {
         int size = t.Length;
-        velocity = spin = Vector3.Zero;
+        velocity = spin = planeNormal = Vector3.Zero;
         int n = 0;
         while (n < count && (now - t[(head - 1 - n + size) % size]) * 1000.0 <= windowMs) n++;
         if (n == 0) return -1;
         var dir = Vector3.Zero;
         for (int k = 0; k < Mathf.Min(3, n); k++) dir += v[(head - 1 - k + size) % size];
-        int best = -1;
+        int best = -1, bestAge = -1;
         for (int k = 0; k < n; k++)
         {
             int i = (head - 1 - k + size) % size;
             if (dir.LengthSquared() > 1e-6f && v[i].Dot(dir) <= 0f) continue;
-            if (best < 0 || v[i].LengthSquared() > v[best].LengthSquared()) best = i;
+            if (best < 0 || v[i].LengthSquared() > v[best].LengthSquared()) { best = i; bestAge = k; }
         }
         if (best < 0) return -1;
-        int m = 0;
-        for (int d = -1; d <= 1; d++)
+        velocity = v[best];
+        if (w != null) spin = w[best];
+        bool hasNewer = bestAge >= 1, hasOlder = bestAge + 1 < n;
+        int newer = (best + 1) % size, older = (best - 1 + size) % size;
+        if (hasNewer && hasOlder)
         {
-            int i = (best + d + size) % size;
-            // voisin dans la fenêtre et déjà noté (pas l'échantillon le plus ancien du tampon ni un futur)
-            int age = (head - 1 - i + size) % size;
-            if (age >= n) continue;
-            velocity += v[i];
-            if (w != null) spin += w[i];
-            m++;
+            // Sommet de la parabole passant par |v| aux trois images : décalage δ ∈ [−½ ; ½] image.
+            float a = v[older].Length(), b = v[best].Length(), c = v[newer].Length();
+            float den = a - 2f * b + c;
+            float d = Mathf.Abs(den) > 1e-6f ? Mathf.Clamp(0.5f * (a - c) / den, -0.5f, 0.5f) : 0f;
+            var side = d >= 0f ? v[newer] : v[older];
+            var dirAt = v[best].Lerp(side, Mathf.Abs(d));
+            float peak = b - 0.25f * (a - c) * d;
+            velocity = dirAt.LengthSquared() > 1e-8f ? dirAt.Normalized() * Mathf.Max(b, peak) : v[best];
+            if (w != null) spin = w[best].Lerp(d >= 0f ? w[newer] : w[older], Mathf.Abs(d));
+            planeNormal = v[older].Cross(v[newer]);
         }
-        // Direction moyenne (moins bruitée), vitesse du pic (une moyenne écrêterait le fouetté).
-        velocity = velocity.LengthSquared() > 1e-8f ? velocity.Normalized() * v[best].Length() : v[best];
-        spin /= m;
+        else if (hasOlder)
+        {
+            int older2 = (best - 2 + size) % size;
+            planeNormal = bestAge + 2 < n ? v[older2].Cross(v[best]) : v[older].Cross(v[best]);
+        }
+        // Normale valable seulement si le geste tourne vraiment (sinon direction mal définie).
+        float scale = v[best].LengthSquared();
+        planeNormal = planeNormal.LengthSquared() > 1e-4f * scale * scale ? planeNormal.Normalized() : Vector3.Zero;
         return best;
     }
 
@@ -673,19 +689,23 @@ public partial class VrHand : Node3D
 
     /// <summary>
     /// Rotation donnée au ballon par la main, sans constante inventée. Le ballon tenu tourne avec la main, sauf autour de
-    /// l'axe latéral du tir (perpendiculaire à la vitesse, à l'horizontale) : dans le plan du geste, il roule sur les doigts
-    /// en partant, et la rotation du bras qui fouette ne lui est pas transmise. Restent la vrille (autour de la direction
-    /// du tir : roucoulette, tir avec effet au rebond) et l'effet latéral (autour de la verticale du tir : la balle courbe).
+    /// la normale du plan du geste (<paramref name="planeNormal"/> ; à défaut, l'axe latéral horizontal du tir) : dans ce
+    /// plan il roule sur les doigts en partant, et la rotation du bras qui fouette (par-dessus, à 3/4 ou à la hanche) ne lui
+    /// est pas transmise. Restent la vrille (autour de la direction du tir : roucoulette, tir avec effet au rebond) et
+    /// l'effet hors du plan du geste (la balle courbe en l'air).
     /// </summary>
-    public static Vector3 ThrowSpin(Vector3 velocity, Vector3 handSpin)
+    public static Vector3 ThrowSpin(Vector3 velocity, Vector3 handSpin, Vector3 planeNormal)
     {
         var dir = velocity.Normalized();
-        var lateral = dir.Cross(Vector3.Up);
+        var axis = planeNormal;
+        // La normale du plan doit être perpendiculaire au tir ; sinon (geste mal défini) on prend l'horizontale.
+        if (axis.LengthSquared() > 1e-6f) axis = (axis - dir * axis.Dot(dir));
+        if (axis.LengthSquared() < 0.25f) axis = dir.Cross(Vector3.Up);
         var spin = handSpin;
-        if (lateral.LengthSquared() > 1e-4f)
+        if (axis.LengthSquared() > 1e-4f)
         {
-            lateral = lateral.Normalized();
-            spin -= lateral * spin.Dot(lateral);
+            axis = axis.Normalized();
+            spin -= axis * spin.Dot(axis);
         }
         return spin.Length() > 60f ? spin.Normalized() * 60f : spin;
     }
@@ -695,7 +715,7 @@ public partial class VrHand : Node3D
     {
         var dir = velocity.LengthSquared() > 1e-6f ? velocity.Normalized() : Vector3.Forward;
         float tw = spin.Dot(dir);
-        twistRevs = Mathf.Abs(tw) / Mathf.Tau;
+        twistRevs = tw / Mathf.Tau; // signé : + = sens des aiguilles d'une montre vu du tireur
         curveRevs = (spin - dir * tw).Length() / Mathf.Tau;
     }
 
