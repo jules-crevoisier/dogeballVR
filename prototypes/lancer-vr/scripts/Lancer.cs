@@ -38,6 +38,7 @@ public partial class Lancer : Node3D
     Label3D stats = null!;
     OpenXRInterface? openXr;
     double recenterAt = -1;
+    int recenterTries;
     VrHand[]? hands;
     double statsAt = -1;
     readonly Vector3[] spawn =
@@ -309,14 +310,17 @@ public partial class Lancer : Node3D
         Now += delta;
         if (recenterAt > 0 && Now >= recenterAt)
         {
-            // Pas de recentrage tant que le casque n'est pas suivi (il prendrait une pose fausse) : on réessaie plus tard.
-            var xr = XRServer.PrimaryInterface;
-            if (XrActive && xr != null && xr.GetTrackingStatus() != XRInterface.TrackingStatus.NormalTracking)
+            // Pas de recentrage tant que la tête n'est pas suivie (il prendrait une pose fausse) : on réessaie, 5 s au plus.
+            // (Godot 4.3 : GetTrackingStatus() d'OpenXR n'est jamais renseigné, on lit la pose de la tête.)
+            var head = XRServer.GetTracker("head") as XRPositionalTracker;
+            var conf = head?.GetPose("default")?.TrackingConfidence ?? XRPose.TrackingConfidenceEnum.None;
+            if (XrActive && conf == XRPose.TrackingConfidenceEnum.None && recenterTries++ < 25)
             {
                 recenterAt = Now + 0.2;
                 return;
             }
             recenterAt = -1;
+            recenterTries = 0;
             XRServer.CenterOnHmd(XRServer.RotationMode.ResetButKeepTilt, true);
             GD.Print("[Lancer] Recentré sur le casque");
         }
@@ -338,7 +342,10 @@ public partial class Lancer : Node3D
             $"Lancers : {throws}    Cibles : {targetHits}\n" +
             $"Passes réussies : {passes}\n" +
             $"Attrapées : {catches} sur {catchTries}\n" +
-            lastPass;
+            lastPass + "\n\n" +
+            // Réglages actifs (ceux du tableau sont gardés d'une session à l'autre : on les voit toujours ici).
+            $"×{Tuning.Multiplier:0.0} · {(Tuning.Method == 1 ? "pic" : Tuning.Method == 2 ? "casque" : "régression")} · " +
+            $"lâcher {(Tuning.ReleaseDrop > 0f ? $"{Tuning.ReleaseDrop * 100:0} %" : "ouvert")} · aide {Tuning.AimAssist * 100:0} %";
     }
 
     void OnThrown(VrHand hand, Ball ball, Vector3 v)

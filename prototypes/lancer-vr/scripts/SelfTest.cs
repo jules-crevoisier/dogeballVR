@@ -101,6 +101,17 @@ public partial class SelfTest : Node
         await Seconds(0.3f);
         var thumbDown = right.ToLocal(right.ThumbTip);
         Check(thumbUp.DistanceTo(thumbDown) > 0.015f, $"capteur tactile : le pouce se pose ({thumbUp.DistanceTo(thumbDown) * 100:0.0} cm)");
+        // Poing serré, pouce levé (« pouce en l'air ») : le pouce reste tendu.
+        right.SimGrip = 0.5f; // sous le seuil de prise : rien n'est pris
+        right.SimThumbTouch = false;
+        await Seconds(0.3f);
+        var fistUp = right.ToLocal(right.ThumbTip);
+        right.SimThumbTouch = true;
+        await Seconds(0.3f);
+        var fistDown = right.ToLocal(right.ThumbTip);
+        right.SimGrip = 0f;
+        Check(fistUp.DistanceTo(fistDown) > 0.02f, $"poing serré, pouce levé : le pouce reste tendu ({fistUp.DistanceTo(fistDown) * 100:0.0} cm)");
+        await Seconds(0.2f);
         await Seconds(0.3f);
 
         // 1. Ramasser au sol.

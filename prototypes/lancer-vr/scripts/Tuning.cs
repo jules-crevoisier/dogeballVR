@@ -31,7 +31,7 @@ public static class Tuning
 
     // Attrape
     public static float CatchRadius = 0.2f;
-    public static float CatchBeforeMs = 700f;
+    public static float CatchBeforeMs = 1500f;
     public static float CatchAfterMs = 180f;
 
     // Partenaire

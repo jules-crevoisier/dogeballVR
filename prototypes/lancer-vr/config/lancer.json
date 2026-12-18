@@ -24,7 +24,7 @@
   },
   "attrape": {
     "rayon": 0.2,
-    "fenetreAvantMs": 700,
+    "fenetreAvantMs": 1500,
     "fenetreApresMs": 180
   },
   "partenaire": {

@@ -246,15 +246,13 @@ public partial class VrHand : Node3D
         foreach (var f in new[] { "Little", "Middle", "Ring" })
             foreach (var p in new[] { "Distal", "Intermediate", "Metacarpal", "Proximal" })
                 grip.SetFilterPath($"Armature/Skeleton3D:{f}_{p}_{s}", true);
-        foreach (var p in new[] { "Distal", "Metacarpal", "Proximal" })
-            grip.SetFilterPath($"Armature/Skeleton3D:Thumb_{p}_{s}", true);
+        // Le pouce n'est pas dans le filtre du grip : il a sa propre commande (capteurs tactiles), pour le pouce levé.
         bt.AddNode("OpenHand", open, new Vector2(-600, 100));
         bt.AddNode("ClosedHand1", closed1, new Vector2(-600, 300));
         bt.AddNode("ClosedHand2", closed2, new Vector2(-360, 300));
         bt.AddNode("Trigger", trigger, new Vector2(-360, 20));
         bt.AddNode("Grip", grip, new Vector2(0, 20));
-        // Pouce posé (stick, boutons, repose-pouce : capteurs tactiles des manettes Touch) : à moitié plié vers la manette.
-        // Levé : il suit seulement le grip (main ouverte, pouce tendu).
+        // Pouce : piloté seul par les capteurs tactiles des manettes Touch (stick, boutons, repose-pouce).
         var thumb = new AnimationNodeBlend2 { FilterEnabled = true };
         foreach (var p in new[] { "Distal", "Metacarpal", "Proximal" })
             thumb.SetFilterPath($"Armature/Skeleton3D:Thumb_{p}_{s}", true);
@@ -529,8 +527,9 @@ public partial class VrHand : Node3D
         var pose = Controller?.GetPose();
         if (pose == null || !pose.HasTrackingData) return null;
         var origin = Lancer.Instance?.Origin;
-        // Les vitesses du runtime sont dans le repère de l'origine XR.
-        var basis = origin?.GlobalBasis ?? Basis.Identity;
+        // Les vitesses du runtime sont brutes : ni le recentrage (repère de référence du serveur XR) ni l'origine XR
+        // ne leur sont appliqués, contrairement aux positions.
+        var basis = (origin?.GlobalBasis ?? Basis.Identity) * XRServer.GetReferenceFrame().Basis;
         var v = basis * pose.LinearVelocity;
         var w = basis * pose.AngularVelocity;
         return v + w.Cross(ballPoint - Controller!.GlobalPosition);
@@ -645,7 +644,8 @@ public partial class VrHand : Node3D
             beam.Visible = true;
             return;
         }
-        if (held != null || pulling != null || !Visible || IncomingBall()) return;
+        // Main déjà fermée : serrer n'attirerait rien, donc pas de rayon (il faut rouvrir puis serrer).
+        if (held != null || pulling != null || !Visible || closed || IncomingBall()) return;
 
         var near = Nearest(Tuning.NearRadius + Tuning.BallRadius);
         if (near != null) { near.Highlight(1f); return; }
@@ -697,7 +697,8 @@ public partial class VrHand : Node3D
         bool holding = held != null || pulling != null;
         float g = holding ? Tuning.HoldClosure : grip;
         float t = holding ? Tuning.HoldClosure : Mathf.Max(trigger, triggerTouch ? 0.22f : 0f);
-        float thumb = !holding && thumbTouch ? 0.5f : 0f;
+        // Pouce levé (ne touche rien) : tendu, même poing serré. Posé : à moitié plié, et fermé quand on serre.
+        float thumb = holding ? 0f : thumbTouch ? Mathf.Lerp(0.5f, 1f, grip) : 0f;
         gripShown = Mathf.MoveToward(gripShown, g, dt * 12f);
         triggerShown = Mathf.MoveToward(triggerShown, t, dt * 12f);
         thumbShown = Mathf.MoveToward(thumbShown, thumb, dt * 8f);
