@@ -91,7 +91,10 @@ public partial class HandThrower : XRController3D
     /// <summary>Balle en train de venir à la main.</summary>
     public bool Pulling => pulling != null;
 
-    bool IsGrabButton(string name) => name == "grip_click" || (HomeAssist && name == "trigger_click");
+    /// <summary>Gâchette qui ne prend pas (prise facile) tant que ce test est vrai : par exemple quand la main vise un menu (bac à sable).</summary>
+    public System.Func<bool>? TriggerGrabBlocked { get; set; }
+
+    bool IsGrabButton(string name) => name == "grip_click" || (HomeAssist && name == "trigger_click" && TriggerGrabBlocked?.Invoke() != true);
 
     public override void _Ready()
     {

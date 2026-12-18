@@ -41,7 +41,7 @@ connecté à GitHub). Il contient trois APK :
 | `DogeballVR-quest-essai.apk` | Dogeball Essai maison | La Fosse, départ **sur le pad du lift**, face au terrain adverse, bots faciles et lents |
 | `DogeballVR-quest-bac-a-sable.apk` | Dogeball Bac à sable | Un geste à la fois, avec les mesures du jeu : voir `docs/BAC-A-SABLE-VR.md` |
 
-Les deux applis s'installent côte à côte. Le keystore de debug de la CI est toujours le
+Les trois applis s'installent côte à côte. Le keystore de debug de la CI est toujours le
 même : un nouvel APK s'installe par-dessus l'ancien.
 
 ## 3. Installer et lancer

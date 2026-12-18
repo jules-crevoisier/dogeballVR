@@ -65,7 +65,7 @@ public partial class ControllerHints : Node3D
         if (Override?.Invoke(h) is { } custom) return custom;
         if (FadeAfterThrows > 0 && throws >= FadeAfterThrows) return "";
         if (h.HeldBall != null) return HandThrower.HomeAssist ? "Lance d'un geste du bras\n(lâcher sans geste : tu la gardes)" : "Bras en arrière, puis lance :\nlâche le bouton en fin de geste";
-        return HandThrower.HomeAssist ? "Grip (majeur) ou gâchette :\nprendre une balle" : "Grip (majeur) : prendre\nau moment du contact";
+        return HandThrower.HomeAssist ? "Grip (majeur) ou gâchette : prendre\nBalle au loin : pointe-la (rayon vert)" : "Grip (majeur) : prendre\nau moment du contact";
     }
 
     /// <summary>Pose une aide sur chacune des deux mains.</summary>

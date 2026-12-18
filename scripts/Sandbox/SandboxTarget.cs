@@ -11,6 +11,10 @@ namespace DogeballVR.Sandbox;
 public partial class SandboxTarget : Node3D
 {
     public const float Radius = 0.6f;
+    /// <summary>Rayon de l'anneau au sol (cloche) : plus large que la cible debout, la cloche se dose moins finement.</summary>
+    public const float FloorRadius = 0.9f;
+    /// <summary>Rayon de cette cible.</summary>
+    public float Size => OnFloor ? FloorRadius : Radius;
     /// <summary>Joueur dont les balles comptent.</summary>
     public int PlayerId { get; set; }
     /// <summary>Vrai : anneau posé au sol (cloche) ; faux : disque debout face au joueur.</summary>
@@ -28,7 +32,7 @@ public partial class SandboxTarget : Node3D
         var colors = new[] { new Color("ff6414"), Colors.White, new Color("ff6414") };
         for (int i = 0; i < 3; i++)
         {
-            float r = Radius * (3 - i) / 3f;
+            float r = Size * (3 - i) / 3f;
             rings[i] = new StandardMaterial3D { AlbedoColor = colors[i], ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded };
             holder.AddChild(new MeshInstance3D
             {
@@ -50,13 +54,13 @@ public partial class SandboxTarget : Node3D
             // Le disque arrête la balle (elle retombe au pied et revient sur son socle) ; la zone de touche est devant lui.
             var board = new StaticBody3D { Name = "Plaque" };
             VisibilityChanged += () => board.CollisionLayer = Visible ? 1u : 0u;   // cible cachée : elle n'arrête plus les balles du lanceur
-            board.AddChild(new CollisionShape3D { Shape = new CylinderShape3D { Radius = Radius, Height = 0.04f }, RotationDegrees = new Vector3(90, 0, 0), Position = new Vector3(0, 0, -0.03f) });
+            board.AddChild(new CollisionShape3D { Shape = new CylinderShape3D { Radius = Size, Height = 0.04f }, RotationDegrees = new Vector3(90, 0, 0), Position = new Vector3(0, 0, -0.03f) });
             AddChild(board);
         }
         var area = new Area3D { Name = "Zone", Monitoring = true, Monitorable = false };
         area.AddChild(new CollisionShape3D
         {
-            Shape = new CylinderShape3D { Radius = Radius, Height = OnFloor ? 0.6f : 0.4f },
+            Shape = new CylinderShape3D { Radius = Size, Height = OnFloor ? 0.6f : 0.4f },
             RotationDegrees = OnFloor ? Vector3.Zero : new Vector3(90, 0, 0), Position = OnFloor ? Vector3.Zero : new Vector3(0, 0, 0.17f),
         });
         AddChild(area);
@@ -70,7 +74,7 @@ public partial class SandboxTarget : Node3D
         float offset = OnFloor ? new Vector2(local.X, local.Z).Length() : new Vector2(local.X, local.Y).Length();
         flash = 0.4;
         Audio.Sfx.Play(this, Audio.SfxKind.Hit, ball.GlobalPosition);
-        Hit?.Invoke(ball, Mathf.Min(offset, Radius));
+        Hit?.Invoke(ball, Mathf.Min(offset, Size));
     }
 
     public override void _Process(double delta)

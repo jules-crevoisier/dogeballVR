@@ -199,6 +199,19 @@ public partial class SandboxSelfTest : Node
         // 2. Lancer sur la cible, puis retour de la balle sur son socle.
         Pick(VrSandbox.Exercise.Lancer);
         await Frames(5);
+        // Gâchette en visant le menu, main juste au-dessus du socle : elle choisit, elle ne prend pas la balle.
+        await Until(3, () => s.Docked(1) != null);
+        rightAt = s.Home(1) + new Vector3(0, 0.15f, 0);
+        rightLook = s.Menu.CenterOf("Rappeler");
+        await Frames(4);
+        bool hovering = s.Menu.Hovering(s.Right);
+        s.Right.SimButton("trigger_click", true);
+        await Frames(5);
+        Check("Menu : gâchette sur le menu sans prendre la balle du socle", hovering && s.Right.HeldBall == null, $"menu visé {hovering}, balle en main {s.Right.HeldBall != null}");
+        s.Right.SimButton("trigger_click", false);
+        rightLook = null;
+        rightAt = new Vector3(0.3f, 0.95f, -0.15f);
+        await Frames(5);
         bool held = await Grab();
         Check("Lancer : prise sur le socle", held, held ? "balle en main droite" : "pas de balle en main");
         var from = s.RightPalm.GlobalPosition;
@@ -240,9 +253,9 @@ public partial class SandboxSelfTest : Node
         await Grab();
         from = s.RightPalm.GlobalPosition;
         hitsBefore = s.TargetHits;
-        // L'effet part 18° à droite puis tourne fort à gauche : à 10 m/s la balle finit ~1,9 m à gauche du point visé à 7 m.
-        // Comme un joueur, on vise à droite du pilier (14°) et la courbe ramène la balle sur la cible.
-        await Throw(aim.Rotated(Vector3.Up, Mathf.DegToRad(-14f)), 4f);
+        // L'effet part à droite puis tourne fort à gauche : avec la gravité de La Fosse (×0,3), à 10 m/s la balle finit ~1,5 m à gauche du point visé à 7 m.
+        // Comme un joueur, on vise à droite du pilier (11°) et la courbe ramène la balle sur la cible.
+        await Throw(aim.Rotated(Vector3.Up, Mathf.DegToRad(-11f)), 4f);
         float crossX = float.NaN;
         await Frames(10, () => { });   // tableau rafraîchi toutes les 0,1 s
         var r2 = s.LastThrow;
