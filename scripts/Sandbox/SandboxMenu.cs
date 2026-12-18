@@ -15,7 +15,7 @@ public partial class SandboxMenu : Node3D
     /// <summary>Un bouton : texte (lu à chaque image pour les bascules), action, et vrai s'il est l'élément choisi.</summary>
     public sealed record Item(Func<string> Text, Action Click, Func<bool>? Selected = null);
 
-    public const float Width = 0.96f, Height = 0.78f;
+    public const float Width = 0.96f, Height = 0.94f;
     const float Pad = 0.025f, ButtonH = 0.062f, Gap = 0.012f, ColumnGap = 0.03f, HeaderH = 0.07f;
     /// <summary>Portée du rayon (m).</summary>
     public const float RayReach = 4f;
@@ -72,7 +72,7 @@ public partial class SandboxMenu : Node3D
         AddChild(beam);
         AddChild(dot);
         lasers[hand] = (beam, dot, null);
-        hand.ButtonPressed += name => { if (name == "trigger_click") Press(hand); };
+        hand.ButtonPressed += name => { if (name == "trigger_click" || name == "ax_button") Press(hand); };   // gâchette, ou A / X
     }
 
     /// <summary>Remplace les exercices (colonne de gauche).</summary>
@@ -139,6 +139,9 @@ public partial class SandboxMenu : Node3D
         foreach (var b in right) if (b.Rect.HasPoint(p)) return b;
         return null;
     }
+
+    /// <summary>Vrai si cette manette vise un bouton du menu.</summary>
+    public bool Hovering(HandThrower hand) => lasers.TryGetValue(hand, out var l) && l.Hovered != null;
 
     /// <summary>Texte du bouton visé par ce rayon (essais sans casque), ou null.</summary>
     public string? TextAt(Vector3 from, Vector3 dir) => Aim(from, dir) is Vector2 p ? ButtonAt(p)?.Label.Text : null;

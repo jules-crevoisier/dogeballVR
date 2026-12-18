@@ -22,6 +22,7 @@ public partial class SandboxSelfTest : Node
     float headY = 1.65f, yaw;
     Vector3 leftAt = new(-0.3f, 0.95f, -0.15f), rightAt = new(0.3f, 0.95f, -0.15f);
     float rightYaw;
+    Vector3? rightLook;
 
     void Check(string name, bool pass, string detail)
     {
@@ -42,6 +43,7 @@ public partial class SandboxSelfTest : Node
         s.Left.Position = leftAt;
         s.Right.Position = rightAt;
         s.Right.Rotation = new Vector3(0, rightYaw, 0);
+        if (rightLook is Vector3 look) s.Right.LookAt(look, Vector3.Up);
         s.LeftPalm.Position = leftAt;
         s.RightPalm.Position = rightAt;
     }
@@ -87,6 +89,8 @@ public partial class SandboxSelfTest : Node
         return menu.ClickRay(from, (c - from).Normalized());
     }
 
+    bool Pick(VrSandbox.Exercise e) => Click($"{(int)e + 1}. ");
+
     /// <summary>Prend la balle du socle avec la main droite (grip fermé, main sur la balle).</summary>
     async Task<bool> Grab(int slot = 1)
     {
@@ -122,15 +126,40 @@ public partial class SandboxSelfTest : Node
         bool menuOk = true;
         foreach (VrSandbox.Exercise e in Enum.GetValues(typeof(VrSandbox.Exercise)))
         {
-            Click($"{(int)e + 1}.");
+            Pick(e);
             await Frames(1);
             menuOk &= s.Current == e;
         }
-        Check("Menu : 9 exercices au laser", menuOk, $"dernier choisi : {s.Current}");
+        Check("Menu : 10 exercices au laser", menuOk, $"dernier choisi : {s.Current}");
         Check("Menu : rayon hors du panneau", s.Menu.TextAt(s.Right.GlobalPosition, Vector3.Up) == null, "un rayon vers le ciel ne vise aucun bouton");
 
+        // 1b. Ramasser (retour de jules au casque) : balle à portée prise main fermée, balle lointaine visée puis tirée jusqu'à la main.
+        Pick(VrSandbox.Exercise.Ramasser);
+        await Frames(10);
+        Check("Ramasser : prise facile active", s.EasyGrab, "gâchette = grip, balle lente prise main fermée, balle visée tirée à la main");
+        rightAt = new Vector3(0.45f, 0.16f, -0.5f);
+        await Frames(5);
+        s.Right.SimButton("trigger_click", true);
+        await Until(1, () => s.Right.HeldBall != null);
+        Check("Ramasser : balle au sol prise à la gâchette", s.Right.HeldBall != null, Line(s, "Prise") ?? "rien en main");
+        s.Right.SimButton("trigger_click", false);
+        rightAt = new Vector3(0.3f, 1.2f, -0.3f);
+        await Frames(30);
+        rightLook = new Vector3(-0.9f, 0.11f, -3.0f);
+        await Until(1, () => s.Right.Aimed != null);
+        await Frames(3);
+        var hint = s.Right.GetNodeOrNull<Label3D>("Aide");
+        Check("Ramasser : balle visée, aide sur la manette", s.Right.Aimed != null && hint != null && hint.Text.Contains("Balle visée"), hint != null ? $"« {hint.Text.Replace("\n", " ")} »" : "pas d'aide");
+        await Shot("01b-ramasser-rayon", 0f);
+        s.Right.SimButton("grip_click", true);
+        await Until(1.5, () => s.Right.HeldBall != null);
+        Check("Ramasser : balle lointaine tirée jusqu'à la main", s.Right.HeldBall != null, s.Right.HeldBall != null ? $"en main, {Line(s, "Prise")}" : "pas venue");
+        rightLook = null;
+        s.Right.SimButton("grip_click", false);
+        await Frames(20);
+
         // 2. Lancer sur la cible, puis retour de la balle sur son socle.
-        Click("1.");
+        Pick(VrSandbox.Exercise.Lancer);
         await Frames(5);
         bool held = await Grab();
         Check("Lancer : prise sur le socle", held, held ? "balle en main droite" : "pas de balle en main");
@@ -147,7 +176,7 @@ public partial class SandboxSelfTest : Node
         Check("Lancer : la balle revient sur son socle", s.Docked(1) != null, s.Docked(1) != null ? "socle droit garni" : "socle droit vide après 6 s");
 
         // 3. Effet : un tir tendu bute sur le pilier (témoin), le poignet qui tourne d'un coup sec le contourne.
-        Click("2.");
+        Pick(VrSandbox.Exercise.Effet);
         await Frames(5);
         await Shot("03-effet", 0f);
         await Grab();
@@ -172,7 +201,6 @@ public partial class SandboxSelfTest : Node
             foreach (var n in GetTree().GetNodesInGroup("balls"))
                 if (n is Ball b && !b.IsHeld && b.OwnerPlayerId == VrSandbox.PlayerId)
                 {
-                    if (Engine.GetPhysicsFrames() % 6 == 0) GD.Print($"[BacASableTest] trajet {b.GlobalPosition.X:0.00} {b.GlobalPosition.Y:0.00} {b.GlobalPosition.Z:0.00} v {b.LinearVelocity.Length():0.0}");
                     if (b.LinearVelocity.Length() > 3f && b.GlobalPosition.Z < s.Target.GlobalPosition.Z + 0.3f) crossX = b.GlobalPosition.X;
                 }
         });
@@ -183,7 +211,7 @@ public partial class SandboxSelfTest : Node
         Check("Effet : la balle contourne le pilier", s.TargetHits > hitsBefore, Line(s, "Cible") ?? "cible manquée");
 
         // 4. Cloche par-dessus le mur, dans l'anneau au sol.
-        Click("3.");
+        Pick(VrSandbox.Exercise.Cloche);
         await Frames(5);
         await Grab();
         from = s.RightPalm.GlobalPosition;
@@ -197,7 +225,7 @@ public partial class SandboxSelfTest : Node
         await Shot("04-cloche", 0f);
 
         // 5. Attraper : grip fermé 0,1 s avant l'arrivée (parfaite), puis 0,6 s avant (trop tôt).
-        Click("4.");
+        Pick(VrSandbox.Exercise.Attraper);
         await Frames(5);
         while (!s.Menu.CenterOf("Viser : main droite").HasValue) { Click("Viser"); await Frames(1); }
         s.Pitcher.Auto = false;
@@ -218,7 +246,7 @@ public partial class SandboxSelfTest : Node
         await Frames(60);
 
         // 6. Parade : main gauche ouverte devant le visage, tir de palier 0 au visage.
-        Click("5.");
+        Pick(VrSandbox.Exercise.Parade);
         await Frames(5);
         s.Pitcher.Auto = false;
         rightAt = new Vector3(0.35f, 0.85f, -0.1f);
@@ -231,7 +259,7 @@ public partial class SandboxSelfTest : Node
         leftAt = new Vector3(-0.3f, 0.95f, -0.15f);
 
         // 7. Palier : passe alliée attrapée au palier 1, puis lancée.
-        Click("6.");
+        Pick(VrSandbox.Exercise.Palier);
         await Frames(5);
         rightAt = new Vector3(0.3f, 1.3f, -0.45f);
         await Frames(10);
@@ -249,7 +277,7 @@ public partial class SandboxSelfTest : Node
         }
 
         // 8. Lift : debout 1 s (taille mesurée), accroupi 1,3 s, monte ; lancer d'en haut +1 palier ; « Redescendre ».
-        Click("7.");
+        Pick(VrSandbox.Exercise.Lift);
         await Frames(5);
         headY = 1.65f;
         await Frames(70);
@@ -267,7 +295,7 @@ public partial class SandboxSelfTest : Node
         Check("Lift : redescendre", s.Deck.Position.Y < 0.1f, $"plateau à {s.Deck.Position.Y:0.0} m");
 
         // 9. Cœurs : deux touches à la poitrine, KO, cœurs rendus 3 s plus tard.
-        Click("8.");
+        Pick(VrSandbox.Exercise.Coeurs);
         await Frames(5);
         s.Pitcher.Auto = false;
         rightAt = new Vector3(0.35f, 0.8f, 0.1f);
@@ -279,7 +307,9 @@ public partial class SandboxSelfTest : Node
         s.Pitcher.Fire();
         await Until(2, () => s.Lives == 0);
         Check("Cœurs : deux touches, KO", s.Lives == 0 && s.Player.Eliminated, $"cœurs {s.Lives}, KO {s.Player.Eliminated}");
-        await Frames(3);   // les cœurs du gant se mettent à jour à l'image suivante
+        // Les cœurs du gant se mettent à jour à l'image affichée suivante (_Process), pas au pas de physique.
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         var hearts = s.LeftPalm.GetNodeOrNull<Label3D>("Glove/Coeurs");
         Check("Cœurs : affichés sur la main gauche", hearts != null && hearts.Text == "♡♡", hearts != null ? $"« {hearts.Text} »" : "pas de cœurs sur le gant");
         await Until(VrSandbox.KoSeconds + 0.5, () => s.Lives == 2);
@@ -288,7 +318,7 @@ public partial class SandboxSelfTest : Node
         rightAt = new Vector3(0.3f, 0.95f, -0.15f);
 
         // 10. Vibrations : chaque motif du menu part vers les deux manettes.
-        Click("9.");
+        Pick(VrSandbox.Exercise.Vibrations);
         await Frames(5);
         int before = s.HapticRequests;
         int patterns = 0;

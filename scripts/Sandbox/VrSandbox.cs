@@ -18,7 +18,7 @@ namespace DogeballVR.Sandbox;
 /// </summary>
 public partial class VrSandbox : Node3D
 {
-    public enum Exercise { Lancer, Effet, Cloche, Attraper, Parade, Palier, Lift, Coeurs, Vibrations }
+    public enum Exercise { Ramasser, Lancer, Effet, Cloche, Attraper, Parade, Palier, Lift, Coeurs, Vibrations }
 
     /// <summary>Identifiant du joueur (équipe 0, zone 0).</summary>
     public const int PlayerId = 0;
@@ -74,7 +74,13 @@ public partial class VrSandbox : Node3D
     Action<float> fade = _ => { };
     readonly List<string> log = new();
     readonly Vector3[] homes = { new(-0.38f, 0.95f, -0.42f), new(0.38f, 0.95f, -0.42f) };   // socles, repère du plateau
-    readonly Ball?[] docked = new Ball?[2];
+    readonly Ball?[] docked = new Ball?[2 + FloorSpots.Length];
+    /// <summary>Balles posées au sol (exercice Ramasser), repère du monde : une à portée de main, deux à viser.</summary>
+    static readonly Vector3[] FloorSpots = { new(0.45f, 0.11f, -0.55f), new(-0.9f, 0.11f, -3.0f), new(1.0f, 0.11f, -3.6f) };
+    /// <summary>Aide à la prise de l'essai maison (HandThrower.HomeAssist) : gâchette = grip, ramassage des balles lentes, balle tirée à distance.</summary>
+    public bool EasyGrab { get => HandThrower.HomeAssist; set => HandThrower.HomeAssist = value; }
+    bool hints = true;
+    readonly List<Label3D> hintLabels = new();
     readonly Dictionary<Ball, Flight> flights = new();
     readonly Dictionary<Ball, Pass> passes = new();
     double clock, koUntil = -1, nextReadout;
@@ -120,6 +126,7 @@ public partial class VrSandbox : Node3D
 
     static readonly Dictionary<Exercise, (string Title, string Tip)> Texts = new()
     {
+        [Exercise.Ramasser] = ("Ramasser", "Une balle à portée : ferme la main dessus (grip ou gâchette), sans viser le bon moment. Une balle plus loin : vise-la avec la manette, un rayon vert la relie à ta main, appuie et elle vient dans ta main."),
         [Exercise.Lancer] = ("Lancer", "Prends une balle sur un socle en fermant le grip, lance vers la cible et lâche le grip au bout du geste. La balle revient seule sur son socle."),
         [Exercise.Effet] = ("Effet", "Lance en tournant le poignet d'un coup sec, comme un frisbee : la balle part d'un côté puis revient. Contourne le pilier pour toucher la cible."),
         [Exercise.Cloche] = ("Cloche", "Lance vers le haut, bras qui monte franchement (plus de 32°) : la balle passe le mur et retombe dans l'anneau au sol."),
@@ -138,6 +145,7 @@ public partial class VrSandbox : Node3D
         KcRules.Configure(rules.Rules, true);
         Assist.Configure(rules.BallRules);
         Assist.VrRules = true;   // lancers planifiés comme au casque, même dans l'essai sans casque
+        EasyGrab = true;         // retour de jules au casque (18/12) : la balle se prend facilement, comme dans l'essai maison
         BuildWorld();
         BuildPlayer();
         BuildBoard();
@@ -145,7 +153,7 @@ public partial class VrSandbox : Node3D
         AddFeedback();
         Ball.Released += OnReleased;
         Player.Hit += OnHit;
-        Select(Exercise.Lancer);
+        Select(Exercise.Ramasser);
         GD.Print($"[BacASable] Prêt ({(XrActive ? "casque" : "sans casque")}) : {Texts.Count} exercices, règles de {rules.Name}");
     }
 
@@ -206,6 +214,16 @@ public partial class VrSandbox : Node3D
         return body;
     }
 
+    /// <summary>Aide affichée au-dessus d'une manette, selon ce qu'elle peut faire maintenant.</summary>
+    string HintText(HandThrower hand)
+    {
+        if (hand.HeldBall != null) return "Garde le bouton serré\nLâche-le en fin de geste : lancer";
+        if (hand.Pulling) return "La balle arrive…";
+        if (hand.Aimed != null) return "Balle visée : appuie\npour la faire venir";
+        string take = EasyGrab ? "Grip (majeur) ou gâchette : prendre" : "Grip (majeur) : prendre";
+        return Menu != null && Menu.Hovering(hand) ? "Gâchette (index) : choisir" : take;
+    }
+
     static StandardMaterial3D Unshaded(Color c) => new() { AlbedoColor = c, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded };
 
     void BuildPlayer()
@@ -231,6 +249,18 @@ public partial class VrSandbox : Node3D
         }
         Origin.AddChild(Left);
         Origin.AddChild(Right);
+        // Aides sur les manettes (retour de jules au casque : on ne comprend pas quels boutons font quoi).
+        foreach (var hand in new[] { Left, Right })
+        {
+            var hint = new Label3D
+            {
+                Name = "Aide", Text = HintText(hand), FontSize = 30, PixelSize = 0.0005f, Font = UI.UiKit.Font, Modulate = Colors.White,
+                OutlineSize = 8, OutlineModulate = new Color("141821"), Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
+                Position = new Vector3(0, 0.08f, 0.04f), NoDepthTest = true, RenderPriority = 10,
+            };
+            hand.AddChild(hint);
+            hintLabels.Add(hint);
+        }
         Origin.AddChild(Player);
         if (XrActive) Origin.AddChild(new Xr.HomeTestRecenter { Name = "Recentrage" });
         deck.AddChild(Origin);
@@ -272,14 +302,14 @@ public partial class VrSandbox : Node3D
         // Tableau des mesures à droite, tourné vers le joueur.
         var board = new Node3D { Name = "Tableau", Position = new Vector3(1.0f, 1.35f, -0.85f) };
         deck.AddChild(board);
-        board.Rotation = new Vector3(0, Mathf.Atan2(board.Position.X, board.Position.Z), 0);
+        board.Rotation = new Vector3(0, Mathf.Atan2(-board.Position.X, -board.Position.Z), 0);   // face (+Z) tournée vers le joueur
         board.AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(0.9f, 0.86f) }, MaterialOverride = Unshaded(new Color("141821")) });
-        titleLabel = BoardText(48, new Vector3(0, 0.37f, 0.003f), new Color("ff6414"), 760);
-        tipLabel = BoardText(26, new Vector3(0, 0.30f, 0.003f), new Color("c9d2e3"), 760);
+        titleLabel = BoardText(48, new Vector3(-0.42f, 0.37f, 0.003f), new Color("ff6414"), 760);
+        tipLabel = BoardText(26, new Vector3(-0.42f, 0.31f, 0.003f), new Color("c9d2e3"), 760);
         tipLabel.VerticalAlignment = VerticalAlignment.Top;
-        liveLabel = BoardText(30, new Vector3(0, 0.11f, 0.003f), Colors.White, 760);
+        liveLabel = BoardText(30, new Vector3(-0.42f, 0.13f, 0.003f), Colors.White, 760);
         liveLabel.VerticalAlignment = VerticalAlignment.Top;
-        logLabel = BoardText(24, new Vector3(0, -0.24f, 0.003f), new Color("9aa6bd"), 760);
+        logLabel = BoardText(24, new Vector3(-0.42f, -0.24f, 0.003f), new Color("9aa6bd"), 760);
         logLabel.VerticalAlignment = VerticalAlignment.Top;
         foreach (var l in new[] { titleLabel, tipLabel, liveLabel, logLabel }) board.AddChild(l);
     }
@@ -293,7 +323,7 @@ public partial class VrSandbox : Node3D
     void BuildMenu()
     {
         Menu = new SandboxMenu { Name = "Menu", Position = new Vector3(-1.0f, 1.3f, -0.85f) };
-        Menu.Rotation = new Vector3(0, Mathf.Atan2(Menu.Position.X, Menu.Position.Z), 0);
+        Menu.Rotation = new Vector3(0, Mathf.Atan2(-Menu.Position.X, -Menu.Position.Z), 0);   // face (+Z) tournée vers le joueur
         Menu.Pointers.Add(Left);
         Menu.Pointers.Add(Right);
         deck.AddChild(Menu);
@@ -346,9 +376,9 @@ public partial class VrSandbox : Node3D
         padMark.Visible = true;
         // Socles : une balle par main dans les exercices de lancer ; mains vides pour attraper et parer. Les balles en vol reviennent tout de suite.
         ClearFlights();
-        for (int i = 0; i < 2; i++)
+        for (int i = 0; i < docked.Length; i++)
         {
-            bool want = throwing && e != Exercise.Palier;
+            bool want = i < 2 ? throwing && e != Exercise.Palier : e == Exercise.Ramasser;
             if (want && docked[i] == null && !HasFlyingPedestal(i)) Dock(i, null);
             if (!want && docked[i] is Ball b) { docked[i] = null; b.QueueFree(); }
         }
@@ -390,6 +420,12 @@ public partial class VrSandbox : Node3D
         SandboxMenu.Item Reset() => new(() => "Remettre à zéro", ResetCounters);
         switch (e)
         {
+            case Exercise.Ramasser:
+                list.Add(new(() => EasyGrab ? "Prise facile : oui" : "Prise facile : non", () => { EasyGrab = !EasyGrab; Note(EasyGrab ? "Prise facile : gâchette = grip, balle lente prise main fermée, balle visée tirée à la main" : "Prise du match : grip seul, au bon moment"); }));
+                list.Add(new(() => hints ? "Aides des manettes : oui" : "Aides des manettes : non", () => { hints = !hints; foreach (var l in hintLabels) l.Visible = hints; }));
+                list.Add(Recall());
+                list.Add(Reset());
+                break;
             case Exercise.Lancer:
             case Exercise.Effet:
             case Exercise.Cloche:
@@ -489,12 +525,17 @@ public partial class VrSandbox : Node3D
         if (ball.OwnerTeam >= 0) ball.Spent();
         ball.LinearVelocity = Vector3.Zero;
         ball.AngularVelocity = Vector3.Zero;
-        ball.Freeze = true;
+        bool floor = slot >= 2;
+        // Socle : la balle flotte, immobile ; au sol : vraie balle posée, qui roule si on la bouscule.
         ball.FreezeMode = RigidBody3D.FreezeModeEnum.Kinematic;
-        ball.GlobalPosition = deck.ToGlobal(homes[slot]);
+        ball.Freeze = !floor;
+        ball.GlobalPosition = SpotPosition(slot);
         docked[slot] = ball;
         flights.Remove(ball);
     }
+
+    /// <summary>Place d'une balle : socle (repère du plateau, suit le lift) ou sol.</summary>
+    Vector3 SpotPosition(int slot) => slot < 2 ? deck.ToGlobal(homes[slot]) : FloorSpots[slot - 2];
 
     void RecallBalls()
     {
@@ -541,7 +582,7 @@ public partial class VrSandbox : Node3D
         }
         var flat = new Vector2(ball.LinearVelocity.X, ball.LinearVelocity.Z).Length();
         lastFlightAngle = Mathf.RadToDeg(Mathf.Atan2(ball.LinearVelocity.Y, flat));
-        for (int i = 0; i < 2; i++)
+        for (int i = 0; i < docked.Length; i++)
             if (docked[i] == ball) { docked[i] = null; flights[ball] = new Flight { Since = clock, Pedestal = true, Slot = i }; return; }
         if (flights.TryGetValue(ball, out var f)) f.Since = clock;
         else flights[ball] = new Flight { Since = clock, Pedestal = false };
@@ -550,12 +591,12 @@ public partial class VrSandbox : Node3D
     /// <summary>Balles qui reviennent : au socle si elles en viennent, sinon retirées, dès qu'elles s'arrêtent, tombent ou volent trop longtemps.</summary>
     void UpdateBalls()
     {
-        for (int i = 0; i < 2; i++)
+        for (int i = 0; i < docked.Length; i++)
         {
             if (docked[i] is not Ball b) continue;
             if (!IsInstanceValid(b)) { docked[i] = null; continue; }
-            if (b.IsHeld) { docked[i] = null; flights[b] = new Flight { Since = clock, Pedestal = true, Slot = i }; continue; }
-            b.GlobalPosition = deck.ToGlobal(homes[i]);   // suit le plateau du lift
+            if (b.IsHeld || HandThrower.HomeAssist && b.Freeze && i >= 2) { docked[i] = null; flights[b] = new Flight { Since = clock, Pedestal = true, Slot = i }; continue; }
+            if (i < 2 && !(Left.Pulling || Right.Pulling)) b.GlobalPosition = deck.ToGlobal(homes[i]);   // suit le plateau du lift
         }
         foreach (var b in new List<Ball>(flights.Keys))
         {
@@ -594,7 +635,7 @@ public partial class VrSandbox : Node3D
         if (r.Perfect) perfects++;
         foreach (var (b, p) in passes) if (IsInstanceValid(b) && b.IsHeld) p.Done = true;
         string what = r.Hostile ? (r.Perfect ? "ATTRAPE PARFAITE" : "attrape") : "prise";
-        string lead = r.Hostile || r.BallSpeed > 1.5f ? $", grip fermé {r.GripLead * 1000:0} ms avant (fenêtre {r.Window * 1000:0} ms, parfaite ≤ {Assist.PerfectWindowSeconds * 1000:0} ms)" : "";
+        string lead = r.Hostile || Current == Exercise.Palier ? $", grip fermé {r.GripLead * 1000:0} ms avant (fenêtre {r.Window * 1000:0} ms, parfaite ≤ {Assist.PerfectWindowSeconds * 1000:0} ms)" : "";
         Note($"{Cap(what)} {HandName(r.Hand)}{lead}, palier {r.Charge}");
     }
 
@@ -684,6 +725,7 @@ public partial class VrSandbox : Node3D
         clock += delta;
         motion[0].Push(Left.GlobalPosition, Left.GlobalRotation.Y, clock);
         motion[1].Push(Right.GlobalPosition, Right.GlobalRotation.Y, clock);
+        if (hints) for (int i = 0; i < hintLabels.Count; i++) { var t = HintText(i == 0 ? Left : Right); if (hintLabels[i].Text != t) hintLabels[i].Text = t; }
         if (koUntil > 0 && clock >= koUntil) { koUntil = -1; Lives = 2; Player.Eliminated = false; Note("Cœurs rendus"); }
         UpdateBalls();
         WatchPasses();
@@ -701,6 +743,12 @@ public partial class VrSandbox : Node3D
         var sb = new StringBuilder();
         switch (Current)
         {
+            case Exercise.Ramasser:
+                sb.AppendLine(EasyGrab ? "Prise facile (comme l'essai maison) : grip OU gâchette" : "Prise du match : grip seul, dans les 0,35 s avant le contact");
+                sb.AppendLine($"Main gauche : {PickLine(Left)}");
+                sb.AppendLine($"Main droite : {PickLine(Right)}");
+                sb.Append($"Balles prises {catches}");
+                break;
             case Exercise.Lancer:
             case Exercise.Effet:
             case Exercise.Cloche:
@@ -772,6 +820,16 @@ public partial class VrSandbox : Node3D
             sb.AppendLine($"Pente {rawSlope:0}° (seuil {Mathf.RadToDeg(Mathf.Atan(HandThrower.LobSlope)):0}°), montée {F(raw.Y)} m/s (seuil {F(HandThrower.LobMinRise)}) → {(r.Mode == Ball.ModeLob ? "CLOCHE" : "pas de cloche")}");
         }
         sb.AppendLine($"Geste : {GestureName(r).ToUpperInvariant()}{(r.Charge > 0 ? $" · palier {r.Charge}" : "")} · {lastTargetResult}");
+    }
+
+    string PickLine(HandThrower h)
+    {
+        if (h.HeldBall != null) return "tient une balle";
+        if (h.Pulling) return "la balle arrive";
+        if (h.Aimed != null) return $"vise une balle à {h.GlobalPosition.DistanceTo(h.Aimed.GlobalPosition):0.0} m (rayon vert)";
+        float nearest = float.PositiveInfinity;
+        foreach (var n in GetTree().GetNodesInGroup("balls")) if (n is Ball b && !b.IsHeld) nearest = Mathf.Min(nearest, b.GlobalPosition.DistanceTo((h == Left ? LeftPalm : RightPalm).GlobalPosition));
+        return float.IsPositiveInfinity(nearest) ? "aucune balle" : nearest <= Assist.CatchRadius ? $"balle à portée ({nearest * 100:0} cm) : ferme la main" : $"balle la plus proche à {nearest:0.0} m";
     }
 
     string GripLine()

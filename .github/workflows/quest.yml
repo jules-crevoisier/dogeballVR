@@ -81,13 +81,15 @@ jobs:
           # (La Fosse, départ sur le pad du lift face au terrain adverse : --essai-maison, lu seulement dans un export de debug).
           "$GODOT" --headless --path . --install-android-build-template --export-debug "Meta Quest" build/quest/DogeballVR-quest.apk 2>&1 | tee export.log
           "$GODOT" --headless --path . --export-debug "Meta Quest Essai maison" build/quest/DogeballVR-quest-essai.apk 2>&1 | tee export-essai.log
-          if grep -h "ERROR: Project export for preset" export.log export-essai.log; then exit 1; fi
-          test -f build/quest/DogeballVR-quest.apk && test -f build/quest/DogeballVR-quest-essai.apk || { echo "APK manquant"; exit 1; }
+          # Troisième application : le bac à sable des contrôles VR (--bac-a-sable), un geste à la fois, sans hôte ni bots.
+          "$GODOT" --headless --path . --export-debug "Meta Quest Bac a sable" build/quest/DogeballVR-quest-bac-a-sable.apk 2>&1 | tee export-bac.log
+          if grep -h "ERROR: Project export for preset" export.log export-essai.log export-bac.log; then exit 1; fi
+          test -f build/quest/DogeballVR-quest.apk && test -f build/quest/DogeballVR-quest-essai.apk && test -f build/quest/DogeballVR-quest-bac-a-sable.apk || { echo "APK manquant"; exit 1; }
 
       - name: Vérifier les APK (arm64, chargeur OpenXR, application VR Meta, signature)
         run: |
           AAPT2="$ANDROID_HOME/build-tools/34.0.0/aapt2"
-          for APK in build/quest/DogeballVR-quest.apk build/quest/DogeballVR-quest-essai.apk; do
+          for APK in build/quest/DogeballVR-quest.apk build/quest/DogeballVR-quest-essai.apk build/quest/DogeballVR-quest-bac-a-sable.apk; do
             echo "== $APK"
             ls -lh "$APK"
             unzip -l "$APK" > content.txt
@@ -103,12 +105,14 @@ jobs:
           done
           unzip -p build/quest/DogeballVR-quest-essai.apk assets/_cl_ > cl.bin
           grep -a -q -- "--essai-maison" cl.bin || { echo "L'APK d'essai n'a pas ses options de lancement"; exit 1; }
+          unzip -p build/quest/DogeballVR-quest-bac-a-sable.apk assets/_cl_ > cl-bac.bin
+          grep -a -q -- "--bac-a-sable" cl-bac.bin || { echo "L'APK du bac à sable n'a pas ses options de lancement"; exit 1; }
 
       - name: Empaqueter
         run: |
           mkdir -p dist
-          cp build/quest/DogeballVR-quest.apk build/quest/DogeballVR-quest-essai.apk dist/
-          cp docs/ESSAI-CASQUE.md dist/
+          cp build/quest/DogeballVR-quest.apk build/quest/DogeballVR-quest-essai.apk build/quest/DogeballVR-quest-bac-a-sable.apk dist/
+          cp docs/ESSAI-CASQUE.md docs/BAC-A-SABLE-VR.md dist/
 
       - uses: actions/upload-artifact@v4
         with:
