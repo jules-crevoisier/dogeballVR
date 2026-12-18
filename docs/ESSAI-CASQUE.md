@@ -65,6 +65,10 @@ adb logcat -d > journal-quest.txt
 
 ## 4. Essai maison (appli « Dogeball Essai maison »)
 
+> Pour apprendre les gestes un par un (prendre, lancer, attraper, parer…) avec les mesures
+> du jeu, commencer par l'appli **« Dogeball Bac à sable »** : voir `docs/BAC-A-SABLE-VR.md`.
+> Dans l'Essai maison, une aide écrite au-dessus de chaque manette dit quel bouton fait quoi.
+
 Il faut un espace dégagé d'au moins 2 × 2 m, avec la limite Guardian tracée autour. Se
 placer au milieu et lancer l'appli. Une seconde après le lancement, le jeu se recale sur
 la tête du joueur :

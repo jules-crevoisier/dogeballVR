@@ -32,6 +32,18 @@ public partial class SandboxSelfTest : Node
 
     public override void _Ready() => Run();
 
+    /// <summary>Une exception dans un pas de l'essai fait échouer la CI tout de suite au lieu de laisser le jeu ouvert.</summary>
+    async void Run()
+    {
+        try { await Steps(); }
+        catch (Exception e)
+        {
+            GD.PrintErr($"[BacASableTest] Exception : {e}");
+            GD.Print("[BacASableTest] À REVOIR (exception)");
+            GetTree().Quit(1);
+        }
+    }
+
     /// <summary>Pose la tête et les mains (repère du joueur) avant chaque pas de physique ; les gants suivent les mains.</summary>
     public override void _PhysicsProcess(double delta) => Pose();
 
@@ -116,7 +128,7 @@ public partial class SandboxSelfTest : Node
         rightAt = new Vector3(0.3f, 0.95f, -0.15f);
     }
 
-    async void Run()
+    async Task Steps()
     {
         var s = Sandbox;
         await Frames(20);
@@ -145,11 +157,12 @@ public partial class SandboxSelfTest : Node
         s.Right.SimButton("trigger_click", false);
         rightAt = new Vector3(0.3f, 1.2f, -0.3f);
         await Frames(30);
-        rightLook = new Vector3(-0.9f, 0.11f, -3.0f);
+        rightLook = new Vector3(-0.6f, 0.11f, -3.2f);
         await Until(1, () => s.Right.Aimed != null);
         await Frames(3);
-        var hint = s.Right.GetNodeOrNull<Label3D>("Aide");
-        Check("Ramasser : balle visée, aide sur la manette", s.Right.Aimed != null && hint != null && hint.Text.Contains("Balle visée"), hint != null ? $"« {hint.Text.Replace("\n", " ")} »" : "pas d'aide");
+        var hint = s.Right.GetNodeOrNull<Xr.ControllerHints>("Aide");
+        string hintText = hint?.Text() ?? "";
+        Check("Ramasser : balle visée, aide sur la manette", s.Right.Aimed != null && hintText.Contains("Balle visée"), hint != null ? $"« {hintText.Replace("\n", " ")} »" : "pas d'aide");
         await Shot("01b-ramasser-rayon", 0f);
         s.Right.SimButton("grip_click", true);
         await Until(1.5, () => s.Right.HeldBall != null);
@@ -171,13 +184,25 @@ public partial class SandboxSelfTest : Node
         await Until(2.5, () => s.TargetHits > hitsBefore);
         Check("Lancer : cible touchée", s.TargetHits > hitsBefore, s.LastThrow is ThrowReading r1 ? $"main {r1.HandVelocity.Length():0.0} m/s, balle {r1.Velocity.Length():0.0} m/s, {Line(s, "Cible")}" : "aucun lancer mesuré");
         Check("Lancer : tableau des mesures", s.Readout.Contains("Dernier lancer") && s.Readout.Contains("TENDU"), FirstLines(s.Readout));
+        await Frames(8);   // tableau rafraîchi toutes les 0,1 s
+        Check("Lancer : verdict en grand devant le joueur", s.VerdictText.Contains("Cible touchée"), $"« {s.VerdictText} »");
+        Check("Lancer : objectif suivi", s.Readout.Contains("(1/3)"), FirstLines(s.Readout));
         await Shot("02-lancer-tableau", -35f);
         await Until(6, () => s.Docked(1) != null);
         Check("Lancer : la balle revient sur son socle", s.Docked(1) != null, s.Docked(1) != null ? "socle droit garni" : "socle droit vide après 6 s");
-
-        // 3. Effet : un tir tendu bute sur le pilier (témoin), le poignet qui tourne d'un coup sec le contourne.
+        // Changer d'exercice balle en main : la main se vide et le socle reçoit une balle neuve.
+        await Grab();
+        bool hadBall = s.Right.HeldBall != null;
+        rightAt = new Vector3(0.05f, 1.45f, -0.2f);   // main levée vers le menu, loin des socles, grip toujours fermé
+        await Frames(3);
         Pick(VrSandbox.Exercise.Effet);
         await Frames(5);
+        s.Right.SimButton("grip_click", false);
+        await Frames(3);
+        Check("Changement d'exercice balle en main : main vidée, socles garnis", hadBall && s.Right.HeldBall == null && s.Docked(0) != null && s.Docked(1) != null,
+            $"balle avant {hadBall}, en main après {s.Right.HeldBall != null}, socles {s.Docked(0) != null}/{s.Docked(1) != null}");
+
+        // 3. Effet : un tir tendu bute sur le pilier (témoin), le poignet qui tourne d'un coup sec le contourne.
         await Shot("03-effet", 0f);
         await Grab();
         from = s.RightPalm.GlobalPosition;
@@ -205,7 +230,7 @@ public partial class SandboxSelfTest : Node
                 }
         });
         GD.Print($"[BacASableTest] Effet : passage devant la cible à x = {crossX:0.00} m (cible en x = {s.Target.GlobalPosition.X:0.00}, rayon {SandboxTarget.Radius:0.0} m)");
-        Check("Effet : geste reconnu", r2 is { Curve: true }, r2 is ThrowReading t2 ? $"poignet {t2.HandSpin:0.0} rad/s → effet {t2.Curve}" : "aucun lancer");
+        Check("Effet : geste reconnu", r2 is { Curve: true }, r2 is ThrowReading t2 ? $"poignet {t2.HandSpin:0.0} rad/s, effet {t2.Curve}" : "aucun lancer");
         Check("Effet : tableau", s.Readout.Contains("EFFET"), FirstLines(s.Readout));
         await Until(2.5, () => s.TargetHits > hitsBefore);
         Check("Effet : la balle contourne le pilier", s.TargetHits > hitsBefore, Line(s, "Cible") ?? "cible manquée");
@@ -227,7 +252,8 @@ public partial class SandboxSelfTest : Node
         // 5. Attraper : grip fermé 0,1 s avant l'arrivée (parfaite), puis 0,6 s avant (trop tôt).
         Pick(VrSandbox.Exercise.Attraper);
         await Frames(5);
-        while (!s.Menu.CenterOf("Viser : main droite").HasValue) { Click("Viser"); await Frames(1); }
+        Check("Attraper : prise du match par défaut", !s.EasyGrab, s.EasyGrab ? "prise facile encore active" : "grip seul, au bon moment");
+        for (int k = 0; k < 4 && !s.Menu.CenterOf("Viser : main droite").HasValue; k++) { Click("Viser"); await Frames(1); }
         s.Pitcher.Auto = false;
         rightAt = new Vector3(0.3f, 1.3f, -0.45f);
         await Frames(10);
@@ -242,6 +268,7 @@ public partial class SandboxSelfTest : Node
         await Pitch(s, 0.6);
         await Until(1.5, () => s.Misses > missesBefore);
         Check("Attraper : grip trop tôt expliqué", s.Misses > missesBefore && (Line(s, "Manquée") ?? "").Contains("trop tôt"), Line(s, "Manquée") ?? "pas de compte rendu");
+        Check("Attraper : raté affiché en grand", s.VerdictText.Contains("trop tôt"), $"« {s.VerdictText} »");
         s.Right.SimButton("grip_click", false);
         await Frames(60);
 

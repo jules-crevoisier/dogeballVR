@@ -115,7 +115,7 @@ jobs:
       - name: Test du bac à sable des contrôles VR (menu au laser, ramasser, lancer, effet, cloche, attraper, parade, palier, lift, cœurs, vibrations)
         run: |
           # Temps réel (pas de --fixed-fps) : HandThrower mesure la vitesse de la main sur l'horloge murale, comme au casque.
-          "$GODOT" --headless --path . -- --bac-a-sable-test 2>&1 | tee bac.log
+          timeout 300 "$GODOT" --headless --path . -- --bac-a-sable-test 2>&1 | tee bac.log
           if grep -E "SCRIPT ERROR|Unhandled|System\.[A-Za-z]+Exception" bac.log; then echo "Erreur à l'exécution (bac à sable)"; exit 1; fi
           grep -q "\[BacASableTest\] TOUT OK" bac.log || { echo "Bac à sable : un exercice ne marche pas (voir les lignes FAIL)"; exit 1; }
 

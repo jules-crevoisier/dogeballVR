@@ -45,7 +45,7 @@ public partial class HandThrower : XRController3D
     double ignoreHeldUntil;
     double catchRequestedAt = -10;
     Ball? held;
-    double lastGripPressTime = -10;
+    double lastGripPressTime = -10, lastGripAttemptTime = -10;
     double seenLockUntil = double.NegativeInfinity;
     bool gripDown;
 
@@ -69,6 +69,8 @@ public partial class HandThrower : XRController3D
     public bool GripDown => gripDown;
     /// <summary>Instant (s, horloge Time.GetTicksMsec) du dernier appui du grip accepté.</summary>
     public double LastGripPressTime => lastGripPressTime;
+    /// <summary>Instant (s, même horloge) du dernier appui, accepté ou refusé par le blocage après une attrape ratée.</summary>
+    public double LastGripAttemptTime => lastGripAttemptTime;
 
     /// <summary>
     /// Essai maison (pièce de quelques mètres, terrain de 15 m) : la gâchette prend aussi la balle comme le grip, une balle lente
@@ -108,6 +110,7 @@ public partial class HandThrower : XRController3D
         if (!first) return;   // grip et gâchette ensemble : un seul appui
         gripDown = true;
         double now = Time.GetTicksMsec() / 1000.0;
+        lastGripAttemptTime = now;
         // Blocage après une attrape ratée (tenu par le joueur, pour les deux mains) : l'appui ne compte pas, la main reste fermée sans prendre.
         if (!KcRules.PressGrip(Hurtbox, HoldAnchor.GlobalPosition, now)) { Pulse(0.15f, 0.05f); GripRefused?.Invoke(); return; }
         lastGripPressTime = now;
@@ -240,11 +243,6 @@ public partial class HandThrower : XRController3D
 
     double nextParry;
 
-    /// <summary>
-    /// Parade de la paume (palier 0 seulement) : main ouverte, vide, levée devant la poitrine, une balle chargée de rien qui arrive à moins de 0,3 m est déviée.
-    /// Une seule parade par seconde et demie et par main : pas de bouclier permanent. La normale de déviation est l'axe main vers balle
-    /// (l'axe de la paume dépend du modèle de manette, à confirmer au casque).
-    /// </summary>
     /// <summary>Main en garde de parade : entre 0,55 m sous la tête et 0,1 m au-dessus, à 0,25..0,8 m de la tête.</summary>
     public static bool ParryStance(Vector3 head, Vector3 hand)
     {
@@ -260,6 +258,11 @@ public partial class HandThrower : XRController3D
     public bool ParryReady => !gripDown && held == null && Hurtbox.HeldHand < 0 && !Hurtbox.Eliminated && Time.GetTicksMsec() / 1000.0 >= nextParry
         && Hurtbox.Head != null && ParryStance(Hurtbox.Head.GlobalPosition, HoldAnchor.GlobalPosition);
 
+    /// <summary>
+    /// Parade de la paume (palier 0 seulement) : main ouverte, vide, levée devant la poitrine, une balle chargée de rien qui arrive à moins de 0,3 m est déviée.
+    /// Une seule parade par seconde et demie et par main : pas de bouclier permanent. La normale de déviation est l'axe main vers balle
+    /// (l'axe de la paume dépend du modèle de manette, à confirmer au casque).
+    /// </summary>
     void TryParry(double now, double delta)
     {
         if (gripDown || held != null || Hurtbox.HeldHand >= 0 || Hurtbox.Eliminated || now < nextParry) return;

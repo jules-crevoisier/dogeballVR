@@ -342,7 +342,13 @@ public partial class Main : Node3D
             }
             origin.AddChild(left);
             origin.AddChild(right);
-            if (Tools.DevFlags.Has("--essai-maison")) PlaceForHomeTest(origin, localZone);
+            if (Tools.DevFlags.Has("--essai-maison"))
+            {
+                PlaceForHomeTest(origin, localZone);
+                // Aides au-dessus des manettes (même composant que le bac à sable) : elles s'effacent après 4 lancers de la main,
+                // sauf celles de situation (balle visée, une balle à la fois, main bloquée).
+                Xr.ControllerHints.Attach(left, right, fadeAfterThrows: 4);
+            }
             localHurtbox.Head = camera;
             origin.AddChild(localHurtbox);
             AddChild(origin);

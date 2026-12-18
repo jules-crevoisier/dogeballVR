@@ -66,6 +66,14 @@ public partial class SandboxPitcher : Node3D
         if (warnAt < 0) { warnAt = 0; beepHalf = false; }
     }
 
+    /// <summary>Annule l'annonce en cours et repart pour un intervalle complet (changement d'exercice).</summary>
+    public void Cancel()
+    {
+        warnAt = -1;
+        clock = 0;
+        if (ringMaterial != null) ringMaterial.AlbedoColor = new Color("647087");
+    }
+
     public override void _PhysicsProcess(double delta)
     {
         if (!Visible) { warnAt = -1; ringMaterial.AlbedoColor = new Color("647087"); return; }

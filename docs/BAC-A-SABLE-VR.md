@@ -24,19 +24,32 @@ Mets-toi au milieu d'un espace libre d'environ 2 m × 2 m.
 
 - Tu restes sur le **rond turquoise** au sol, tu ne marches pas.
 - Le jeu se cale sur ta tête au lancement. Pour le recaler, maintiens le bouton Meta.
-- Le **menu** est à ta gauche, le **tableau des mesures** à ta droite.
+- Le **menu** est à 30° sur ta gauche, le **tableau des mesures** à 30° sur ta droite.
+- Le **résultat de ton dernier geste** s'affiche en grand devant toi, un peu au-dessus du regard : vert quand c'est réussi, rouge quand c'est raté, avec la raison (« Manquée : grip trop tôt (600 ms) »).
+
+## Par où commencer (5 minutes)
+
+1. **Ramasser** : prendre 3 balles, dont une au loin avec le rayon vert.
+2. **Lancer** : toucher 3 fois la cible.
+3. **Attraper** : attraper 3 tirs.
+
+Chaque exercice a un objectif écrit en haut du tableau. Quand il est atteint, le menu affiche « OK » à côté de l'exercice et propose le suivant.
 
 ## Boutons
 
 | Bouton | Effet |
 |---|---|
 | **Grip** (majeur) | Prendre et tenir la balle. Lâcher en fin de geste pour lancer. |
-| **Gâchette** (index) | Prendre comme le grip (prise facile). Sur un bouton du menu : choisir. |
+| **Gâchette** (index) | Prendre comme le grip, quand la prise facile est active. Sur un bouton du menu : choisir. |
 | **A / X** | Choisir dans le menu. |
 
 - Le rayon orange n'apparaît que lorsque la manette vise le menu.
 - Le rayon vert relie la main à une balle lente qu'on vise : un appui la fait venir dans la main.
-- Une aide écrite au-dessus de chaque manette dit ce que fait le bouton à cet instant.
+- Une aide écrite au-dessus de chaque manette dit ce que fait le bouton à cet instant. Elle prévient aussi quand l'autre main tient déjà la balle (une seule balle par joueur) et quand la main est bloquée un instant après une attrape ratée.
+
+### Si la balle ne vient pas au rayon vert
+
+Le rayon ne se montre que pour une balle **lente** (posée ou qui roule), à **plus de 60 cm**, et visée **à 14° près** avec le bout de la manette. Une balle qui vole se prend en l'attrapant, pas au rayon.
 
 ## Exercices
 
@@ -53,10 +66,14 @@ Mets-toi au milieu d'un espace libre d'environ 2 m × 2 m.
 | 9 | Cœurs | Se faire toucher : un cœur de moins par touche, KO, retour des cœurs 3 s plus tard. | Les cœurs. Les mêmes sont au dos de la main gauche. |
 | 10 | Vibrations | Chaque vibration du match, sur une main ou les deux. | La force réglée (opérateur EVA × joueur). |
 
-Dans « Ramasser », le bouton **Prise facile** bascule entre deux modes :
+## Prise facile ou prise du match
 
-- la prise de l'Essai maison : gâchette, balle lente prise main fermée, balle tirée à distance ;
-- la prise du match : grip seul, au bon moment.
+Chaque exercice a un bouton **Prise** dans le menu (colonne de droite) :
+
+- **facile**, comme l'Essai maison : gâchette ou grip, balle lente prise main fermée, balle tirée à distance ;
+- **du match**, comme à EVA : grip seul, fermé au bon moment.
+
+Par défaut, la prise est facile partout, sauf dans **Attraper**, **Parade** et **Palier**. On y apprend à fermer la main au bon moment, comme en match. Le réglage choisi est gardé pour chaque exercice.
 
 ## Ce qui sert pour régler le jeu
 
@@ -76,3 +93,4 @@ adb logcat -s godot
 - Le code est dans `scripts/Sandbox/`.
 - Les exercices passent par le vrai code du jeu : `HandThrower`, `Ball`, `Assist`, `KcRules`, `LiftController`, `Feedback`.
 - Les règles de balle et de lift sont celles de La Fosse. La recharge du lift est réduite à 3 s.
+- Les aides des manettes sont un composant partagé (`scripts/Xr/ControllerHints.cs`). L'Essai maison les affiche aussi : l'aide générique s'efface après 4 lancers de la main, les aides de situation restent.
