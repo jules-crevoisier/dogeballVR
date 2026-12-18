@@ -52,7 +52,7 @@ public partial class VrHand : Node3D
     double closedAt = -10;
     Ball? nearMissBall;
     double nearMissAt = -10;
-    float gripShown, triggerShown, thumbShown, holdShown, squeezeMax;
+    float gripShown, triggerShown, thumbShown, holdShown;
     /// <summary>Pose des doigts sur la balle tenue : « hold » ou « cup » (poses du kit).</summary>
     public static string HoldPose = "cup"; // « cup » enveloppe mieux un ballon de 18 cm que « hold » (captures comparées)
 
@@ -61,7 +61,25 @@ public partial class VrHand : Node3D
     static readonly StringName ActStickTouch = "primary_touch", ActAxTouch = "ax_touch", ActByTouch = "by_touch", ActTriggerTouch = "trigger_touch";
     static readonly StringName ParamGrip = "parameters/Grip/blend_amount", ParamTrigger = "parameters/Trigger/blend_amount";
     static readonly StringName ParamThumb = "parameters/Thumb/blend_amount", ParamHold = "parameters/Hold/blend_amount";
+    static readonly StringName ActThumbRest = "secondary_touch"; // repose-pouce (liaison thumbrest/touch de l'action map)
     bool byTrigger; // prise faite à la gâchette (poignée non serrée)
+    // Pression de la commande de prise sur les 250 dernières ms (lâcher par chute de pression).
+    readonly double[] squeezeT = new double[32];
+    readonly float[] squeezeV = new float[32];
+    int squeezeN, squeezeHead;
+    bool trackingLost;
+    /// <summary>Instant de la prise de la balle tenue (l'autre main ne la reprend qu'après 0,3 s).</summary>
+    public double HeldSince { get; private set; }
+    // La balle prise glisse jusqu'au point de tenue en 60 ms au lieu de s'y téléporter.
+    Vector3 snapOffset;
+    double snapAt = -10;
+    const double SnapSeconds = 0.06;
+    StandardMaterial3D bandMat = null!, stripeMat = null!;
+    float bandGlow = 1f;
+    int beamWarm = 3;
+    Node3D? plate;
+    Transform3D plateOffset;
+    int plateBone = -1;
     float rearm; // après un lâcher par chute de pression : resserrer franchement pour reprendre
     double cannotGrabUntil;
 
@@ -91,29 +109,45 @@ public partial class VrHand : Node3D
         skeleton = model.FindChildren("*", "Skeleton3D", true, false) is { Count: > 0 } s ? (Skeleton3D)s[0] : null;
         indexTip = skeleton?.FindBone(Left ? "Index_Tip_L" : "Index_Tip_R") ?? -1;
 
-        // Manchette courte au poignet, avec une bande lumineuse (bandes de couleur d'équipe des combinaisons EVA).
+        // Combinaison façon EVA : manche ouverte qui s'efface vers l'avant-bras, bande lumineuse au poignet,
+        // plaque sur le dos de la main avec un filet lumineux. Les bandes brillent plus fort quand la main est prête à attraper.
         // Le poignet du gant est une ellipse d'environ 5 × 7 cm centrée en (0,003 ; -0,0025) à z = 0,02 (repère du modèle).
+        bandMat = (StandardMaterial3D)Lancer.BandMaterial.Duplicate();
+        stripeMat = (StandardMaterial3D)Lancer.BandMaterial.Duplicate();
         var wrist = new Vector3(0.003f, -0.0025f, 0f);
-        var cuff = new MeshInstance3D
+        var sleeve = new MeshInstance3D
         {
-            Name = "Manchette",
-            Mesh = new CylinderMesh { TopRadius = 1f, BottomRadius = 1.06f, Height = 1f, RadialSegments = 28, Rings = 1, CapTop = true, CapBottom = true },
-            MaterialOverride = Lancer.CuffMaterial,
-            Position = Mirror(ModelOffsetLeft + wrist + new Vector3(0f, 0f, 0.032f)),
+            Name = "Manche",
+            Mesh = new CylinderMesh { TopRadius = 1.14f, BottomRadius = 1f, Height = 1f, RadialSegments = 28, Rings = 4, CapTop = false, CapBottom = false },
+            MaterialOverride = Lancer.SleeveMaterial,
+            Position = Mirror(ModelOffsetLeft + wrist + new Vector3(0f, 0f, 0.087f)),
             Rotation = new Vector3(Mathf.Pi / 2f, 0f, 0f),
-            Scale = new Vector3(0.029f, 0.026f, 0.04f), // x, longueur, y (après rotation)
+            Scale = new Vector3(0.029f, 0.14f, 0.04f), // x, longueur, y (après rotation)
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         };
-        AddChild(cuff);
+        AddChild(sleeve);
+        // Fond de manche noir : on n'y voit pas le bout éclairé du gant (qui faisait « couvercle »), juste du noir, comme un bras.
+        AddChild(new MeshInstance3D
+        {
+            Name = "FondDeManche",
+            Mesh = new CylinderMesh { TopRadius = 1f, BottomRadius = 1f, Height = 1f, RadialSegments = 24, Rings = 1 },
+            MaterialOverride = Lancer.VoidMaterial,
+            Position = Mirror(ModelOffsetLeft + wrist + new Vector3(0f, 0f, 0.036f)),
+            Rotation = new Vector3(Mathf.Pi / 2f, 0f, 0f),
+            Scale = new Vector3(0.028f, 0.002f, 0.039f),
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        });
         var band = new MeshInstance3D
         {
             Name = "Bande",
             Mesh = new TorusMesh { InnerRadius = 0.93f, OuterRadius = 1.07f, Rings = 32, RingSegments = 6 },
-            MaterialOverride = Lancer.BandMaterial,
-            Position = Mirror(ModelOffsetLeft + wrist + new Vector3(0f, 0f, 0.021f)),
+            MaterialOverride = bandMat,
+            Position = Mirror(ModelOffsetLeft + wrist + new Vector3(0f, 0f, 0.024f)),
             Rotation = new Vector3(Mathf.Pi / 2f, 0f, 0f),
             Scale = new Vector3(0.0305f, 0.05f, 0.0415f),
         };
         AddChild(band);
+        if (skeleton != null) BuildBackPlate(skeleton);
 
         // Animation des doigts : poses « Grip » (fermée) et « Grip 5 » (ouverte) du kit, mélangées par le grip et la gâchette.
         var player = new AnimationPlayer { Name = "AnimationPlayer" };
@@ -131,6 +165,52 @@ public partial class VrHand : Node3D
         AddChild(tree);
         tree.AnimPlayer = tree.GetPathTo(player);
         tree.Active = true;
+    }
+
+    /// <summary>
+    /// Plaque de protection bombée sur le dos de la main (gants des combinaisons EVA), avec un filet lumineux.
+    /// Placée d'après la pose de repos du squelette : entre le poignet et les jointures, décalée vers le dos de la main.
+    /// </summary>
+    void BuildBackPlate(Skeleton3D sk)
+    {
+        string s = Left ? "L" : "R";
+        int wristB = sk.FindBone($"Wrist_{s}");
+        int index = sk.FindBone($"Index_Proximal_{s}"), little = sk.FindBone($"Little_Proximal_{s}"), middle = sk.FindBone($"Middle_Proximal_{s}");
+        if (wristB < 0 || index < 0 || little < 0 || middle < 0) return;
+        // Tout dans le repère de cette main (VrHand) : le squelette peut être tourné ou mis à l'échelle sous l'Armature.
+        var toHand = GlobalTransform.AffineInverse() * sk.GlobalTransform;
+        Vector3 P(int b) => toHand * sk.GetBoneGlobalRest(b).Origin;
+        var w = P(wristB); var m = P(middle); var i = P(index); var l = P(little);
+        var along = (m - w).Normalized();
+        var across = (l - i).Normalized();
+        var back = along.Cross(across).Normalized();
+        // Paume vers +X pour la main gauche (le point de tenue est de ce côté) : le dos est à l'opposé.
+        if (back.X * (Left ? -1f : 1f) < 0f) back = -back;
+        across = back.Cross(along).Normalized();
+        var center = w.Lerp(m, 0.62f) + back * 0.011f;
+        var basis = new Basis(across, back, -along); // X en travers, Y vers le dos, Z vers le poignet
+        float width = (l - i).Length() + 0.012f;
+
+        // La plaque suit l'os du poignet (les poses de tenue le tournent un peu) : décalage mesuré au repos.
+        var wristRest = toHand * sk.GetBoneGlobalRest(wristB);
+        plateOffset = wristRest.AffineInverse() * new Transform3D(basis, center);
+        plateBone = wristB;
+        plate = new Node3D { Name = "PlaqueDosDeMain", Transform = new Transform3D(basis, center) };
+        var holder = plate;
+        AddChild(holder);
+        holder.AddChild(new MeshInstance3D
+        {
+            Mesh = new SphereMesh { Radius = 1f, Height = 2f, RadialSegments = 24, Rings = 8 },
+            MaterialOverride = Lancer.ArmorMaterial,
+            Scale = new Vector3(width / 2f - 0.008f, 0.0065f, 0.024f),
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        });
+        holder.AddChild(new MeshInstance3D
+        {
+            Mesh = new BoxMesh { Size = new Vector3(0.0035f, 0.003f, 0.032f) },
+            MaterialOverride = stripeMat,
+            Position = new Vector3(0f, 0.0058f, 0f),
+        });
     }
 
     /// <summary>Même arbre que hand_blend_tree.tres du kit : la gâchette ferme l'index, le grip ferme les autres doigts.</summary>
@@ -202,12 +282,14 @@ public partial class VrHand : Node3D
         double now = Lancer.Now;
         ReadInput(out float grip, out float trigger, out bool axNow, out bool byNow, out bool thumbTouch, out bool triggerTouch);
 
+        bool tracked = Controller == null || Controller.GetHasTrackingData();
         if (Controller != null)
         {
-            bool tracked = Controller.GetHasTrackingData();
-            Visible = tracked;
-            // Suivi perdu (manette hors champ) : on fige tout, la balle reste dans la main.
-            if (!tracked) { beam.Visible = false; return; }
+            // Suivi perdu (manette hors champ, derrière le dos) : la main reste figée, mais on lit toujours la poignée,
+            // et la balle part avec la dernière vitesse connue si on la lâche à ce moment-là.
+            if (!tracked) trackingLost = true;
+            else if (trackingLost) { trackingLost = false; if (held != null) estimator.Clear(); }
+            Visible = tracked || held != null;
         }
 
         if (axNow && !ax) AxPressed?.Invoke(this);
@@ -223,18 +305,13 @@ public partial class VrHand : Node3D
         {
             closed = true;
             byTrigger = grip < Tuning.GrabOn;
-            squeezeMax = byTrigger ? trigger : grip;
+            squeezeN = 0;
         }
         else if (closed)
         {
             float hold = byTrigger ? trigger : grip;
-            squeezeMax = Mathf.Max(squeezeMax, hold);
-            // Lâcher quand la main s'ouvre franchement, ou (balle en main, bras en mouvement) dès que la pression chute de
-            // 20 % depuis son maximum : la main qui s'ouvre en plein geste lâche le ballon sans attendre le relâché complet.
-            // Main immobile : seul le seuil bas compte (une main qui se détend au repos ne fait pas tomber la balle).
-            bool moving = held != null && estimator.RecentSpeed(0.05) > 1.5f;
-            bool drop = moving && Tuning.ReleaseDrop > 0f && hold < squeezeMax * (1f - Tuning.ReleaseDrop);
-            if (hold <= Tuning.GrabOff || drop) { closed = false; rearm = squeeze; }
+            PushSqueeze(now, hold);
+            if (hold <= Tuning.GrabOff || ReleaseByDrop(now, hold)) { closed = false; rearm = squeeze; }
         }
 
         if (held != null && (!IsInstanceValid(held) || held.Holder != this)) held = null;
@@ -256,17 +333,21 @@ public partial class VrHand : Node3D
 
         if (held != null)
         {
-            held.GlobalPosition = holdPoint.GlobalPosition;
+            float k = 1f - (float)Mathf.Clamp((now - snapAt) / SnapSeconds, 0.0, 1.0);
+            held.GlobalPosition = holdPoint.GlobalPosition + snapOffset * (k * k);
             held.GlobalBasis = GlobalBasis;
-            estimator.Add(now, holdPoint.GlobalPosition);
+            if (tracked) estimator.Add(now, holdPoint.GlobalPosition);
         }
-        else if (pulling == null)
+        else if (pulling == null && tracked)
         {
             CheckCatch(now);
         }
 
-        UpdateAim(now);
+        if (tracked) UpdateAim(now); else beam.Visible = false;
+        UpdateBands(now, dt);
         UpdateFingers(grip, trigger, thumbTouch, triggerTouch, dt);
+        if (plate != null && skeleton != null)
+            plate.Transform = GlobalTransform.AffineInverse() * skeleton.GlobalTransform * skeleton.GetBoneGlobalPose(plateBone) * plateOffset;
     }
 
     void ReadInput(out float grip, out float trigger, out bool axNow, out bool byNow, out bool thumbTouch, out bool triggerTouch)
@@ -282,19 +363,64 @@ public partial class VrHand : Node3D
         axNow = Controller.IsButtonPressed(ActAx);
         byNow = Controller.IsButtonPressed(ActBy);
         thumbTouch = Controller.IsButtonPressed(ActStickTouch) || Controller.IsButtonPressed(ActAxTouch)
-            || Controller.IsButtonPressed(ActByTouch) || axNow || byNow;
+            || Controller.IsButtonPressed(ActByTouch) || Controller.IsButtonPressed(ActThumbRest) || axNow || byNow;
         triggerTouch = Controller.IsButtonPressed(ActTriggerTouch) || trigger > 0.05f;
+    }
+
+    void PushSqueeze(double now, float v)
+    {
+        squeezeT[squeezeHead] = now;
+        squeezeV[squeezeHead] = v;
+        squeezeHead = (squeezeHead + 1) % squeezeT.Length;
+        squeezeN = Mathf.Min(squeezeN + 1, squeezeT.Length);
+    }
+
+    /// <summary>
+    /// Lâcher en plein geste : la pression chute de <see cref="Tuning.ReleaseDrop"/> depuis son maximum des 250 dernières ms,
+    /// vite (plus de 3 unités par seconde sur 50 ms), pendant que la balle part vers l'avant à plus de 1,5 m/s.
+    /// Une main qui se détend pendant l'armé (balle vers l'arrière) ou au repos ne lâche pas.
+    /// </summary>
+    bool ReleaseByDrop(double now, float hold)
+    {
+        if (held == null || Tuning.ReleaseDrop <= 0f || squeezeN < 3) return false;
+        float max = 0f, before = hold;
+        double beforeT = now;
+        for (int n = 0; n < squeezeN; n++)
+        {
+            int i = (squeezeHead - 1 - n + squeezeT.Length) % squeezeT.Length;
+            double age = now - squeezeT[i];
+            if (age > 0.25) break;
+            max = Mathf.Max(max, squeezeV[i]);
+            if (age <= 0.05) { before = squeezeV[i]; beforeT = squeezeT[i]; }
+        }
+        if (hold >= max * (1f - Tuning.ReleaseDrop)) return false;
+        double span = now - beforeT;
+        if (span <= 1e-4 || (hold - before) / span > -3.0) return false;
+        var v = estimator.Regression(60f);
+        if (v.Length() < 1.5f) return false;
+        var fwd = Lancer.Instance?.HeadForward ?? Vector3.Forward;
+        return v.Dot(fwd) > 0f;
+    }
+
+    /// <summary>Bande du poignet et filet du dos de la main : plus vifs quand la main fermée peut attraper, ou tient la balle.</summary>
+    void UpdateBands(double now, float dt)
+    {
+        bool ready = closed && held == null && (now - closedAt) * 1000.0 <= Tuning.CatchBeforeMs;
+        float target = ready ? 4.5f : held != null ? 3f : 1.4f;
+        bandGlow = Mathf.MoveToward(bandGlow, target, dt * 30f);
+        bandMat.EmissionEnergyMultiplier = bandGlow;
+        stripeMat.EmissionEnergyMultiplier = bandGlow * 0.5f;
     }
 
     void OnClose(double now)
     {
         closedAt = now;
-        if (held != null || pulling != null || now < cannotGrabUntil) return;
+        if (held != null || pulling != null || now < cannotGrabUntil || trackingLost) return;
 
         // 1. Balle qui vient de frôler la main ouverte : attrape tardive.
         if (nearMissBall != null && IsInstanceValid(nearMissBall) && nearMissBall.Mode == Ball.State.Free
             && (now - nearMissAt) * 1000.0 <= Tuning.CatchAfterMs
-            && nearMissBall.GlobalPosition.DistanceTo(holdPoint.GlobalPosition) <= 0.8f)
+            && nearMissBall.GlobalPosition.DistanceTo(holdPoint.GlobalPosition) <= 0.35f)
         {
             Take(nearMissBall, now, inFlight: true);
             return;
@@ -382,6 +508,10 @@ public partial class VrHand : Node3D
     void Take(Ball ball, double now, bool inFlight)
     {
         held = ball;
+        HeldSince = now;
+        snapOffset = ball.GlobalPosition - holdPoint.GlobalPosition;
+        if (snapOffset.Length() > 0.4f) snapOffset = snapOffset.Normalized() * 0.4f;
+        snapAt = now;
         ball.TakeBy(this);
         estimator.Clear();
         estimator.Add(now, holdPoint.GlobalPosition);
@@ -420,7 +550,7 @@ public partial class VrHand : Node3D
         foreach (var b in Ball.All)
         {
             if (b.Mode == Ball.State.Partner || b.Mode == Ball.State.Pulled) continue;
-            if (b.Mode == Ball.State.Held && b.Holder == this) continue;
+            if (b.Mode == Ball.State.Held && (b.Holder == this || b.Holder == null || Lancer.Now - b.Holder.HeldSince < 0.3)) continue;
             float d = b.GlobalPosition.DistanceTo(hp);
             if (d < bestD) { bestD = d; best = b; }
         }
@@ -432,6 +562,14 @@ public partial class VrHand : Node3D
     {
         aimed = null;
         beam.Visible = false;
+        if (beamWarm > 0)
+        {
+            // Rayon minuscule les premières images : son matériau est compilé avant la première visée.
+            beamWarm--;
+            beam.GlobalTransform = new Transform3D(Basis.Identity.Scaled(Vector3.One * 0.001f), GlobalPosition);
+            beam.Visible = true;
+            return;
+        }
         if (held != null || pulling != null || !Visible || IncomingBall()) return;
 
         var near = Nearest(Tuning.NearRadius + Tuning.BallRadius);

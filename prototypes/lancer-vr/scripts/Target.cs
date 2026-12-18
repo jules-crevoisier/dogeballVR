@@ -28,7 +28,12 @@ public partial class Target : StaticBody3D
         var shape = new CylinderShape3D { Radius = Radius, Height = 0.06f };
         AddChild(new CollisionShape3D { Shape = shape, RotationDegrees = new Vector3(90, 0, 0) });
 
-        face = new StandardMaterial3D { AlbedoColor = new Color(0.95f, 0.95f, 0.93f), Roughness = 0.6f };
+        // Émission toujours active (énergie à 0 au repos) : activer l'option au premier impact recompilerait le shader (à-coup).
+        face = new StandardMaterial3D
+        {
+            AlbedoColor = new Color(0.95f, 0.95f, 0.93f), Roughness = 0.6f,
+            EmissionEnabled = true, Emission = new Color(0.4f, 1f, 0.9f), EmissionEnergyMultiplier = 0f,
+        };
         AddChild(Disc(Radius, 0.06f, face, 0f));
         var red = new StandardMaterial3D { AlbedoColor = new Color(0.9f, 0.22f, 0.16f), Roughness = 0.5f };
         var white = new StandardMaterial3D { AlbedoColor = new Color(0.97f, 0.97f, 0.95f), Roughness = 0.6f };
@@ -62,8 +67,6 @@ public partial class Target : StaticBody3D
     public override void _Process(double delta)
     {
         bool flash = Lancer.Now < flashUntil;
-        face.EmissionEnabled = flash;
-        face.Emission = new Color(0.4f, 1f, 0.9f);
         face.EmissionEnergyMultiplier = flash ? 1.5f : 0f;
     }
 }

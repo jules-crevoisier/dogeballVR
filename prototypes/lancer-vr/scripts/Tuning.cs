@@ -98,6 +98,34 @@ public static class Tuning
         Gravity = F(b, "gravite", Gravity);
     }
 
+    const string UserPath = "user://reglages-lancer.json";
+
+    /// <summary>Réglages changés au casque sur le tableau : gardés d'une session à l'autre (par-dessus lancer.json).</summary>
+    public static void SaveUser()
+    {
+        var d = new Godot.Collections.Dictionary
+        {
+            ["multiplicateur"] = Multiplier, ["methode"] = Method, ["lacherChute"] = ReleaseDrop,
+            ["aideVisee"] = AimAssist, ["passes"] = PartnerPasses,
+        };
+        using var f = FileAccess.Open(UserPath, FileAccess.ModeFlags.Write);
+        f?.StoreString(Json.Stringify(d));
+    }
+
+    public static void LoadUser()
+    {
+        if (!FileAccess.FileExists(UserPath)) return;
+        var json = Json.ParseString(FileAccess.GetFileAsString(UserPath));
+        if (json.VariantType != Variant.Type.Dictionary) return;
+        var d = json.AsGodotDictionary();
+        Multiplier = F(d, "multiplicateur", Multiplier);
+        Method = (int)F(d, "methode", Method);
+        ReleaseDrop = F(d, "lacherChute", ReleaseDrop);
+        AimAssist = F(d, "aideVisee", AimAssist);
+        PartnerPasses = (int)F(d, "passes", PartnerPasses);
+        GD.Print("[Lancer] Réglages du tableau repris de ", UserPath);
+    }
+
     static Godot.Collections.Dictionary Section(Godot.Collections.Dictionary root, string key) =>
         root.TryGetValue(key, out var v) && v.VariantType == Variant.Type.Dictionary ? v.AsGodotDictionary() : new Godot.Collections.Dictionary();
 

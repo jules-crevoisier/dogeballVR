@@ -16,6 +16,9 @@ public partial class Lancer : Node3D
     public static double Now { get; private set; }
 
     public static StandardMaterial3D GloveMaterial = null!, CuffMaterial = null!, BandMaterial = null!;
+    /// <summary>Manche de la combinaison : opaque au poignet, effacée vers l'avant-bras (on ne voit pas de bout coupé).</summary>
+    public static ShaderMaterial SleeveMaterial = null!;
+    public static StandardMaterial3D VoidMaterial = null!, ArmorMaterial = null!;
     public static StandardMaterial3D SuitMaterial = null!, VisorMaterial = null!, ShadowMaterial = null!;
 
     public bool XrActive { get; private set; }
@@ -57,6 +60,9 @@ public partial class Lancer : Node3D
     public override void _Ready()
     {
         Tuning.Load();
+        var args = OS.GetCmdlineUserArgs();
+        bool testing = args.Any(a => a.StartsWith("--lancer-"));
+        if (!testing) Tuning.LoadUser(); // les tests partent toujours des mêmes réglages
         InitXr(); // d'abord : une exception plus loin ne doit pas laisser le casque sur un écran noir
         BuildMaterials();
         Room.Build(this, XrActive);
@@ -64,7 +70,6 @@ public partial class Lancer : Node3D
         BuildProps();
         BuildBoards();
 
-        var args = OS.GetCmdlineUserArgs();
         string? shots = args.FirstOrDefault(a => a.StartsWith("--lancer-shots="))?.Substring("--lancer-shots=".Length);
         if (args.Contains("--lancer-test") || shots != null)
             AddChild(new SelfTest { ShotsDir = shots, RunChecks = args.Contains("--lancer-test") });
@@ -127,6 +132,12 @@ public partial class Lancer : Node3D
         {
             AlbedoColor = new Color(0.25f, 0.9f, 1f), EmissionEnabled = true, Emission = new Color(0.25f, 0.9f, 1f), EmissionEnergyMultiplier = 2.2f,
         };
+        ArmorMaterial = new StandardMaterial3D
+        {
+            AlbedoColor = new Color(0.36f, 0.38f, 0.42f), Metallic = 0.5f, Roughness = 0.32f, RimEnabled = true, Rim = 0.4f, RimTint = 0.5f,
+        };
+        VoidMaterial = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(0.012f, 0.013f, 0.016f) };
+        SleeveMaterial = new ShaderMaterial { Shader = GD.Load<Shader>("res://scenes/sleeve.gdshader") };
         SuitMaterial = new StandardMaterial3D { AlbedoColor = new Color(0.2f, 0.21f, 0.24f), Roughness = 0.55f, RimEnabled = true, Rim = 0.3f };
         VisorMaterial = new StandardMaterial3D
         {
@@ -258,6 +269,7 @@ public partial class Lancer : Node3D
         // Réglages à portée de main droite.
         panel = new TuningPanel { Name = "Reglages", Position = new Vector3(0.75f, 1.18f, -0.15f) };
         AddChild(panel);
+        panel.Changed += text => { lastPass = "Réglé : " + text; Tuning.SaveUser(); };
         panel.LookAt(new Vector3(0, 1.3f, -0.1f), Vector3.Up, true);
         panel.RotateObjectLocal(Vector3.Right, Mathf.DegToRad(-20f));
         var foot = new MeshInstance3D
@@ -297,6 +309,13 @@ public partial class Lancer : Node3D
         Now += delta;
         if (recenterAt > 0 && Now >= recenterAt)
         {
+            // Pas de recentrage tant que le casque n'est pas suivi (il prendrait une pose fausse) : on réessaie plus tard.
+            var xr = XRServer.PrimaryInterface;
+            if (XrActive && xr != null && xr.GetTrackingStatus() != XRInterface.TrackingStatus.NormalTracking)
+            {
+                recenterAt = Now + 0.2;
+                return;
+            }
             recenterAt = -1;
             XRServer.CenterOnHmd(XRServer.RotationMode.ResetButKeepTilt, true);
             GD.Print("[Lancer] Recentré sur le casque");
@@ -342,7 +361,9 @@ public partial class Lancer : Node3D
     /// <summary>Les trois balles reviennent à leur place, devant le joueur.</summary>
     public void ResetBalls()
     {
-        for (int i = 0; i < Balls.Count; i++) Balls[i].Reset(i == 0 ? SpawnPoint(0) : PlayerFloorPoint(SpawnPoint(i)));
+        // Une balle tenue reste dans la main : A/X ne la fait pas disparaître.
+        for (int i = 0; i < Balls.Count; i++)
+            if (Balls[i].Mode != Ball.State.Held) Balls[i].Reset(i == 0 ? SpawnPoint(0) : PlayerFloorPoint(SpawnPoint(i)));
         lastPass = "Balles revenues";
     }
 
@@ -370,6 +391,16 @@ public partial class Lancer : Node3D
             var fwd = -Eye.GlobalBasis.Z; fwd.Y = 0;
             fwd = fwd.LengthSquared() > 1e-4f ? fwd.Normalized() : Vector3.Forward;
             return head + Vector3.Down * 0.38f + fwd * 0.22f;
+        }
+    }
+
+    /// <summary>Direction du regard à plat (pour savoir si la balle part vers l'avant).</summary>
+    public Vector3 HeadForward
+    {
+        get
+        {
+            var f = -Eye.GlobalBasis.Z; f.Y = 0;
+            return f.LengthSquared() > 1e-4f ? f.Normalized() : Vector3.Forward;
         }
     }
 

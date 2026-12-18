@@ -11,6 +11,7 @@ public partial class BallTrail : MeshInstance3D
     int count;
     float strength;
     readonly ImmediateMesh im = new();
+    int warm = 3; // 3 premières images : un ruban invisible, pour compiler le matériau avant le premier lancer
 
     public override void _Ready()
     {
@@ -48,6 +49,19 @@ public partial class BallTrail : MeshInstance3D
     {
         im.ClearSurfaces();
         var cam = GetViewport()?.GetCamera3D();
+        if (warm > 0 && cam != null)
+        {
+            warm--;
+            var p = cam.GlobalPosition - cam.GlobalBasis.Z * 0.5f;
+            im.SurfaceBegin(Mesh.PrimitiveType.TriangleStrip);
+            foreach (var o in new[] { Vector3.Zero, Vector3.Right, Vector3.Up, Vector3.One })
+            {
+                im.SurfaceSetColor(new Color(0, 0, 0, 0));
+                im.SurfaceAddVertex(p + o * 0.001f);
+            }
+            im.SurfaceEnd();
+            return;
+        }
         if (count < 2 || cam == null) return;
         var eye = cam.GlobalPosition;
         im.SurfaceBegin(Mesh.PrimitiveType.TriangleStrip);

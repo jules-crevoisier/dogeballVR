@@ -21,14 +21,17 @@ public partial class TuningPanel : Node3D
         public Node3D Node = null!;
         public MeshInstance3D Mesh = null!;
         public Action Act = null!;
+        public Row Row = null!;
         public double LitUntil;
     }
 
     readonly List<Row> rows = new();
     readonly List<Key> keys = new();
     readonly Dictionary<VrHand, double> cooldown = new();
+    readonly Dictionary<VrHand, Vector3> lastTip = new();
     StandardMaterial3D keyMat = null!, keyLit = null!;
-    public event Action? Changed;
+    /// <summary>Un réglage a changé : texte de sa ligne (montré sur le tableau des mesures).</summary>
+    public event Action<string>? Changed;
 
     static readonly Vector3 KeySize = new(0.08f, 0.06f, 0.025f);
 
@@ -69,18 +72,19 @@ public partial class TuningPanel : Node3D
         var row = new Row { Text = text, Value = Text("", new Vector3(-0.1f, y, 0.002f), 19, new Color(0.08f, 0.09f, 0.1f)) };
         AddChild(row.Value);
         rows.Add(row);
-        AddKey("-", new Vector3(0.2f, y, 0.0125f), minus);
-        AddKey("+", new Vector3(0.29f, y, 0.0125f), plus);
+        AddKey("-", new Vector3(0.2f, y, 0.0125f), minus, row);
+        AddKey("+", new Vector3(0.29f, y, 0.0125f), plus, row);
     }
 
-    void AddKey(string label, Vector3 pos, Action act)
+    void AddKey(string label, Vector3 pos, Action act, Row row)
     {
         var node = new Node3D { Position = pos };
         var mesh = new MeshInstance3D { Mesh = new BoxMesh { Size = KeySize }, MaterialOverride = keyMat };
         node.AddChild(mesh);
         node.AddChild(Text(label, new Vector3(0, 0, KeySize.Z / 2f + 0.001f), 28, Colors.White));
         AddChild(node);
-        keys.Add(new Key { Node = node, Mesh = mesh, Act = act });
+        // La première touche s'allume 0,1 s au départ : son matériau est compilé avant le premier vrai appui (pas d'à-coup).
+        keys.Add(new Key { Node = node, Mesh = mesh, Act = act, Row = row, LitUntil = keys.Count == 0 ? 0.1 : 0 });
     }
 
     static Label3D Text(string text, Vector3 pos, int size, Color color) => new()
@@ -94,26 +98,33 @@ public partial class TuningPanel : Node3D
         foreach (var r in rows) r.Value.Text = r.Text();
     }
 
-    /// <summary>Appelé à chaque image avec les mains : un bout d'index dans un bouton l'actionne.</summary>
+    /// <summary>
+    /// Appelé à chaque image avec les mains : un bout d'index qui entre dans un bouton par devant l'actionne.
+    /// Un doigt qui arrive par le côté ou par derrière (main qui passe en lançant), ou qui reste dedans, n'appuie pas.
+    /// </summary>
     public void Poke(IEnumerable<VrHand> hands, double now)
     {
         foreach (var k in keys) k.Mesh.MaterialOverride = now < k.LitUntil ? keyLit : keyMat;
         foreach (var hand in hands)
         {
-            if (!hand.Visible || hand.Held != null) continue;
+            var tip = hand.IndexTip;
+            bool hadPrev = lastTip.TryGetValue(hand, out var prevTip);
+            lastTip[hand] = tip;
+            if (!hand.Visible || hand.Held != null || !hadPrev) continue;
             if (cooldown.TryGetValue(hand, out var until) && now < until) continue;
             foreach (var k in keys)
             {
-                var local = k.Node.ToLocal(hand.IndexTip);
+                var local = k.Node.ToLocal(tip);
                 if (Mathf.Abs(local.X) > KeySize.X / 2f + 0.01f || Mathf.Abs(local.Y) > KeySize.Y / 2f + 0.01f) continue;
                 if (local.Z > KeySize.Z / 2f + 0.012f || local.Z < -0.06f) continue;
+                if (k.Node.ToLocal(prevTip).Z <= KeySize.Z / 2f + 0.012f) continue; // pas entré par devant
                 k.Act();
                 k.LitUntil = now + 0.2;
                 cooldown[hand] = now + 0.4;
                 hand.Pulse(0.3f, 0.03f);
                 Lancer.Instance?.PlayAt(Sfx.Click, k.Node.GlobalPosition, -6f);
                 Refresh();
-                Changed?.Invoke();
+                Changed?.Invoke(k.Row.Value.Text);
                 break;
             }
         }

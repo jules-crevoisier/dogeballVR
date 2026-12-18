@@ -164,9 +164,34 @@ public partial class SelfTest : Node
         Check(left.Held == pedestal, "prendre la balle du socle");
         PutHoldAt(right, L.SimRight, pedestal.GlobalPosition + new Vector3(0.04f, 0, 0));
         await Frames(2);
+        right.SimGrip = 1f; // tout de suite après la prise : l'autre main ne l'arrache pas (deux mains qui serrent ensemble)
+        await Frames(3);
+        Check(left.Held == pedestal && right.Held == null, "pas de vol de balle juste après la prise");
+        right.SimGrip = 0f;
+        await Frames(24); // 0,3 s plus tard, c'est voulu : on se passe la balle
+        PutHoldAt(right, L.SimRight, pedestal.GlobalPosition + new Vector3(0.04f, 0, 0));
         right.SimGrip = 1f;
         await Frames(3);
         Check(right.Held == pedestal && left.Held == null, "passer la balle d'une main à l'autre");
+
+        // 6b. Lâcher par chute de pression : pas pendant l'armé (balle vers l'arrière), oui en plein geste vers l'avant.
+        await Frames(24);
+        var back = L.HeadForward * -3f / 72f;
+        for (int i = 0; i < 10; i++)
+        {
+            L.SimRight.GlobalPosition += back;
+            if (i == 6) right.SimGrip = 0.7f;
+            await Frames(1);
+        }
+        Check(right.Held == pedestal, "main qui se détend pendant l'armé : la balle reste");
+        right.SimGrip = 1f;
+        await Frames(20);
+        var fwdStep = L.HeadForward * 6f / 72f;
+        for (int i = 0; i < 8; i++) { L.SimRight.GlobalPosition += fwdStep; await Frames(1); }
+        right.SimGrip = 0.7f;
+        await Frames(2);
+        Check(right.Held == null && pedestal.LinearVelocity.Dot(L.HeadForward) > 3f,
+            $"pression qui chute de 30 % en plein geste : la balle part ({pedestal.LinearVelocity.Dot(L.HeadForward):0.0} m/s)");
         right.SimGrip = 0f; left.SimGrip = 0f;
         await Frames(3);
 
@@ -260,7 +285,7 @@ public partial class SelfTest : Node
         foreach (var (name, off) in new[]
         {
             ("02b-tenue-dessus.png", new Vector3(0.02f, 0.26f, 0.22f)),
-            ("02c-tenue-dos.png", new Vector3(0.32f, 0.08f, 0.05f)),
+            ("02c-tenue-dos.png", right.GlobalBasis.X.Normalized() * 0.3f + right.GlobalBasis.Z.Normalized() * 0.08f + Vector3.Up * 0.06f),
             ("02d-tenue-dessous.png", new Vector3(0.05f, -0.28f, -0.12f)),
         })
         {

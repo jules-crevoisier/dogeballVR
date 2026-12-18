@@ -124,9 +124,14 @@ jobs:
       - name: Exporter l'APK Quest (debug)
         run: |
           mkdir -p build
-          "$GODOT" --headless --path "$PROTO" --install-android-build-template --export-debug "Meta Quest" "$GITHUB_WORKSPACE/build/DogeballLancer-quest.apk" 2>&1 | tee export.log
-          if grep -h "ERROR: Project export for preset" export.log; then exit 1; fi
-          test -f build/DogeballLancer-quest.apk || { echo "APK manquant"; exit 1; }
+          # Maven Central répond parfois 429 (trop de requêtes) pendant Gradle : jusqu'à 3 essais espacés.
+          for essai in 1 2 3; do
+            rm -f build/DogeballLancer-quest.apk
+            "$GODOT" --headless --path "$PROTO" --install-android-build-template --export-debug "Meta Quest" "$GITHUB_WORKSPACE/build/DogeballLancer-quest.apk" 2>&1 | tee export.log
+            if ! grep -q "ERROR: Project export for preset" export.log && test -f build/DogeballLancer-quest.apk; then break; fi
+            if [ "$essai" = 3 ] || ! grep -qE "429|Too Many Requests|Could not (GET|resolve)" export.log; then echo "Export raté"; exit 1; fi
+            echo "Dépôt Maven saturé, nouvel essai dans 60 s"; sleep 60
+          done
 
       - name: Vérifier l'APK (arm64, chargeur OpenXR, application VR Meta, réglages, signature)
         run: |
