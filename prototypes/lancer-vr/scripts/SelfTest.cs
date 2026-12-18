@@ -479,8 +479,13 @@ public partial class SelfTest : Node
             }
             VrHand.FindPeak(ts, vs, head, cnt, now, Tuning.ReleaseLookbackMs, out var sv, out _, out _);
             VrHand.FindPeak(tp, vp, head, cnt, now, Tuning.ReleaseLookbackMs, out var pv2, out _, out _);
-            bool pick = VrHand.TrackIsBetter(sv.Length(), pv2.Length());
-            Check(pick && Mathf.Abs(pv2.Length() - 22f) < 1f && !VrHand.TrackIsBetter(20f, 21f) && !VrHand.TrackIsBetter(10f, 60f),
+            bool pick = VrHand.TrackIsBetter(sv, pv2);
+            var fwd = Vector3.Forward;
+            bool guards = !VrHand.TrackIsBetter(fwd * 20f, fwd * 21f)          // pas de saturation
+                && !VrHand.TrackIsBetter(fwd * 10f, fwd * 60f)                    // vitesse impossible
+                && !VrHand.TrackIsBetter(fwd * 3f, fwd * 5f)                      // passe douce : centrale loin de sa limite
+                && !VrHand.TrackIsBetter(fwd * 11f, Vector3.Up * 20f);            // directions qui ne concordent pas
+            Check(pick && Mathf.Abs(pv2.Length() - 22f) < 1f && guards,
                 $"centrale saturée à {sv.Length() * 3.6f:0} km/h : pic des positions gardé ({pv2.Length() * 3.6f:0} km/h)");
         }
         var lift = BallFlight.AirForce(new Vector3(0, 0, -15f), new Vector3(10f, 0, 0));

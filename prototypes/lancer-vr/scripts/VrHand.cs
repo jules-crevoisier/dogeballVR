@@ -96,6 +96,8 @@ public partial class VrHand : Node3D
     readonly double[] trackT = new double[MotionSize];
     readonly Vector3[] trackV = new Vector3[MotionSize], trackW = new Vector3[MotionSize], trackP = new Vector3[MotionSize];
     readonly Basis[] motionB = new Basis[MotionSize];
+    readonly float[] trackRaw = new float[MotionSize]; // vitesse des positions avant le tri des sauts (journal)
+    readonly byte[] motionConf = new byte[MotionSize]; // confiance du suivi : 0 aucune, 1 faible (centrale seule), 2 haute
     Vector3 lastHp;
     Basis lastHb = Basis.Identity;
     double lastHpAt = -10;
@@ -604,6 +606,7 @@ public partial class VrHand : Node3D
         motionW[motionHead] = w;
         motionP[motionHead] = hp;
         motionB[motionHead] = hb;
+        motionConf[motionHead] = (byte)(Controller?.GetPose()?.TrackingConfidence ?? XRPose.TrackingConfidenceEnum.High);
         // Vitesse des positions entre l'image d'il y a deux images et celle-ci, datée au milieu.
         if (motionN >= 2)
         {
@@ -612,6 +615,7 @@ public partial class VrHand : Node3D
             bool ok = span > 1e-4 && span < 0.08 && now - regainedAt > 0.05; // pas le saut de position au retour du suivi
             trackT[motionHead] = (now + motionT[two]) * 0.5;
             var tv = ok ? (hp - motionP[two]) / (float)span : Vector3.Zero;
+            trackRaw[motionHead] = tv.Length();
             // Saut de recalage par les caméras (les deux demi-écarts très différents à grande vitesse) ou vitesse
             // impossible : cet échantillon est écarté, pas toute la mesure.
             int one = (motionHead - 1 + MotionSize) % MotionSize;
@@ -626,7 +630,7 @@ public partial class VrHand : Node3D
             trackW[motionHead] = ok ? AngularVelocity(motionB[two], hb, (float)span) : Vector3.Zero;
             trackP[motionHead] = (hp + motionP[two]) * 0.5f;
         }
-        else { trackT[motionHead] = now; trackV[motionHead] = trackW[motionHead] = Vector3.Zero; trackP[motionHead] = hp; }
+        else { trackT[motionHead] = now; trackV[motionHead] = trackW[motionHead] = Vector3.Zero; trackP[motionHead] = hp; trackRaw[motionHead] = 0f; }
         motionHead = (motionHead + 1) % MotionSize;
         motionN = Mathf.Min(motionN + 1, MotionSize);
     }
@@ -653,7 +657,7 @@ public partial class VrHand : Node3D
         int tIdx = FindPeak(trackT, trackV, motionHead, Mathf.Max(0, motionN - 2), now, windowMs + 15f, out var tv, out var tspin, out var tplane, trackW);
         LastSensorPeak = idx < 0 ? 0f : v.Length();
         LastTrackPeak = tIdx < 0 ? 0f : tv.Length();
-        LastUsedTrack = tIdx >= 0 && TrackIsBetter(LastSensorPeak, LastTrackPeak);
+        LastUsedTrack = idx >= 0 && tIdx >= 0 && TrackIsBetter(v, tv);
         if (LastUsedTrack)
         {
             spin = tspin; lastPlaneNormal = tplane; at = trackT[tIdx]; pos = trackP[tIdx];
@@ -678,18 +682,24 @@ public partial class VrHand : Node3D
         sb.Append($" | retard {LastPeakDelayMs:0} ms | rot main {spinHand.Length():0.0} rad/s, ballon {spin.Length():0.0} rad/s (vrille {LastTwistRevs:0.0}, lat {LastCurveRevs:0.0} tr/s) | suivi {(trackingLost ? "perdu" : "ok")}");
         GD.Print(sb.ToString());
         sb.Clear();
+        // Par image : ms avant le lâcher : vitesse centrale / vitesse des positions (x = écartée) / confiance / position.
         sb.Append("[Tir] images");
         int n = Mathf.Min(30, motionN);
         for (int k = n - 1; k >= 0; k--)
         {
             int i = (motionHead - 1 - k + MotionSize) % MotionSize;
-            sb.Append($" {(motionT[i] - now) * 1000.0:0}:{motionV[i].Length():0.0}/{trackV[i].Length():0.0}/{motionP[i].Y:0.00}");
+            var p = motionP[i];
+            sb.Append($" {(motionT[i] - now) * 1000.0:0}:{motionV[i].Length():0.0}/{trackRaw[i]:0.0}{(trackV[i] == Vector3.Zero && trackRaw[i] > 0f ? "x" : "")}/c{motionConf[i]}/{p.X:0.00},{p.Y:0.00},{p.Z:0.00}");
         }
         GD.Print(sb.ToString());
     }
 
     /// <summary>La centrale a saturé si le suivi des positions voit un pic nettement plus rapide (et plausible).</summary>
-    public static bool TrackIsBetter(float sensorPeak, float trackPeak) => trackPeak <= TrackPeakMax && trackPeak > 1.15f * sensorPeak;
+    /// La centrale doit être près de sa limite (9 m/s et plus) et les deux pics aller dans le même sens (moins de 25°) :
+    /// sinon un petit saut de suivi sur une passe douce, ou l'armé qui recule, ferait partir la balle n'importe où.
+    public static bool TrackIsBetter(Vector3 sensorPeak, Vector3 trackPeak) =>
+        trackPeak.Length() <= TrackPeakMax && sensorPeak.Length() >= 9f && trackPeak.Length() > 1.15f * sensorPeak.Length()
+        && sensorPeak.AngleTo(trackPeak) < Mathf.DegToRad(25f);
 
     /// <summary>Au-delà (45 m/s, plus vite que le record du monde de tir au hand), un pic des positions est un saut de suivi, pas un geste.</summary>
     const float TrackPeakMax = 45f;
