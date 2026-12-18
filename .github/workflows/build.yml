@@ -112,6 +112,13 @@ jobs:
           "$GODOT" --headless --path . -- --assist-test 2>&1 | tee assist.log
           grep -q "TOUT OK" assist.log || { echo "Les aides VR ou les règles KC ne respectent pas les critères"; exit 1; }
 
+      - name: Test du bac à sable des contrôles VR (menu au laser, ramasser, lancer, effet, cloche, attraper, parade, palier, lift, cœurs, vibrations)
+        run: |
+          # Temps réel (pas de --fixed-fps) : HandThrower mesure la vitesse de la main sur l'horloge murale, comme au casque.
+          timeout 300 "$GODOT" --headless --path . -- --bac-a-sable-test 2>&1 | tee bac.log
+          if grep -E "SCRIPT ERROR|Unhandled|System\.[A-Za-z]+Exception" bac.log; then echo "Erreur à l'exécution (bac à sable)"; exit 1; fi
+          grep -q "\[BacASableTest\] TOUT OK" bac.log || { echo "Bac à sable : un exercice ne marche pas (voir les lignes FAIL)"; exit 1; }
+
       - name: Test fin de partie dans le casque (podium et tableau 3D, durée réglée par l'opérateur)
         run: |
           "$GODOT" --headless --path . --fixed-fps 60 --quit-after 1800 -- --map=neon_court --pc-autoplay --end-screen-test --vr-end-stage --eva-end-hold=6 2>&1 | tee vr-end.log

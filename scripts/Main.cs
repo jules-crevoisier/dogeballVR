@@ -141,6 +141,14 @@ public partial class Main : Node3D
         pcProfile = !xrActive;
         if (!xrActive && DisplayServer.GetName() != "headless") DisplayServer.WindowSetTitle("Dogeball");
         Assist.VrRules = xrActive;
+        // Bac à sable des contrôles VR (APK « Dogeball Bac à sable », export de debug) : un geste à la fois, sans hôte, sans bots ni manches.
+        if (Tools.DevFlags.Has("--bac-a-sable") || Tools.DevFlags.Has("--bac-a-sable-test"))
+        {
+            var sandbox = new Sandbox.VrSandbox { XrActive = xrActive };
+            AddChild(sandbox);
+            if (Tools.DevFlags.Has("--bac-a-sable-test")) sandbox.AddChild(new Sandbox.SandboxSelfTest { Sandbox = sandbox, ProcessPhysicsPriority = -10 });
+            return;
+        }
         if (Tools.DevFlags.Has("--assist-test")) { AddChild(new AssistSelfTest()); return; }
         if (Tools.DevFlags.Has("--avatar-test")) { AddChild(new Visual.AvatarSelfTest { Name = "AvatarSelfTest" }); return; }
         // Salle en ligne ouverte (retour de fin de partie, échec) ou options de test du lobby : écran du lobby, la partie attend le lancement.
@@ -334,7 +342,13 @@ public partial class Main : Node3D
             }
             origin.AddChild(left);
             origin.AddChild(right);
-            if (Tools.DevFlags.Has("--essai-maison")) PlaceForHomeTest(origin, localZone);
+            if (Tools.DevFlags.Has("--essai-maison"))
+            {
+                PlaceForHomeTest(origin, localZone);
+                // Aides au-dessus des manettes (même composant que le bac à sable) : elles s'effacent après 4 lancers de la main,
+                // sauf celles de situation (balle visée, une balle à la fois, main bloquée).
+                Xr.ControllerHints.Attach(left, right, fadeAfterThrows: 4);
+            }
             localHurtbox.Head = camera;
             origin.AddChild(localHurtbox);
             AddChild(origin);
@@ -694,9 +708,9 @@ public partial class Main : Node3D
         });
 
     /// <summary>Roulis du gant sur la pose grip (paume du modèle vers le bas → paume vers le côté). À régler au casque.</summary>
-    const float GloveRollDegrees = 90f;
+    public const float GloveRollDegrees = 90f;
     /// <summary>Tangage du gant : l'axe -Z de la pose grip suit le poing fermé (les jointures) ; à régler au casque si les doigts piquent.</summary>
-    const float GlovePitchDegrees = 0f;
+    public const float GlovePitchDegrees = 0f;
 
     void AddVrEndStage(MatchView view, float holdSeconds) =>
         AddChild(new UI.VrEndStage

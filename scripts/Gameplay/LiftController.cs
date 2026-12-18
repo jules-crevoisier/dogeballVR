@@ -35,6 +35,17 @@ public partial class LiftController : Node
 
     public bool IsHigh => state is State.High or State.FadingDown;
 
+    /// <summary>Hauteur de tête debout retenue (m) : valeur par défaut tant que le joueur ne s'est pas tenu immobile 0,5 s.</summary>
+    public float StandingHeight => standing;
+    /// <summary>Accroupi tenu sur le pad, de 0 à 1 (1 = le lift part).</summary>
+    public float CrouchProgress => (float)Mathf.Clamp(holdTimer / Mathf.Max(Rules.HoldCrouchSeconds, 0.01f), 0.0, 1.0);
+    /// <summary>Recharge restante (s) avant de pouvoir remonter.</summary>
+    public double CooldownLeft => state == State.Low ? Mathf.Max(cooldown, 0.0) : 0.0;
+    /// <summary>Temps restant en haut (s) avant la descente automatique.</summary>
+    public double HighLeft => state == State.High ? Mathf.Max(Lift.MaxHighSeconds - stateTimer, 0.0) : 0.0;
+    /// <summary>État lisible (bac à sable des contrôles) : en bas, montée, en haut, descente.</summary>
+    public string Phase => state switch { State.FadingUp => "montée", State.High => "en haut", State.FadingDown => "descente", _ => "en bas" };
+
     /// <summary>Hauteur de tête debout supposée avant la première mesure (adulte moyen) : seuil d'accroupi 1,15 m.</summary>
     const float DefaultStanding = 1.6f;
 
