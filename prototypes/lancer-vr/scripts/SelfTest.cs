@@ -1,0 +1,307 @@
+using System;
+using System.Threading.Tasks;
+using Godot;
+
+namespace LancerVR;
+
+/// <summary>
+/// Test automatique sans casque (--lancer-test) : mains simulées qui ramassent, lancent, font une passe, attrapent le renvoi,
+/// attirent une balle au loin et touchent une cible. Captures (--lancer-shots=DOSSIER) : quelques vues pour la revue.
+/// Lancer avec --fixed-fps 72 pour un résultat identique à chaque fois.
+/// </summary>
+public partial class SelfTest : Node
+{
+    public string? ShotsDir;
+    public bool RunChecks;
+    int failures, checks;
+    Lancer L = null!;
+
+    public override async void _Ready()
+    {
+        L = Lancer.Instance!;
+        try
+        {
+            await Frames(10);
+            if (RunChecks) await Checks();
+            if (ShotsDir != null) await Shots(ShotsDir);
+        }
+        catch (Exception e)
+        {
+            GD.PrintErr("[LancerTest] Exception : ", e);
+            failures++;
+        }
+        if (RunChecks) GD.Print(failures == 0 ? $"[LancerTest] TOUT OK ({checks} contrôles)" : $"[LancerTest] ÉCHEC : {failures} sur {checks}");
+        GetTree().Quit(failures == 0 ? 0 : 1);
+    }
+
+    void Check(bool ok, string what)
+    {
+        checks++;
+        if (!ok) failures++;
+        GD.Print(ok ? "  ok  " : "  ÉCHEC  ", what);
+    }
+
+    async Task Frames(int n)
+    {
+        for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+    }
+
+    async Task Seconds(float s) => await Frames(Mathf.CeilToInt(s * 72f));
+
+    /// <summary>Place la main pour que son point de tenue soit en <paramref name="p"/>.</summary>
+    static void PutHoldAt(VrHand hand, Node3D support, Vector3 p) => support.GlobalPosition += p - hand.HoldPosition;
+
+    async Task<bool> WaitFor(Func<bool> cond, float seconds)
+    {
+        int n = Mathf.CeilToInt(seconds * 72f);
+        for (int i = 0; i < n; i++)
+        {
+            if (cond()) return true;
+            await Frames(1);
+        }
+        return cond();
+    }
+
+    /// <summary>Lance la balle tenue par <paramref name="hand"/> pour qu'elle parte à <paramref name="ballVelocity"/> :
+    /// la main accélère puis garde cette vitesse (divisée par la puissance) pendant 0,12 s, et s'ouvre.</summary>
+    async Task Throw(VrHand hand, Node3D support, Vector3 ballVelocity)
+    {
+        var handV = ballVelocity / Tuning.Multiplier;
+        for (int i = 0; i < 12; i++)
+        {
+            float k = Mathf.Min(1f, (i + 1) / 4f);
+            support.GlobalPosition += handV * k / 72f;
+            await Frames(1);
+        }
+        hand.SimGrip = 0f;
+        await Frames(1);
+        support.GlobalPosition += handV / 72f;
+        await Frames(1);
+    }
+
+    async Task Checks()
+    {
+        GD.Print("[LancerTest] Début");
+        Estimator();
+
+        var right = L.RightHand;
+        var left = L.LeftHand;
+
+        // Doigts animés : la gâchette ferme l'index.
+        var tipOpen = right.ToLocal(right.IndexTip);
+        right.SimTrigger = 1f;
+        await Seconds(0.3f);
+        var tipClosed = right.ToLocal(right.IndexTip);
+        right.SimTrigger = 0f;
+        Check(tipOpen.DistanceTo(tipClosed) > 0.03f, $"gâchette : l'index se plie ({tipOpen.DistanceTo(tipClosed) * 100:0.0} cm)");
+        await Seconds(0.3f);
+
+        // 1. Ramasser au sol.
+        var floorBall = L.Balls[1];
+        PutHoldAt(right, L.SimRight, floorBall.GlobalPosition + new Vector3(0.03f, 0.02f, 0f));
+        await Frames(3);
+        right.SimGrip = 1f;
+        await Frames(3);
+        Check(right.Held == floorBall, "ramasser une balle au sol (grip)");
+
+        // 2. Passe au partenaire : la main remonte, attend, puis lance vers lui.
+        L.SimRight.GlobalPosition = new Vector3(0.3f, 1.35f, -0.1f);
+        await Seconds(0.3f);
+        var aim = Ballistic(right.HoldPosition + new Vector3(0, 0, -0.1f), L.Partner.ChestPoint, 10f);
+        Check(aim != null, "trajectoire vers le partenaire calculable");
+        int passesBefore = PassCount();
+        await Throw(right, L.SimRight, aim ?? new Vector3(0, 2, -10));
+        Check(right.Held == null && floorBall.Mode == Ball.State.Free, "la balle quitte la main à l'ouverture");
+        float measured = floorBall.LinearVelocity.Length();
+        Check(Mathf.Abs(measured - 10f) < 1.2f, $"vitesse de lâcher fidèle au geste ({measured:0.0} m/s pour 10)");
+        bool received = await WaitFor(() => floorBall.Mode == Ball.State.Partner, 2.5f);
+        Check(received, "le partenaire attrape la passe");
+
+        // 3. Le partenaire renvoie : main ouverte devant la poitrine, on serre quand la balle arrive.
+        PutHoldAt(right, L.SimRight, L.PlayerChest);
+        await Frames(2);
+        bool near = await WaitFor(() => floorBall.Mode == Ball.State.Free && floorBall.LastThrower == Ball.By.Partner
+            && floorBall.GlobalPosition.DistanceTo(right.HoldPosition) < 0.55f, 4f);
+        Check(near, "le partenaire renvoie la balle vers la poitrine");
+        right.SimGrip = 1f;
+        bool caught = await WaitFor(() => right.Held == floorBall, 0.6f);
+        Check(caught, "attraper le renvoi en serrant au bon moment");
+
+        // Lâcher sans élan : la balle tombe (pas de lancer).
+        await Seconds(0.3f);
+        right.SimGrip = 0f;
+        await Frames(2);
+        Check(floorBall.LinearVelocity.Length() < 1.2f && floorBall.LastThrower != Ball.By.Player, "lâcher sans geste : la balle tombe, pas de lancer");
+
+        // 4. Attirer une balle au loin avec la main gauche.
+        var far = L.Balls[2];
+        L.SimLeft.GlobalPosition = new Vector3(-0.6f, 1.2f, -0.3f); // loin de la balle lâchée juste avant
+        L.SimLeft.LookAt(far.GlobalPosition, Vector3.Up);
+        await Frames(3);
+        left.SimGrip = 1f;
+        bool pulled = await WaitFor(() => left.Held == far, 1.2f);
+        if (!pulled) GD.Print($"    (après : mode {far.Mode}, tenue par {far.Holder?.Name}, main gauche tient {left.Held?.Name}, fermée {left.Closed})");
+        Check(pulled, "attirer une balle visée au loin (rayon)");
+
+        // 5. Toucher une cible de la main gauche.
+        L.SimLeft.GlobalPosition = new Vector3(-0.1f, 1.4f, -0.2f);
+        L.SimLeft.Rotation = Vector3.Zero;
+        await Seconds(0.3f);
+        var target = L.Targets[1];
+        int hitsBefore = target.Hits;
+        var toTarget = Ballistic(left.HoldPosition, target.GlobalPosition, 13f);
+        Check(toTarget != null, "trajectoire vers la cible calculable");
+        await Throw(left, L.SimLeft, toTarget ?? new Vector3(5, 2, -8));
+        bool hit = await WaitFor(() => target.Hits > hitsBefore, 2.5f);
+        Check(hit, "toucher une cible");
+
+        // 6. Main à main : la droite prend la balle tenue par la gauche.
+        var pedestal = L.Balls[0];
+        PutHoldAt(left, L.SimLeft, pedestal.GlobalPosition);
+        await Frames(2);
+        left.SimGrip = 1f;
+        await Frames(3);
+        Check(left.Held == pedestal, "prendre la balle du socle");
+        PutHoldAt(right, L.SimRight, pedestal.GlobalPosition + new Vector3(0.04f, 0, 0));
+        await Frames(2);
+        right.SimGrip = 1f;
+        await Frames(3);
+        Check(right.Held == pedestal && left.Held == null, "passer la balle d'une main à l'autre");
+        right.SimGrip = 0f; left.SimGrip = 0f;
+        await Frames(3);
+
+        // 7. A/X : toutes les balles reviennent.
+        right.SimAx = true;
+        await Frames(2);
+        right.SimAx = false;
+        await Frames(2);
+        Check(L.Balls[1].GlobalPosition.DistanceTo(new Vector3(-0.45f, Tuning.BallRadius, -0.75f)) < 0.05f, "A/X : les balles reviennent à leur place");
+
+        GD.Print($"[LancerTest] passes {PassCount() - passesBefore}, cible {target.Hits - hitsBefore}");
+    }
+
+    int PassCount() => L.Passes;
+
+    static Vector3? Ballistic(Vector3 from, Vector3 to, float speed)
+    {
+        float g = 9.8f * Tuning.Gravity;
+        var d = to - from;
+        var flat = new Vector3(d.X, 0, d.Z);
+        float x = flat.Length(), y = d.Y, s2 = speed * speed;
+        float root = s2 * s2 - g * (g * x * x + 2f * y * s2);
+        if (root < 0f || x < 0.1f) return null;
+        float a = Mathf.Atan((s2 - Mathf.Sqrt(root)) / (g * x));
+        return flat.Normalized() * Mathf.Cos(a) * speed + Vector3.Up * Mathf.Sin(a) * speed;
+    }
+
+    void Estimator()
+    {
+        var e = new ThrowEstimator();
+        double t = 0;
+        for (int i = 0; i < 20; i++) { e.Add(t, new Vector3(10f * (float)t, 0, 0)); t += 1.0 / 72.0; }
+        var r = e.Regression(100f);
+        Check(Mathf.Abs(r.X - 10f) < 0.05f && Mathf.Abs(r.Y) < 0.01f, $"régression : vitesse constante retrouvée ({r.X:0.00})");
+        var p = e.Estimate(110f, 40f);
+        Check(Mathf.Abs(p.X - 10f) < 0.05f, $"pic : vitesse constante retrouvée ({p.X:0.00})");
+
+        // Main qui freine avant l'ouverture : le pic garde la vitesse du geste, la régression la moyenne récente.
+        e.Clear(); t = 0; float x = 0;
+        for (int i = 0; i < 17; i++)
+        {
+            float v = i < 14 ? 12f : 12f - (i - 13) * 2.5f; // trois images de freinage avant l'ouverture
+            x += v / 72f; t += 1.0 / 72.0;
+            e.Add(t, new Vector3(0, 0, -x));
+        }
+        var peak = e.Estimate(110f, 40f);
+        Check(peak.Length() > 10.5f, $"pic : le freinage final ne ralentit pas le lancer ({peak.Length():0.0} m/s)");
+        var reg = e.Regression(100f);
+        Check(reg.Length() > 6f && reg.Length() < 12f, $"régression : vitesse plausible pendant le freinage ({reg.Length():0.0} m/s)");
+
+        var shaped = ThrowEstimator.Shape(new Vector3(0, 0, -30f), 1.3f, 1.2f, 24f);
+        Check(Mathf.Abs(shaped.Length() - 24f) < 0.01f, "plafond de vitesse respecté");
+        var drop = ThrowEstimator.Shape(new Vector3(0, -0.5f, 0), 1.3f, 1.2f, 24f);
+        Check(drop.IsEqualApprox(new Vector3(0, -0.5f, 0)), "simple lâcher : pas de multiplicateur");
+    }
+
+    async Task Shots(string dir)
+    {
+        DirAccess.MakeDirRecursiveAbsolute(dir);
+        var right = L.RightHand;
+        var left = L.LeftHand;
+        foreach (var b in L.Balls) b.Reset(b.GlobalPosition);
+        L.ResetBalls();
+        await Frames(5);
+
+        // 1. Vue du joueur : main droite qui tient la balle du socle, main gauche ouverte, salle et partenaire.
+        PutHoldAt(right, L.SimRight, L.Balls[0].GlobalPosition);
+        L.SimRight.RotationDegrees = new Vector3(-20f, -15f, -25f);
+        PutHoldAt(right, L.SimRight, L.Balls[0].GlobalPosition);
+        right.SimGrip = 1f;
+        L.SimLeft.GlobalPosition = new Vector3(-0.26f, 1.2f, -0.36f);
+        L.SimLeft.RotationDegrees = new Vector3(-30f, 15f, 30f);
+        await Frames(4);
+        PutHoldAt(right, L.SimRight, new Vector3(0.2f, 1.28f, -0.42f));
+        await Seconds(0.5f);
+        L.Eye.GlobalPosition = new Vector3(0, 1.62f, 0.05f);
+        L.Eye.RotationDegrees = new Vector3(-12f, 0, 0);
+        await Save(dir, "01-vue-joueur.png");
+
+        // 2. Gros plan des mains (gauche à moitié fermée par la gâchette).
+        left.SimTrigger = 1f;
+        left.SimGrip = 0.4f;
+        await Seconds(0.4f);
+        L.Eye.GlobalPosition = new Vector3(0.05f, 1.45f, 0.12f);
+        L.Eye.LookAt(new Vector3(0, 1.22f, -0.4f), Vector3.Up);
+        await Save(dir, "02-mains.png");
+        // 2b. Main droite qui tient la balle, vue de côté (contact paume / balle).
+        L.Eye.GlobalPosition = right.HoldPosition + new Vector3(-0.05f, 0.12f, -0.45f);
+        L.Eye.LookAt(right.HoldPosition + new Vector3(0.04f, 0, 0), Vector3.Up);
+        await Save(dir, "02b-prise.png");
+        left.SimTrigger = 0f; left.SimGrip = 0f;
+
+        // 3. Rayon d'attraction vers une balle au sol.
+        L.SimLeft.GlobalPosition = new Vector3(-0.25f, 1.2f, -0.3f);
+        L.SimLeft.LookAt(L.Balls[2].GlobalPosition, Vector3.Up);
+        await Frames(6);
+        L.Eye.GlobalPosition = new Vector3(-0.1f, 1.65f, 0.3f);
+        L.Eye.LookAt(new Vector3(0, 0.6f, -1.4f), Vector3.Up);
+        await Save(dir, "03-rayon.png");
+
+        // 4. Passe : la balle part vers le partenaire, vue de côté.
+        L.SimRight.GlobalPosition = new Vector3(0.3f, 1.35f, -0.1f);
+        L.SimRight.Rotation = Vector3.Zero;
+        await Seconds(0.3f);
+        var aim = Ballistic(right.HoldPosition, L.Partner.ChestPoint, 10f) ?? new Vector3(0, 2, -10);
+        await Throw(right, L.SimRight, aim);
+        await Seconds(0.22f);
+        L.Eye.GlobalPosition = new Vector3(3.8f, 1.7f, -2.2f);
+        L.Eye.LookAt(new Vector3(0, 1.3f, -3.2f), Vector3.Up);
+        await Save(dir, "04-passe.png");
+
+        // 5. Le partenaire renvoie.
+        await WaitFor(() => L.Balls[0].Mode == Ball.State.Free && L.Balls[0].LastThrower == Ball.By.Partner, 3f);
+        await Seconds(0.25f);
+        L.Eye.GlobalPosition = new Vector3(0, 1.62f, 0.05f);
+        L.Eye.RotationDegrees = new Vector3(-6f, 0, 0);
+        await Save(dir, "05-renvoi.png");
+
+        // 6. Tableau de réglages et tableau d'aide.
+        await Seconds(1.5f);
+        L.Eye.GlobalPosition = new Vector3(0.15f, 1.55f, 0.15f);
+        L.Eye.LookAt(new Vector3(0.75f, 1.18f, -0.15f), Vector3.Up);
+        await Save(dir, "06-reglages.png");
+        L.Eye.GlobalPosition = new Vector3(0, 1.62f, 0.05f);
+        L.Eye.LookAt(new Vector3(-1.25f, 1.5f, -1.9f), Vector3.Up);
+        await Save(dir, "07-aide.png");
+        L.Eye.LookAt(new Vector3(1.25f, 1.5f, -1.9f), Vector3.Up);
+        await Save(dir, "08-mesures.png");
+    }
+
+    async Task Save(string dir, string name)
+    {
+        await Frames(3);
+        var img = GetViewport().GetTexture().GetImage();
+        img.SavePng(dir.PathJoin(name));
+        GD.Print("[LancerShots] ", name);
+    }
+}

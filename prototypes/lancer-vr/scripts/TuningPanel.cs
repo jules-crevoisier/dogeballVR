@@ -1,0 +1,121 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+
+namespace LancerVR;
+
+/// <summary>
+/// Tableau de réglages à portée de main (à droite du joueur) : on appuie sur les boutons du bout de l'index.
+/// Chaque ligne change un réglage de <see cref="Tuning"/> en direct, pour comparer les sensations au casque.
+/// </summary>
+public partial class TuningPanel : Node3D
+{
+    sealed class Row
+    {
+        public Label3D Value = null!;
+        public Func<string> Text = null!;
+    }
+
+    sealed class Key
+    {
+        public Node3D Node = null!;
+        public MeshInstance3D Mesh = null!;
+        public Action Act = null!;
+        public double LitUntil;
+    }
+
+    readonly List<Row> rows = new();
+    readonly List<Key> keys = new();
+    readonly Dictionary<VrHand, double> cooldown = new();
+    StandardMaterial3D keyMat = null!, keyLit = null!;
+    public event Action? Changed;
+
+    static readonly Vector3 KeySize = new(0.075f, 0.05f, 0.025f);
+
+    public override void _Ready()
+    {
+        keyMat = new StandardMaterial3D { AlbedoColor = new Color(0.12f, 0.13f, 0.15f), Roughness = 0.4f, Metallic = 0.3f };
+        keyLit = new StandardMaterial3D { AlbedoColor = new Color(0.25f, 0.9f, 1f), EmissionEnabled = true, Emission = new Color(0.25f, 0.9f, 1f), EmissionEnergyMultiplier = 1.2f };
+
+        var board = new MeshInstance3D
+        {
+            Mesh = new BoxMesh { Size = new Vector3(0.62f, 0.5f, 0.02f) },
+            MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.86f, 0.88f, 0.9f), Roughness = 0.8f },
+            Position = new Vector3(0, 0, -0.012f),
+        };
+        AddChild(board);
+        AddChild(Text("RÉGLAGES (appuie du bout du doigt)", new Vector3(0, 0.215f, 0.002f), 15, new Color(0.1f, 0.11f, 0.13f)));
+
+        AddRow(0.14f, () => $"Puissance ×{Tuning.Multiplier:0.00}",
+            () => Tuning.Multiplier = Mathf.Max(0.6f, Tuning.Multiplier - 0.1f),
+            () => Tuning.Multiplier = Mathf.Min(2.5f, Tuning.Multiplier + 0.1f));
+        AddRow(0.065f, () => Tuning.Method == 0 ? $"Calcul : régression {Tuning.RegressionMs:0} ms" : "Calcul : pic de vitesse",
+            () => Tuning.Method = 1 - Tuning.Method,
+            () => Tuning.Method = 1 - Tuning.Method);
+        AddRow(-0.01f, () => Tuning.ReleaseDrop > 0f ? $"Lâcher : chute de {Tuning.ReleaseDrop * 100:0} %" : "Lâcher : main ouverte",
+            () => Tuning.ReleaseDrop = Mathf.Max(0f, Tuning.ReleaseDrop - 0.1f),
+            () => Tuning.ReleaseDrop = Mathf.Min(0.4f, Tuning.ReleaseDrop + 0.1f));
+        AddRow(-0.085f, () => $"Aide à la visée {Tuning.AimAssist * 100:0} %",
+            () => Tuning.AimAssist = Mathf.Max(0f, Tuning.AimAssist - 0.25f),
+            () => Tuning.AimAssist = Mathf.Min(1f, Tuning.AimAssist + 0.25f));
+        AddRow(-0.16f, () => Tuning.PartnerPasses switch { 1 => "Passes reçues : variées", 2 => "Passes reçues : en cloche", _ => "Passes reçues : droites" },
+            () => Tuning.PartnerPasses = (Tuning.PartnerPasses + 2) % 3,
+            () => Tuning.PartnerPasses = (Tuning.PartnerPasses + 1) % 3);
+        Refresh();
+    }
+
+    void AddRow(float y, Func<string> text, Action minus, Action plus)
+    {
+        var row = new Row { Text = text, Value = Text("", new Vector3(-0.07f, y, 0.002f), 13, new Color(0.08f, 0.09f, 0.1f)) };
+        AddChild(row.Value);
+        rows.Add(row);
+        AddKey("-", new Vector3(0.17f, y, 0.0125f), minus);
+        AddKey("+", new Vector3(0.255f, y, 0.0125f), plus);
+    }
+
+    void AddKey(string label, Vector3 pos, Action act)
+    {
+        var node = new Node3D { Position = pos };
+        var mesh = new MeshInstance3D { Mesh = new BoxMesh { Size = KeySize }, MaterialOverride = keyMat };
+        node.AddChild(mesh);
+        node.AddChild(Text(label, new Vector3(0, 0, KeySize.Z / 2f + 0.001f), 28, Colors.White));
+        AddChild(node);
+        keys.Add(new Key { Node = node, Mesh = mesh, Act = act });
+    }
+
+    static Label3D Text(string text, Vector3 pos, int size, Color color) => new()
+    {
+        Text = text, Position = pos, FontSize = size, PixelSize = 0.0011f, Modulate = color, OutlineSize = 0,
+        Shaded = false, DoubleSided = false, HorizontalAlignment = HorizontalAlignment.Center,
+    };
+
+    void Refresh()
+    {
+        foreach (var r in rows) r.Value.Text = r.Text();
+    }
+
+    /// <summary>Appelé à chaque image avec les mains : un bout d'index dans un bouton l'actionne.</summary>
+    public void Poke(IEnumerable<VrHand> hands, double now)
+    {
+        foreach (var k in keys) k.Mesh.MaterialOverride = now < k.LitUntil ? keyLit : keyMat;
+        foreach (var hand in hands)
+        {
+            if (!hand.Visible || hand.Held != null) continue;
+            if (cooldown.TryGetValue(hand, out var until) && now < until) continue;
+            foreach (var k in keys)
+            {
+                var local = k.Node.ToLocal(hand.IndexTip);
+                if (Mathf.Abs(local.X) > KeySize.X / 2f + 0.01f || Mathf.Abs(local.Y) > KeySize.Y / 2f + 0.01f) continue;
+                if (local.Z > KeySize.Z / 2f + 0.012f || local.Z < -0.06f) continue;
+                k.Act();
+                k.LitUntil = now + 0.2;
+                cooldown[hand] = now + 0.4;
+                hand.Pulse(0.3f, 0.03f);
+                Lancer.Instance?.PlayAt(Sfx.Click, k.Node.GlobalPosition, -6f);
+                Refresh();
+                Changed?.Invoke();
+                break;
+            }
+        }
+    }
+}

@@ -1,0 +1,448 @@
+using System;
+using Godot;
+
+namespace LancerVR;
+
+/// <summary>
+/// Une main gantée qui suit une manette (ou une main simulée pour les tests et les captures).
+/// Serrer (grip ou gâchette) : prendre une balle sous la main, attirer la balle visée au loin, ou attraper une balle qui arrive.
+/// Desserrer : lancer, avec la vitesse réelle de la balle dans la main (<see cref="ThrowEstimator"/>).
+/// </summary>
+public partial class VrHand : Node3D
+{
+    public bool Left;
+    /// <summary>Manette suivie. Nulle : main simulée, pilotée par <see cref="SimGrip"/> et la position du parent.</summary>
+    public XRController3D? Controller;
+    public float SimGrip, SimTrigger;
+    /// <summary>Main simulée : pouce posé (sur le stick ou les boutons) et index posé sur la gâchette.</summary>
+    public bool SimThumbTouch = true, SimTriggerTouch = true;
+    public bool SimAx, SimBy;
+
+    public event Action<VrHand, Ball, Vector3>? Thrown;
+    public event Action<VrHand, Ball, bool>? Caught; // vrai = balle en vol (attrape), faux = ramassée
+    public event Action<VrHand>? AxPressed;
+    public event Action<VrHand>? ByPressed;
+
+    public Ball? Held => held;
+    public bool Closed => closed;
+    public Vector3 HoldPosition => holdPoint.GlobalPosition;
+    /// <summary>Bout de l'index (pour appuyer sur les boutons du tableau).</summary>
+    public Vector3 IndexTip => skeleton != null && indexTip >= 0
+        ? skeleton.GlobalTransform * skeleton.GetBoneGlobalPose(indexTip).Origin
+        : GlobalTransform * new Vector3(Left ? 0.02f : -0.02f, -0.03f, -0.05f);
+    /// <summary>Direction pointée par la manette (pose « aim »).</summary>
+    public Vector3 AimForward => -GlobalBasis.Z;
+
+    // Point de tenue : centre de la balle devant la paume, dans le repère de la pose « aim ».
+    // La paume du gant est vers +X (main gauche) vers x = -0,01 dans ce repère : la balle la touche à peine.
+    static Vector3 HoldOffsetLeft => new(-0.008f + Tuning.BallRadius + 0.008f, -0.065f, 0.085f);
+    // Le modèle de main de Godot XR Tools est placé ainsi sous la pose « aim » (scènes du kit).
+    static readonly Vector3 ModelOffsetLeft = new(-0.03f, -0.05f, 0.15f);
+
+    readonly ThrowEstimator estimator = new();
+    Node3D holdPoint = null!;
+    Skeleton3D? skeleton;
+    int indexTip = -1;
+    AnimationTree? tree;
+    MeshInstance3D beam = null!;
+    StandardMaterial3D beamMaterial = null!;
+
+    Ball? held, pulling, aimed;
+    bool closed, ax, by;
+    double closedAt = -10;
+    Ball? nearMissBall;
+    double nearMissAt = -10;
+    float gripShown, triggerShown, thumbShown, squeezeMax;
+    float rearm; // après un lâcher par chute de pression : resserrer franchement pour reprendre
+    double cannotGrabUntil;
+
+    public override void _Ready()
+    {
+        holdPoint = new Node3D { Name = "PointDeTenue", Position = Mirror(HoldOffsetLeft) };
+        AddChild(holdPoint);
+        BuildModel();
+        BuildBeam();
+    }
+
+    Vector3 Mirror(Vector3 v) => Left ? v : new Vector3(-v.X, v.Y, v.Z);
+
+    void BuildModel()
+    {
+        string side = Left ? "l" : "r";
+        string dir = Left ? "left" : "right";
+        var scene = GD.Load<PackedScene>($"res://assets/hands/model/hand_{side}.gltf");
+        var model = scene.Instantiate<Node3D>();
+        model.Name = "Gant";
+        model.Position = Mirror(ModelOffsetLeft);
+        AddChild(model);
+
+        var mat = Lancer.GloveMaterial;
+        foreach (var mesh in model.FindChildren("*", "MeshInstance3D", true, false))
+            ((MeshInstance3D)mesh).MaterialOverride = mat;
+        skeleton = model.FindChildren("*", "Skeleton3D", true, false) is { Count: > 0 } s ? (Skeleton3D)s[0] : null;
+        indexTip = skeleton?.FindBone(Left ? "Index_Tip_L" : "Index_Tip_R") ?? -1;
+
+        // Manchette courte au poignet, avec une bande lumineuse (bandes de couleur d'équipe des combinaisons EVA).
+        // Le poignet du gant est une ellipse d'environ 5 × 7 cm centrée en (0,003 ; -0,0025) à z = 0,02 (repère du modèle).
+        var wrist = new Vector3(0.003f, -0.0025f, 0f);
+        var cuff = new MeshInstance3D
+        {
+            Name = "Manchette",
+            Mesh = new CylinderMesh { TopRadius = 1f, BottomRadius = 1.06f, Height = 1f, RadialSegments = 28, Rings = 1, CapTop = false, CapBottom = false },
+            MaterialOverride = Lancer.CuffMaterial,
+            Position = Mirror(ModelOffsetLeft + wrist + new Vector3(0f, 0f, 0.032f)),
+            Rotation = new Vector3(Mathf.Pi / 2f, 0f, 0f),
+            Scale = new Vector3(0.029f, 0.026f, 0.04f), // x, longueur, y (après rotation)
+        };
+        AddChild(cuff);
+        var band = new MeshInstance3D
+        {
+            Name = "Bande",
+            Mesh = new TorusMesh { InnerRadius = 0.93f, OuterRadius = 1.07f, Rings = 32, RingSegments = 6 },
+            MaterialOverride = Lancer.BandMaterial,
+            Position = Mirror(ModelOffsetLeft + wrist + new Vector3(0f, 0f, 0.021f)),
+            Rotation = new Vector3(Mathf.Pi / 2f, 0f, 0f),
+            Scale = new Vector3(0.0305f, 0.05f, 0.0415f),
+        };
+        AddChild(band);
+
+        // Animation des doigts : poses « Grip » (fermée) et « Grip 5 » (ouverte) du kit, mélangées par le grip et la gâchette.
+        var player = new AnimationPlayer { Name = "AnimationPlayer" };
+        var lib = new AnimationLibrary();
+        lib.AddAnimation("Grip", GD.Load<Animation>($"res://assets/hands/anims/{dir}/grip.res"));
+        lib.AddAnimation("Grip 5", GD.Load<Animation>($"res://assets/hands/anims/{dir}/grip-5.res"));
+        player.AddAnimationLibrary("", lib);
+        model.AddChild(player);
+        tree = new AnimationTree
+        {
+            Name = "AnimationTree",
+            TreeRoot = HandBlendTree(Left ? "L" : "R"),
+        };
+        AddChild(tree);
+        tree.AnimPlayer = tree.GetPathTo(player);
+        tree.Active = true;
+    }
+
+    /// <summary>Même arbre que hand_blend_tree.tres du kit : la gâchette ferme l'index, le grip ferme les autres doigts.</summary>
+    static AnimationNodeBlendTree HandBlendTree(string s)
+    {
+        var bt = new AnimationNodeBlendTree();
+        var open = new AnimationNodeAnimation { Animation = "Grip 5" };
+        var closed1 = new AnimationNodeAnimation { Animation = "Grip" };
+        var closed2 = new AnimationNodeAnimation { Animation = "Grip" };
+        var trigger = new AnimationNodeBlend2 { FilterEnabled = true };
+        foreach (var b in new[] { "Index_Distal", "Index_Intermediate", "Index_Metacarpal", "Index_Proximal" })
+            trigger.SetFilterPath($"Armature/Skeleton3D:{b}_{s}", true);
+        var grip = new AnimationNodeBlend2 { FilterEnabled = true };
+        foreach (var f in new[] { "Little", "Middle", "Ring" })
+            foreach (var p in new[] { "Distal", "Intermediate", "Metacarpal", "Proximal" })
+                grip.SetFilterPath($"Armature/Skeleton3D:{f}_{p}_{s}", true);
+        foreach (var p in new[] { "Distal", "Metacarpal", "Proximal" })
+            grip.SetFilterPath($"Armature/Skeleton3D:Thumb_{p}_{s}", true);
+        bt.AddNode("OpenHand", open, new Vector2(-600, 100));
+        bt.AddNode("ClosedHand1", closed1, new Vector2(-600, 300));
+        bt.AddNode("ClosedHand2", closed2, new Vector2(-360, 300));
+        bt.AddNode("Trigger", trigger, new Vector2(-360, 20));
+        bt.AddNode("Grip", grip, new Vector2(0, 20));
+        // Pouce levé quand il ne touche ni le stick ni les boutons (capteurs tactiles des manettes Touch).
+        var thumb = new AnimationNodeBlend2 { FilterEnabled = true };
+        foreach (var p in new[] { "Distal", "Metacarpal", "Proximal" })
+            thumb.SetFilterPath($"Armature/Skeleton3D:Thumb_{p}_{s}", true);
+        bt.AddNode("OpenHand2", new AnimationNodeAnimation { Animation = "Grip 5" }, new Vector2(0, 300));
+        bt.AddNode("Thumb", thumb, new Vector2(240, 20));
+        bt.ConnectNode("Trigger", 0, "OpenHand");
+        bt.ConnectNode("Trigger", 1, "ClosedHand1");
+        bt.ConnectNode("Grip", 0, "Trigger");
+        bt.ConnectNode("Grip", 1, "ClosedHand2");
+        bt.ConnectNode("Thumb", 0, "Grip");
+        bt.ConnectNode("Thumb", 1, "OpenHand2");
+        bt.ConnectNode("output", 0, "Thumb");
+        return bt;
+    }
+
+    void BuildBeam()
+    {
+        beamMaterial = new StandardMaterial3D
+        {
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+            AlbedoColor = new Color(0.35f, 0.95f, 1f, 0.35f),
+        };
+        beam = new MeshInstance3D
+        {
+            Name = "Rayon",
+            Mesh = new CylinderMesh { TopRadius = 0.0025f, BottomRadius = 0.006f, Height = 1f, RadialSegments = 6, Rings = 1 },
+            MaterialOverride = beamMaterial,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            TopLevel = true,
+            Visible = false,
+        };
+        AddChild(beam);
+    }
+
+    public override void _Process(double delta)
+    {
+        float dt = (float)delta;
+        double now = Lancer.Now;
+        ReadInput(out float grip, out float trigger, out bool axNow, out bool byNow, out bool thumbTouch, out bool triggerTouch);
+
+        if (Controller != null)
+        {
+            bool tracked = Controller.GetHasTrackingData();
+            Visible = tracked;
+            if (!tracked) { grip = 0f; trigger = 0f; }
+        }
+
+        if (axNow && !ax) AxPressed?.Invoke(this);
+        if (byNow && !by) ByPressed?.Invoke(this);
+        ax = axNow; by = byNow;
+
+        float squeeze = Mathf.Max(grip, trigger);
+        bool wasClosed = closed;
+        rearm = Mathf.Min(rearm, squeeze);
+        if (!closed && squeeze >= Mathf.Max(Tuning.GrabOn, rearm + 0.15f)) { closed = true; squeezeMax = squeeze; }
+        else if (closed)
+        {
+            squeezeMax = Mathf.Max(squeezeMax, squeeze);
+            // Lâcher quand la main s'ouvre franchement, ou (balle en main) dès que la pression chute de 20 % depuis son
+            // maximum : avec une prise analogique, la main qui s'ouvre lâche le ballon sans attendre le relâché complet.
+            bool drop = held != null && Tuning.ReleaseDrop > 0f && squeeze < squeezeMax * (1f - Tuning.ReleaseDrop);
+            if (squeeze <= Tuning.GrabOff || drop) { closed = false; rearm = squeeze; }
+        }
+
+        if (held != null && (!IsInstanceValid(held) || held.Holder != this)) held = null;
+        if (pulling != null && (!IsInstanceValid(pulling) || pulling.Holder != this)) pulling = null;
+
+        if (closed && !wasClosed) OnClose(now);
+        if (!closed && wasClosed) OnOpen(now);
+
+        if (pulling != null)
+        {
+            if (pulling.StepPull(holdPoint.GlobalPosition, dt))
+            {
+                var b = pulling;
+                pulling = null;
+                if (closed) Take(b, now, inFlight: false);
+                else b.Launch(Vector3.Zero, Vector3.Zero, Ball.By.Nobody, now);
+            }
+        }
+
+        if (held != null)
+        {
+            held.GlobalPosition = holdPoint.GlobalPosition;
+            held.GlobalBasis = GlobalBasis;
+            estimator.Add(now, holdPoint.GlobalPosition);
+        }
+        else if (pulling == null)
+        {
+            CheckCatch(now);
+        }
+
+        UpdateAim(now);
+        UpdateFingers(grip, trigger, thumbTouch, triggerTouch, dt);
+    }
+
+    void ReadInput(out float grip, out float trigger, out bool axNow, out bool byNow, out bool thumbTouch, out bool triggerTouch)
+    {
+        if (Controller == null)
+        {
+            grip = SimGrip; trigger = SimTrigger; axNow = SimAx; byNow = SimBy;
+            thumbTouch = SimThumbTouch; triggerTouch = SimTriggerTouch;
+            return;
+        }
+        grip = Controller.GetFloat("grip");
+        trigger = Controller.GetFloat("trigger");
+        axNow = Controller.IsButtonPressed("ax_button");
+        byNow = Controller.IsButtonPressed("by_button");
+        thumbTouch = Controller.IsButtonPressed("primary_touch") || Controller.IsButtonPressed("ax_touch")
+            || Controller.IsButtonPressed("by_touch") || axNow || byNow;
+        triggerTouch = Controller.IsButtonPressed("trigger_touch") || trigger > 0.05f;
+    }
+
+    void OnClose(double now)
+    {
+        closedAt = now;
+        if (held != null || pulling != null || now < cannotGrabUntil) return;
+
+        // 1. Balle qui vient de frôler la main ouverte : attrape tardive.
+        if (nearMissBall != null && IsInstanceValid(nearMissBall) && nearMissBall.Mode == Ball.State.Free
+            && (now - nearMissAt) * 1000.0 <= Tuning.CatchAfterMs
+            && nearMissBall.GlobalPosition.DistanceTo(holdPoint.GlobalPosition) <= Tuning.CatchRadius * 2.5f)
+        {
+            Take(nearMissBall, now, inFlight: true);
+            return;
+        }
+
+        // 2. Balle sous la main (libre, ou tenue par l'autre main : on se la passe).
+        var near = Nearest(Tuning.NearRadius + Tuning.BallRadius);
+        if (near != null)
+        {
+            bool inFlight = near.Mode == Ball.State.Free && near.LinearVelocity.Length() > 2.5f;
+            if (near.Mode == Ball.State.Held) near.Holder?.Forget(near);
+            Take(near, now, inFlight);
+            return;
+        }
+
+        // 3. Balle visée au loin : elle vient dans la main.
+        if (aimed != null && aimed.Mode == Ball.State.Free)
+        {
+            pulling = aimed;
+            aimed.StartPull(this);
+            Pulse(0.25f, 0.05f);
+        }
+    }
+
+    void OnOpen(double now)
+    {
+        if (held == null) return;
+        var ball = held;
+        held = null;
+        var hand = Tuning.Method == 1 ? estimator.Estimate(Tuning.PeakWindowMs, Tuning.SmoothMs) : estimator.Regression(Tuning.RegressionMs);
+        var v = ThrowEstimator.Shape(hand, Tuning.Multiplier, Tuning.MinThrowSpeed, Tuning.MaxThrowSpeed);
+        bool isThrow = v.Length() >= Tuning.MinThrowSpeed;
+        if (isThrow && Tuning.AimAssist > 0f) v = Lancer.Instance?.AssistAim(ball.GlobalPosition, v) ?? v;
+        // Effet purement visuel : la balle roule vers l'avant.
+        var spin = v.Length() > 0.5f ? v.Cross(Vector3.Down).Normalized() * (v.Length() / Tuning.BallRadius) * 0.15f : Vector3.Zero;
+        ball.Launch(v, spin, isThrow ? Ball.By.Player : Ball.By.Nobody, now);
+        estimator.Clear();
+        cannotGrabUntil = now + 0.15;
+        if (isThrow)
+        {
+            Pulse(Mathf.Clamp(v.Length() / 18f, 0.15f, 0.7f), 0.06f);
+            Thrown?.Invoke(this, ball, v);
+        }
+    }
+
+    /// <summary>Attrape d'une balle en vol : la main doit s'être fermée peu avant le contact (ou juste après, voir OnClose).</summary>
+    void CheckCatch(double now)
+    {
+        var hp = holdPoint.GlobalPosition;
+        foreach (var b in Ball.All)
+        {
+            if (b.Mode != Ball.State.Free || b.LinearVelocity.Length() < 1.5f) continue;
+            float d = SegmentDistance(b.PreviousPosition, b.GlobalPosition, hp);
+            if (d > Tuning.CatchRadius) continue;
+            if (closed && (now - closedAt) * 1000.0 <= Tuning.CatchBeforeMs && now >= cannotGrabUntil)
+            {
+                Take(b, now, inFlight: true);
+                return;
+            }
+            if (!closed) { nearMissBall = b; nearMissAt = now; }
+        }
+    }
+
+    void Take(Ball ball, double now, bool inFlight)
+    {
+        held = ball;
+        ball.TakeBy(this);
+        estimator.Clear();
+        estimator.Add(now, holdPoint.GlobalPosition);
+        nearMissBall = null;
+        if (inFlight) { ball.Play(Sfx.Catch, -2f); Pulse(0.75f, 0.09f); }
+        else { ball.Play(Sfx.Grab, -8f); Pulse(0.35f, 0.04f); }
+        Caught?.Invoke(this, ball, inFlight);
+    }
+
+    /// <summary>La balle a été prise par l'autre main ou remise en place.</summary>
+    public void Forget(Ball ball)
+    {
+        if (held == ball) held = null;
+        if (pulling == ball) pulling = null;
+    }
+
+    Ball? Nearest(float radius)
+    {
+        Ball? best = null;
+        float bestD = radius;
+        var hp = holdPoint.GlobalPosition;
+        foreach (var b in Ball.All)
+        {
+            if (b.Mode == Ball.State.Partner || b.Mode == Ball.State.Pulled) continue;
+            if (b.Mode == Ball.State.Held && b.Holder == this) continue;
+            float d = b.GlobalPosition.DistanceTo(hp);
+            if (d < bestD) { bestD = d; best = b; }
+        }
+        return best;
+    }
+
+    /// <summary>Balle proche (halo) ou visée au loin (halo et rayon), quand la main est libre.</summary>
+    void UpdateAim(double now)
+    {
+        aimed = null;
+        beam.Visible = false;
+        if (held != null || pulling != null || !Visible) return;
+
+        var near = Nearest(Tuning.NearRadius + Tuning.BallRadius);
+        if (near != null) { near.Highlight(1f); return; }
+
+        var origin = GlobalPosition;
+        var fwd = AimForward;
+        float bestAngle = float.MaxValue;
+        foreach (var b in Ball.All)
+        {
+            if (b.Mode != Ball.State.Free || b.LinearVelocity.Length() > Tuning.PullMaxBallSpeed) continue;
+            var to = b.GlobalPosition - origin;
+            float dist = to.Length();
+            if (dist < 0.35f || dist > Tuning.PullRange) continue;
+            float angle = Mathf.RadToDeg(fwd.AngleTo(to));
+            // Cône plus large de près : une balle à 1 m n'oblige pas à viser au degré près.
+            float cone = Mathf.Max(Tuning.PullConeDegrees, Mathf.RadToDeg(Mathf.Atan2(0.22f, dist)));
+            if (angle > cone || angle >= bestAngle) continue;
+            bestAngle = angle;
+            aimed = b;
+        }
+        if (aimed == null) return;
+        aimed.Highlight(0.8f);
+        var from = origin + fwd * 0.08f;
+        var target = aimed.GlobalPosition;
+        float len = from.DistanceTo(target) - Tuning.BallRadius;
+        if (len < 0.1f) return;
+        var mid = from + (target - from).Normalized() * (len * 0.5f);
+        var up = (target - from).Normalized();
+        var basis = BasisFromY(up);
+        beam.GlobalTransform = new Transform3D(basis.Scaled(new Vector3(1f, len, 1f)), mid);
+        beam.Visible = true;
+    }
+
+    static Basis BasisFromY(Vector3 y)
+    {
+        var x = Mathf.Abs(y.Dot(Vector3.Up)) > 0.95f ? Vector3.Right : y.Cross(Vector3.Up).Normalized();
+        var z = x.Cross(y).Normalized();
+        return new Basis(x, y, z);
+    }
+
+    /// <summary>
+    /// Doigts : le grip (analogique) ferme majeur, annulaire et auriculaire ; la gâchette ferme l'index (posé dessus sans
+    /// appuyer : légèrement plié, levé : l'index pointe) ; le pouce se lève quand il ne touche rien. Balle en main : la main
+    /// se referme autour du ballon quelle que soit la pression.
+    /// </summary>
+    void UpdateFingers(float grip, float trigger, bool thumbTouch, bool triggerTouch, float dt)
+    {
+        if (tree == null) return;
+        bool holding = held != null || pulling != null;
+        float g = holding ? Tuning.HoldClosure : grip;
+        float t = holding ? Tuning.HoldClosure : Mathf.Max(trigger, triggerTouch ? 0.22f : 0f);
+        float thumb = holding || thumbTouch || grip > 0.5f ? 0f : 1f;
+        gripShown = Mathf.MoveToward(gripShown, g, dt * 12f);
+        triggerShown = Mathf.MoveToward(triggerShown, t, dt * 12f);
+        thumbShown = Mathf.MoveToward(thumbShown, thumb, dt * 8f);
+        tree.Set("parameters/Grip/blend_amount", gripShown);
+        tree.Set("parameters/Trigger/blend_amount", triggerShown);
+        tree.Set("parameters/Thumb/blend_amount", thumbShown);
+    }
+
+    public void Pulse(float amplitude, float seconds)
+    {
+        Controller?.TriggerHapticPulse("haptic", 0.0, amplitude, seconds, 0.0);
+    }
+
+    public static float SegmentDistance(Vector3 a, Vector3 b, Vector3 p)
+    {
+        var ab = b - a;
+        float len2 = ab.LengthSquared();
+        if (len2 < 1e-8f) return a.DistanceTo(p);
+        float t = Mathf.Clamp((p - a).Dot(ab) / len2, 0f, 1f);
+        return (a + ab * t).DistanceTo(p);
+    }
+}

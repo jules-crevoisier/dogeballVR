@@ -1,0 +1,44 @@
+{
+  "_lisezmoi": "Réglages du prototype Lancer VR. Les valeurs marquées (tableau) se changent aussi en jeu, sur le tableau de réglages à droite.",
+  "lancer": {
+    "multiplicateur": 1.3,
+    "methode": 0,
+    "fenetreRegressionMs": 100,
+    "fenetrePicMs": 110,
+    "lissageMs": 40,
+    "vitesseMin": 1.2,
+    "vitesseMax": 24.0,
+    "aideVisee": 0.0,
+    "angleAideDegres": 14.0
+  },
+  "prise": {
+    "seuilSerre": 0.6,
+    "seuilLache": 0.3,
+    "lacherChute": 0.2,
+    "rayonProche": 0.13,
+    "porteeRayon": 14.0,
+    "coneRayonDegres": 9.0,
+    "vitesseMaxRappel": 3.5,
+    "dureeRappel": 0.32,
+    "fermetureTenue": 0.42
+  },
+  "attrape": {
+    "rayon": 0.2,
+    "fenetreAvantMs": 450,
+    "fenetreApresMs": 180
+  },
+  "partenaire": {
+    "distance": 6.0,
+    "delaiRenvoi": 0.8,
+    "vitesseRenvoi": 7.0,
+    "rayonAttrape": 1.0,
+    "passes": 0
+  },
+  "balle": {
+    "rayon": 0.09,
+    "masse": 0.35,
+    "rebond": 0.55,
+    "frottement": 0.7,
+    "gravite": 1.0
+  }
+}
