@@ -87,8 +87,11 @@ public partial class Lancer : Node3D
             XrActive = true;
             DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
             GetViewport().UseXR = true;
-            // MSAA 4x seulement au casque (quasi gratuit sur le GPU du Quest) : le rendu logiciel des captures plante avec.
-            GetViewport().Msaa3D = Viewport.Msaa.Msaa4X;
+            // MSAA 2x seulement au casque (le rendu logiciel des captures plante avec). 4x et les ombres douces mettaient le
+            // GPU du Quest 2 à 100 % (52 i/s au lieu de 72, relevé sur le casque de jules) : le geste était lu moins finement.
+            GetViewport().Msaa3D = Viewport.Msaa.Msaa2X;
+            RenderingServer.DirectionalShadowAtlasSetSize(1024, true);
+            RenderingServer.DirectionalSoftShadowFilterSetQuality(RenderingServer.ShadowQuality.Hard);
             openXr = xr as OpenXRInterface;
             if (openXr != null)
             {
@@ -301,9 +304,12 @@ public partial class Lancer : Node3D
         HorizontalAlignment = h, VerticalAlignment = v, OutlineSize = 0, Shaded = false, DoubleSided = false,
     };
 
+    double nextFpsLog = 5.0;
+
     public override void _Process(double delta)
     {
         Now += delta;
+        if (XrActive && Now >= nextFpsLog) { nextFpsLog = Now + 5.0; GD.Print($"[Lancer] {Engine.GetFramesPerSecond():0} i/s"); }
         if (recenterAt > 0 && Now >= recenterAt)
         {
             // Pas de recentrage tant que la tête n'est pas suivie (il prendrait une pose fausse) : on réessaie, 5 s au plus.
@@ -355,7 +361,8 @@ public partial class Lancer : Node3D
 
         lastShot = $"Angle {angle:+0;-0}°, {(Mathf.Abs(side) < 1f ? "droit devant" : side > 0 ? $"{side:0}° à droite" : $"{-side:0}° à gauche")}\n" +
             $"Effet : vrille {Mathf.Abs(hand.LastTwistRevs):0.0} tr/s{(Mathf.Abs(hand.LastTwistRevs) < 0.3f ? "" : hand.LastTwistRevs > 0f ? " (horaire)" : " (anti-horaire)")}, latéral {hand.LastCurveRevs:0.0} tr/s\n" +
-            $"Main au pic {hand.LastPeakHandSpeed * 3.6f:0} km/h, lâcher {hand.LastPeakDelayMs:0} ms après";
+            $"Main au pic {hand.LastPeakHandSpeed * 3.6f:0} km/h, lâcher {hand.LastPeakDelayMs:0} ms après\n" +
+            $"Capteurs : centrale {hand.LastSensorPeak * 3.6f:0}, suivi {hand.LastTrackPeak * 3.6f:0} km/h ({(hand.LastUsedTrack ? "suivi" : "centrale")})";
         trace.Start(ball, Now);
     }
 

@@ -145,11 +145,19 @@ passée en gris neutre (`gant_albedo.png`) pour la teinte graphite.
 ## État
 
 1re version essayée au casque par jules le 18/12 : « c'est bien mais c'est pas top » côté sensation. 2e version
-(tir et ballon de handball) à essayer.
+(tir et ballon de handball) essayée le 18/12 au soir : balle qui tombe tout de suite, 45 km/h au plus. 3e version (vitesse
+relue sur le suivi des positions, rendu allégé, journal des tirs) à essayer.
 
 ## Constats
 
 - 18/12, 1re version : la sensation de tir ne ressemble pas assez à un tir de handball (vitesse amplifiée ×1,3 puis plafonnée à 86 km/h,
   ballon plus petit et léger, rebond à peine à mi-hauteur). D'où la 2e version.
-- À remplir après le 2e essai : vitesses mesurées sur les vrais tirs de jules (un tir de handballeur amateur est
+- 18/12, 2e version : jules tire de toutes ses forces, le jeu affiche 45 km/h au plus et la balle tombe tout de suite. Relevé
+  sur le casque : 52 i/s au lieu de 72 (GPU à 100 %). Cause probable : la centrale inertielle des manettes sature à 16 g
+  (forum Meta : vitesse bloquée ou remise à 0 vers 10-12 m/s), alors qu'une main de handballeur encaisse bien plus au pic.
+  3e version : le pic est aussi lu sur les positions suivies (écart sur 2 images) et gardé quand il dépasse la centrale de
+  15 % ; MSAA 2x et ombres dures au casque ; lâcher pendant une perte de suivi : pic d'avant la coupure (avant : vitesse
+  nulle). Chaque tir est écrit dans le journal (`adb logcat -s godot | findstr Tir`), avec les 30 dernières images
+  (ms avant le lâcher : vitesse centrale / vitesse suivi / hauteur), et le nombre d'images par seconde toutes les 5 s.
+- À remplir après le 3e essai : vitesses mesurées sur les vrais tirs de jules (un tir de handballeur amateur est
   autour de 70-90 km/h), lâcher par chute de pression ou main ouverte, fenêtres d'attrape.

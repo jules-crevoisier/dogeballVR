@@ -90,6 +90,12 @@ public partial class VrHand : Node3D
     readonly double[] motionT = new double[MotionSize];
     readonly Vector3[] motionV = new Vector3[MotionSize], motionW = new Vector3[MotionSize], motionP = new Vector3[MotionSize];
     int motionN, motionHead;
+    // Même mouvement relu sur les positions et orientations suivies (écart sur 2 images, daté au milieu) : la centrale
+    // inertielle de la manette sature pendant un vrai fouetté (16 g, alors que la main en encaisse 30 à 60 au pic),
+    // sa vitesse reste alors bloquée vers 10-12 m/s ; les positions, recalées par les caméras, ne saturent pas.
+    readonly double[] trackT = new double[MotionSize];
+    readonly Vector3[] trackV = new Vector3[MotionSize], trackW = new Vector3[MotionSize], trackP = new Vector3[MotionSize];
+    readonly Basis[] motionB = new Basis[MotionSize];
     Vector3 lastHp;
     Basis lastHb = Basis.Identity;
     double lastHpAt = -10;
@@ -115,7 +121,7 @@ public partial class VrHand : Node3D
     // minimum pour refermer la main. Un index resté enfoncé sur la gâchette n'empêche donc pas de reprendre à la poignée.
     float rearmGrip, rearmTrigger;
     float closedMin; // pression la plus basse depuis la fermeture (resserrer relance la fenêtre d'attrape)
-    double regainedAt = -10, missAt = -10;
+    double regainedAt = -10, missAt = -10, lostAt = -10;
     Ball? deflected;
     double deflectedAt = -10;
     double cannotGrabUntil;
@@ -324,7 +330,7 @@ public partial class VrHand : Node3D
         {
             // Suivi perdu (manette hors champ, derrière le dos) : la main reste figée, mais on lit toujours la poignée,
             // et la balle part avec la dernière vitesse connue si on la lâche à ce moment-là.
-            if (!tracked) trackingLost = true;
+            if (!tracked) { if (!trackingLost) lostAt = now; trackingLost = true; }
             else if (trackingLost) { trackingLost = false; regainedAt = now; } // on garde les échantillons d'avant la coupure
             Visible = tracked || held != null;
         }
@@ -525,15 +531,15 @@ public partial class VrHand : Node3D
         held = null;
         // Physique pure : la balle part avec la vitesse et la rotation de la main au pic du geste (capteurs de la manette,
         // ou positions et orientations sans capteurs), sans multiplicateur, sans aide, sans réglage.
-        // Lâcher pendant une perte de suivi : seule la vitesse donnée par le casque (centrales inertielles) est sûre ;
-        // sans elle, la balle tombe (les derniers points peuvent dater de l'armé derrière la tête).
         Vector3 hand, spinHand;
         double peakAt = now;
         Vector3 peakPos = ball.GlobalPosition;
-        if (trackingLost) hand = RuntimeMotion(ball.GlobalPosition, out spinHand) ?? Vector3.Zero;
-        else hand = PeakMotion(now, Tuning.ReleaseLookbackMs, out spinHand, out peakAt, out peakPos);
-        var plane = trackingLost ? Vector3.Zero : lastPlaneNormal;
-        LastPeakHandSpeed = PeakMotion(now, 300f, out _, out _, out _).Length();
+        // Suivi perdu au lâcher : le pic est cherché dans les images d'avant la coupure (jusqu'à 400 ms en arrière) ;
+        // avant, la balle partait à vitesse nulle et tombait.
+        float window = trackingLost ? Mathf.Min(400f, Tuning.ReleaseLookbackMs + (float)(now - lostAt) * 1000f) : Tuning.ReleaseLookbackMs;
+        hand = PeakMotion(now, window, out spinHand, out peakAt, out peakPos);
+        var plane = lastPlaneNormal;
+        LastPeakHandSpeed = hand.Length();
         LastPeakDelayMs = (float)((now - peakAt) * 1000.0);
         var v = hand.Length() > Tuning.MaxThrowSpeed ? hand.Normalized() * Tuning.MaxThrowSpeed : hand; // garde-fou (144 km/h)
         bool isThrow = v.Length() >= Tuning.MinThrowSpeed;
@@ -543,6 +549,7 @@ public partial class VrHand : Node3D
         LastTwistRevs = twist;
         LastCurveRevs = curve;
         ball.Launch(v, spin, isThrow ? Ball.By.Player : Ball.By.Nobody, now);
+        if (isThrow) LogThrow(now, v, spinHand, spin);
         if (isThrow)
         {
             // La balle est partie au pic du geste, pas au lâcher détecté (jusqu'à 130 ms plus tard, main déjà freinée) :
@@ -588,6 +595,19 @@ public partial class VrHand : Node3D
         motionV[motionHead] = v;
         motionW[motionHead] = w;
         motionP[motionHead] = hp;
+        motionB[motionHead] = hb;
+        // Vitesse des positions entre l'image d'il y a deux images et celle-ci, datée au milieu.
+        if (motionN >= 2)
+        {
+            int two = (motionHead - 2 + MotionSize) % MotionSize;
+            double span = now - motionT[two];
+            bool ok = span > 1e-4 && span < 0.08 && now - regainedAt > 0.05; // pas le saut de position au retour du suivi
+            trackT[motionHead] = (now + motionT[two]) * 0.5;
+            trackV[motionHead] = ok ? (hp - motionP[two]) / (float)span : Vector3.Zero;
+            trackW[motionHead] = ok ? AngularVelocity(motionB[two], hb, (float)span) : Vector3.Zero;
+            trackP[motionHead] = (hp + motionP[two]) * 0.5f;
+        }
+        else { trackT[motionHead] = now; trackV[motionHead] = trackW[motionHead] = Vector3.Zero; trackP[motionHead] = hp; }
         motionHead = (motionHead + 1) % MotionSize;
         motionN = Mathf.Min(motionN + 1, MotionSize);
     }
@@ -597,15 +617,63 @@ public partial class VrHand : Node3D
     bool PeakIsNewest(double now) =>
         FindPeak(motionT, motionV, motionHead, motionN, now, Tuning.ReleaseLookbackMs, out _, out _, out _) == (motionHead - 1 + MotionSize) % MotionSize;
 
-    /// <summary>Le pic du fouetté parmi les mouvements notés dans les <paramref name="windowMs"/> dernières ms (voir <see cref="FindPeak"/>).</summary>
+    /// <summary>Dernier tir : pic lu sur la centrale inertielle et pic lu sur les positions suivies (m/s), et la source gardée.</summary>
+    public float LastSensorPeak { get; private set; }
+    public float LastTrackPeak { get; private set; }
+    public bool LastUsedTrack { get; private set; }
+
+    /// <summary>
+    /// Le pic du fouetté parmi les mouvements notés dans les <paramref name="windowMs"/> dernières ms (voir <see cref="FindPeak"/>),
+    /// lu deux fois : vitesse de la centrale inertielle, et vitesse des positions suivies. La centrale est plus fine tant
+    /// qu'elle ne sature pas ; si les positions montrent un pic nettement plus rapide (+15 %), c'est qu'elle a saturé, et
+    /// on garde le mouvement des positions (vitesse, direction, rotation, point de départ).
+    /// </summary>
     Vector3 PeakMotion(double now, float windowMs, out Vector3 spin, out double at, out Vector3 pos)
     {
         int idx = FindPeak(motionT, motionV, motionHead, motionN, now, windowMs, out var v, out spin, out lastPlaneNormal, motionW);
+        int tIdx = FindPeak(trackT, trackV, motionHead, Mathf.Max(0, motionN - 2), now, windowMs + 15f, out var tv, out var tspin, out var tplane, trackW);
+        LastSensorPeak = idx < 0 ? 0f : v.Length();
+        LastTrackPeak = tIdx < 0 ? 0f : tv.Length();
+        LastUsedTrack = tIdx >= 0 && TrackIsBetter(LastSensorPeak, LastTrackPeak);
+        if (LastUsedTrack)
+        {
+            spin = tspin; lastPlaneNormal = tplane; at = trackT[tIdx]; pos = trackP[tIdx];
+            return tv;
+        }
         if (idx < 0) { at = now; pos = holdPoint.GlobalPosition; return Vector3.Zero; }
         at = motionT[idx];
         pos = motionP[idx];
         return v;
     }
+
+    /// <summary>
+    /// Journal du tir (adb logcat -s godot) : ce que la manette a mesuré, pour corriger la physique d'après les vrais
+    /// gestes. Puis les 30 dernières images : temps (ms avant le lâcher), vitesse centrale, vitesse des positions, hauteur.
+    /// </summary>
+    void LogThrow(double now, Vector3 v, Vector3 spinHand, Vector3 spin)
+    {
+        var flat = new Vector3(v.X, 0, v.Z).Length();
+        float elev = Mathf.RadToDeg(Mathf.Atan2(v.Y, flat));
+        var sb = new System.Text.StringBuilder();
+        sb.Append($"[Tir] {Name} depart {v.Length() * 3.6f:0} km/h elev {elev:0} deg | centrale {LastSensorPeak * 3.6f:0} km/h, positions {LastTrackPeak * 3.6f:0} km/h, source {(LastUsedTrack ? "positions" : "centrale")}");
+        sb.Append($" | retard {LastPeakDelayMs:0} ms | rot main {spinHand.Length():0.0} rad/s, ballon {spin.Length():0.0} rad/s (vrille {LastTwistRevs:0.0}, lat {LastCurveRevs:0.0} tr/s) | suivi {(trackingLost ? "perdu" : "ok")}");
+        GD.Print(sb.ToString());
+        sb.Clear();
+        sb.Append("[Tir] images");
+        int n = Mathf.Min(30, motionN);
+        for (int k = n - 1; k >= 0; k--)
+        {
+            int i = (motionHead - 1 - k + MotionSize) % MotionSize;
+            sb.Append($" {(motionT[i] - now) * 1000.0:0}:{motionV[i].Length():0.0}/{trackV[i].Length():0.0}/{motionP[i].Y:0.00}");
+        }
+        GD.Print(sb.ToString());
+    }
+
+    /// <summary>La centrale a saturé si le suivi des positions voit un pic nettement plus rapide (et plausible).</summary>
+    public static bool TrackIsBetter(float sensorPeak, float trackPeak) => trackPeak <= TrackPeakMax && trackPeak > 1.15f * sensorPeak;
+
+    /// <summary>Au-delà (45 m/s, plus vite que le record du monde de tir au hand), un pic des positions est un saut de suivi, pas un geste.</summary>
+    const float TrackPeakMax = 45f;
 
     /// <summary>
     /// Pic du fouetté dans un tampon circulaire (dernier échantillon en head − 1) : l'échantillon le plus rapide de la

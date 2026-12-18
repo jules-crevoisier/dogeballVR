@@ -464,6 +464,25 @@ public partial class SelfTest : Node
             Check(given.Length() / Mathf.Tau < 0.5f && angErr < 3f,
                 $"bras {name} : pas d'effet parasite ({given.Length() / Mathf.Tau:0.0} tr/s), direction au pic à {angErr:0.0}°");
         }
+        // Centrale qui sature (bloquée à 11 m/s pendant un fouetté à 22 m/s) : le pic lu sur les positions suivies est
+        // gardé ; sans saturation, la centrale reste la référence.
+        {
+            var ts = new double[48]; var vs = new Vector3[48]; var tp = new double[48]; var vp = new Vector3[48];
+            int head = 0, cnt = 0; double now = 0;
+            for (int f = 0; f <= 14; f++)
+            {
+                double tf = f / 72.0;
+                float real = f <= 10 ? 22f * f / 10f : 22f * (1f - (f - 10) / 8f);
+                ts[head] = tf; vs[head] = Vector3.Forward * Mathf.Min(real, 11f);
+                tp[head] = tf; vp[head] = Vector3.Forward * real;
+                head = (head + 1) % 48; cnt++; now = tf;
+            }
+            VrHand.FindPeak(ts, vs, head, cnt, now, Tuning.ReleaseLookbackMs, out var sv, out _, out _);
+            VrHand.FindPeak(tp, vp, head, cnt, now, Tuning.ReleaseLookbackMs, out var pv2, out _, out _);
+            bool pick = VrHand.TrackIsBetter(sv.Length(), pv2.Length());
+            Check(pick && Mathf.Abs(pv2.Length() - 22f) < 1f && !VrHand.TrackIsBetter(20f, 21f) && !VrHand.TrackIsBetter(10f, 60f),
+                $"centrale saturée à {sv.Length() * 3.6f:0} km/h : pic des positions gardé ({pv2.Length() * 3.6f:0} km/h)");
+        }
         var lift = BallFlight.AirForce(new Vector3(0, 0, -15f), new Vector3(10f, 0, 0));
         Check(lift.Y > 0f, $"sens de l'effet Magnus : rétro → portance ({lift.Y:0.00} N)");
         // Pic du fouetté avec une main qui freine avant le lâcher détecté (accélération 150 ms jusqu'à 22 m/s, puis
