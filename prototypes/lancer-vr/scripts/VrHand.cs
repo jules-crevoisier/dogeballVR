@@ -536,8 +536,16 @@ public partial class VrHand : Node3D
         Vector3 peakPos = ball.GlobalPosition;
         // Suivi perdu au lâcher : le pic est cherché dans les images d'avant la coupure (jusqu'à 400 ms en arrière) ;
         // avant, la balle partait à vitesse nulle et tombait.
-        float window = trackingLost ? Mathf.Min(400f, Tuning.ReleaseLookbackMs + (float)(now - lostAt) * 1000f) : Tuning.ReleaseLookbackMs;
+        // Seulement si la coupure date de moins de 100 ms et que ce pic va vers l'avant : sinon il daterait de l'armé
+        // (main derrière la tête) et la balle partirait en arrière ; on garde alors la vitesse donnée par le casque.
+        float window = trackingLost ? Tuning.ReleaseLookbackMs + (float)(now - lostAt) * 1000f : Tuning.ReleaseLookbackMs;
         hand = PeakMotion(now, window, out spinHand, out peakAt, out peakPos);
+        if (trackingLost && (now - lostAt > 0.1 || hand.Dot(Lancer.Instance?.HeadForward ?? Vector3.Forward) <= 0f))
+        {
+            hand = RuntimeMotion(ball.GlobalPosition, out spinHand) ?? Vector3.Zero;
+            peakAt = now; peakPos = ball.GlobalPosition; lastPlaneNormal = Vector3.Zero;
+            GD.Print($"[Tir] {Name} suivi perdu depuis {(now - lostAt) * 1000.0:0} ms : vitesse du casque {hand.Length() * 3.6f:0} km/h");
+        }
         var plane = lastPlaneNormal;
         LastPeakHandSpeed = hand.Length();
         LastPeakDelayMs = (float)((now - peakAt) * 1000.0);
@@ -603,7 +611,18 @@ public partial class VrHand : Node3D
             double span = now - motionT[two];
             bool ok = span > 1e-4 && span < 0.08 && now - regainedAt > 0.05; // pas le saut de position au retour du suivi
             trackT[motionHead] = (now + motionT[two]) * 0.5;
-            trackV[motionHead] = ok ? (hp - motionP[two]) / (float)span : Vector3.Zero;
+            var tv = ok ? (hp - motionP[two]) / (float)span : Vector3.Zero;
+            // Saut de recalage par les caméras (les deux demi-écarts très différents à grande vitesse) ou vitesse
+            // impossible : cet échantillon est écarté, pas toute la mesure.
+            int one = (motionHead - 1 + MotionSize) % MotionSize;
+            double d1 = motionT[one] - motionT[two], d2 = now - motionT[one];
+            if (ok && d1 > 1e-4 && d2 > 1e-4)
+            {
+                float s1 = (motionP[one] - motionP[two]).Length() / (float)d1, s2 = (hp - motionP[one]).Length() / (float)d2;
+                if (Mathf.Max(s1, s2) > 8f && Mathf.Max(s1, s2) > 2.5f * Mathf.Min(s1, s2)) tv = Vector3.Zero;
+            }
+            if (tv.Length() > TrackPeakMax) tv = Vector3.Zero;
+            trackV[motionHead] = tv;
             trackW[motionHead] = ok ? AngularVelocity(motionB[two], hb, (float)span) : Vector3.Zero;
             trackP[motionHead] = (hp + motionP[two]) * 0.5f;
         }
