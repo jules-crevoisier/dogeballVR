@@ -31,7 +31,7 @@ public partial class ControllerHints : Node3D
         Name = "Aide";
         label = new Label3D
         {
-            FontSize = 30, PixelSize = 0.0005f, Font = UI.UiKit.Font, Modulate = Colors.White,
+            FontSize = 26, PixelSize = 0.0005f, Font = UI.UiKit.Font, Modulate = Colors.White,
             OutlineSize = 8, OutlineModulate = new Color("141821"), Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
             // Au-dessus et un peu en arrière de la manette : visible en regardant sa main, pas au milieu d'une balle qui arrive.
             Position = new Vector3(0, 0.09f, 0.06f), RenderPriority = 10, FixedSize = false,

@@ -78,6 +78,8 @@ public partial class HandThrower : XRController3D
     /// (rayon visible) puis en appuyant. Les tirs adverses gardent la fenêtre d'attrape normale.
     /// </summary>
     public static bool HomeAssist { get; set; }
+    /// <summary>Distance minimale (m) d'une balle tirée au rayon : juste au-delà de la prise au contact (Assist.CatchRadius, 0,3 m), pas de zone morte entre les deux.</summary>
+    const float PullMinDistance = 0.35f;
     const float PullRange = 15f, PullConeDegrees = 14f, PullSeconds = 0.3f, SlowBall = 3.5f;
 
     readonly System.Collections.Generic.HashSet<string> grabButtons = new();
@@ -119,7 +121,7 @@ public partial class HandThrower : XRController3D
         if (!KcRules.PressGrip(Hurtbox, HoldAnchor.GlobalPosition, now, HomeAssist ? Assist.CatchWindow(0, true) : 0)) { Pulse(0.15f, 0.05f); GripRefused?.Invoke(); return; }
         lastGripPressTime = now;
         if (BallActions.IsClient) BallActions.Net!.RequestGrip(HandIndex);   // l'hôte tient le même blocage en miroir
-        // La balle sous la main passe avant la balle visée au loin : on ne tire pas si une balle prenable est déjà dans l'aimant.
+        // La balle sous la main passe avant la balle visée au loin : on ne tire pas si une balle prenable est déjà à portée de prise.
         else if (HomeAssist && aimed != null && CanCatch && IsInstanceValid(aimed) && !aimed.IsHeld && !BallWithinReach()) StartPull(aimed);
     }
 
@@ -154,19 +156,19 @@ public partial class HandThrower : XRController3D
             if (n is not Ball ball || !Catchable(ball) || ball.LinearVelocity.Length() > SlowBall) continue;
             var to = ball.GlobalPosition - from;
             float dist = to.Length();
-            if (dist < 0.6f || dist > PullRange) continue;
+            if (dist < PullMinDistance || dist > PullRange) continue;
             float angle = dir.AngleTo(to);
             if (angle < bestAngle) { bestAngle = angle; best = ball; }
         }
         return best;
     }
 
-    /// <summary>Une balle prenable est déjà à portée de la paume (rayon de l'aimant) : le contact passe avant le tirage à distance.</summary>
+    /// <summary>Une balle prenable est déjà à portée de prise de la paume : le contact passe avant le tirage à distance.</summary>
     bool BallWithinReach()
     {
         var hand = HoldAnchor.GlobalPosition;
         foreach (var n in GetTree().GetNodesInGroup("balls"))
-            if (n is Ball ball && Catchable(ball) && ball.GlobalPosition.DistanceTo(hand) <= Assist.MagnetRadius) return true;
+            if (n is Ball ball && Catchable(ball) && ball.GlobalPosition.DistanceTo(hand) <= Assist.CatchRadius) return true;
         return false;
     }
 

@@ -90,6 +90,8 @@ public partial class VrSandbox : Node3D
     Label3D verdictLabel = null!;
     double verdictUntil;
     Ball? lobBall;
+    readonly bool[] pullSeen = new bool[2];
+    int pulls;
     int curveHits, floorHits, hostileCatches, chargedHits, highThrows, kos, patternsPlayed;
     readonly Dictionary<Ball, Flight> flights = new();
     readonly Dictionary<Ball, Pass> passes = new();
@@ -336,7 +338,7 @@ public partial class VrSandbox : Node3D
         verdictLabel = new Label3D
         {
             Name = "Verdict", FontSize = 64, PixelSize = 0.0017f, Font = UI.UiKit.Font, Modulate = Colors.White, OutlineSize = 12,
-            OutlineModulate = new Color("141821"), Width = 1150, AutowrapMode = TextServer.AutowrapMode.WordSmart,
+            OutlineModulate = new Color("141821"), Width = 760, AutowrapMode = TextServer.AutowrapMode.WordSmart,
             Position = new Vector3(0, 2.0f, -1.9f), Visible = false, Billboard = BaseMaterial3D.BillboardModeEnum.FixedY,
         };
         deck.AddChild(verdictLabel);
@@ -485,6 +487,7 @@ public partial class VrSandbox : Node3D
         SandboxMenu.Item Now() => new(() => "Lancer maintenant", Pitcher.FireSoon);
         SandboxMenu.Item Recall() => new(() => "Rappeler les balles", RecallBalls);
         SandboxMenu.Item Reset() => new(() => "Remettre à zéro", ResetCounters);
+        SandboxMenu.Item Hints() => new(() => hints ? "Aides des manettes : oui" : "Aides des manettes : non", () => { hints = !hints; leftHint.Visible = rightHint.Visible = hints; });
         SandboxMenu.Item Grab() => new(() => EasyGrab ? "Prise : facile" : "Prise : du match", () =>
         {
             EasyGrab = easyBy[Current] = !EasyGrab;
@@ -494,7 +497,7 @@ public partial class VrSandbox : Node3D
         {
             case Exercise.Ramasser:
                 list.Add(Grab());
-                list.Add(new(() => hints ? "Aides des manettes : oui" : "Aides des manettes : non", () => { hints = !hints; leftHint.Visible = rightHint.Visible = hints; }));
+                list.Add(Hints());
                 list.Add(Recall());
                 list.Add(Reset());
                 break;
@@ -511,6 +514,7 @@ public partial class VrSandbox : Node3D
                 list.Add(Auto());
                 list.Add(Now());
                 list.Add(Grab());
+                list.Add(Hints());
                 list.Add(Reset());
                 break;
             case Exercise.Parade:
@@ -518,6 +522,7 @@ public partial class VrSandbox : Node3D
                 list.Add(Auto());
                 list.Add(Now());
                 list.Add(Grab());
+                list.Add(Hints());
                 list.Add(Reset());
                 break;
             case Exercise.Palier:
@@ -526,6 +531,7 @@ public partial class VrSandbox : Node3D
                 list.Add(new(() => "Tir adverse palier 1", () => { Pitcher.Pass = false; Pitcher.Charge = 1; Pitcher.Speed = PitchSpeeds[speedIndex]; Pitcher.FireSoon(); }));
                 list.Add(new(() => $"Vitesse des tirs : {PitchSpeeds[speedIndex]:0} m/s", () => speedIndex = (speedIndex + 1) % PitchSpeeds.Length));
                 list.Add(Recall());
+                list.Add(Hints());
                 list.Add(Grab());
                 break;
             case Exercise.Lift:
@@ -575,7 +581,7 @@ public partial class VrSandbox : Node3D
     void ResetCounts()
     {
         throwsCount = targetHits = catches = perfects = misses = parries = hits = 0;
-        curveHits = floorHits = hostileCatches = chargedHits = highThrows = kos = patternsPlayed = 0;
+        curveHits = floorHits = hostileCatches = chargedHits = highThrows = kos = patternsPlayed = pulls = 0;
     }
 
     void ResetCounters()
@@ -728,7 +734,12 @@ public partial class VrSandbox : Node3D
         string what = r.Hostile ? (r.Perfect ? "ATTRAPE PARFAITE" : "attrape") : "prise";
         string lead = r.Hostile || Current == Exercise.Palier ? $", grip fermé {r.GripLead * 1000:0} ms avant (fenêtre {r.Window * 1000:0} ms, parfaite ≤ {Assist.PerfectWindowSeconds * 1000:0} ms)" : "";
         Note($"{Cap(what)} {HandName(r.Hand)}{lead}, palier {r.Charge}");
-        Verdict(r.Hostile ? (r.Perfect ? $"ATTRAPE PARFAITE ! palier {r.Charge}" : $"Attrapée ({r.GripLead * 1000:0} ms avant)") : r.Charge > 0 ? $"Prise : palier {r.Charge}" : "Prise !", Good);
+        bool pulled = pullSeen[r.Hand];
+        pullSeen[r.Hand] = false;
+        if (pulled) pulls++;
+        // Une prise sur socle dans les exercices de lancer n'efface pas le résultat du lancer précédent.
+        bool quiet = !r.Hostile && r.Charge == 0 && Current is Exercise.Lancer or Exercise.Effet or Exercise.Cloche or Exercise.Lift;
+        if (!quiet) Verdict(r.Hostile ? (r.Perfect ? $"ATTRAPE PARFAITE ! palier {r.Charge}" : $"Attrapée ({r.GripLead * 1000:0} ms avant)") : r.Charge > 0 ? $"Prise : palier {r.Charge}" : pulled ? "Prise au rayon !" : "Prise !", Good);
     }
 
     void OnParried(int hand)
@@ -849,6 +860,8 @@ public partial class VrSandbox : Node3D
         motion[0].Push(Left.GlobalPosition, Left.GlobalRotation.Y, clock);
         motion[1].Push(Right.GlobalPosition, Right.GlobalRotation.Y, clock);
         if (koUntil > 0 && clock >= koUntil) { koUntil = -1; Lives = 2; Player.Eliminated = false; Note("Cœurs rendus"); }
+        if (Left.Pulling) pullSeen[0] = true;
+        if (Right.Pulling) pullSeen[1] = true;
         WatchLob();
         UpdateBalls();
         WatchPasses();
@@ -871,7 +884,7 @@ public partial class VrSandbox : Node3D
     /// <summary>Objectif de chaque exercice : (texte, réussites, à atteindre).</summary>
     (string What, int Have, int Need) Goal(Exercise e) => e switch
     {
-        Exercise.Ramasser => ("prendre 3 balles", catches, 3),
+        Exercise.Ramasser => ("prendre 3 balles, dont une au rayon vert", Math.Min(catches, pulls > 0 ? 3 : 2), 3),
         Exercise.Lancer => ("toucher 3 fois la cible", targetHits, 3),
         Exercise.Effet => ("toucher 2 fois la cible avec effet", curveHits, 2),
         Exercise.Cloche => ("2 cloches dans l'anneau", floorHits, 2),
@@ -888,9 +901,12 @@ public partial class VrSandbox : Node3D
         var (_, have, need) = Goal(Current);
         if (have < need || done.Contains(Current)) return;
         done.Add(Current);
-        var next = (Exercise)(((int)Current + 1) % Texts.Count);
-        Note($"Exercice réussi ! Suivant : {(int)next + 1}. {Texts[next].Title}");
-        Verdict($"Exercice réussi ! Suivant : {(int)next + 1}. {Texts[next].Title}", Gold);
+        // Exercice suivant : le premier pas encore réussi après celui-ci.
+        Exercise? next = null;
+        for (int k = 1; k < Texts.Count && next == null; k++) { var e = (Exercise)(((int)Current + k) % Texts.Count); if (!done.Contains(e)) next = e; }
+        string text = next is Exercise n ? $"Réussi ! Suivant : {(int)n + 1}. {Texts[n].Title}" : "Réussi ! Tous les exercices sont faits";
+        Note(text);
+        Verdict(text, Gold);
     }
 
     /// <summary>Fenêtre de grip accordée pour un tir de palier 0 : doublée en prise facile (HandThrower, essai maison).</summary>

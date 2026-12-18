@@ -29,7 +29,7 @@ Mets-toi au milieu d'un espace libre d'environ 2 m × 2 m.
 
 ## Par où commencer (5 minutes)
 
-1. **Ramasser** : prendre 3 balles, dont une au loin avec le rayon vert.
+1. **Ramasser** : prendre 3 balles, dont une au loin avec le rayon vert (objectif du tableau).
 2. **Lancer** : toucher 3 fois la cible.
 3. **Attraper** : attraper 3 tirs.
 
