@@ -25,11 +25,9 @@ public partial class Target : StaticBody3D
     void Build()
     {
         PhysicsMaterialOverride = new PhysicsMaterial { Bounce = 0f };
-        // Collision épaisse vers l'arrière (face à +3 cm, fond à -57 cm) : sans détection continue, un tir à 40 m/s
-        // avance de 55 cm par pas et passerait à travers un disque de 6 cm.
-        const float depth = 0.6f;
-        var shape = new CylinderShape3D { Radius = Radius, Height = depth };
-        AddChild(new CollisionShape3D { Shape = shape, RotationDegrees = new Vector3(90, 0, 0), Position = new Vector3(0, 0, 0.03f - depth / 2f) });
+        // Collision fine (comme la cible) : le balayage de la balle (Ball.Sweep) l'empêche de passer au travers.
+        var shape = new CylinderShape3D { Radius = Radius, Height = 0.06f };
+        AddChild(new CollisionShape3D { Shape = shape, RotationDegrees = new Vector3(90, 0, 0) });
 
         // Émission toujours active (énergie à 0 au repos) : activer l'option au premier impact recompilerait le shader (à-coup).
         face = new StandardMaterial3D
@@ -58,8 +56,11 @@ public partial class Target : StaticBody3D
     public void Hit(Ball ball)
     {
         if (ball.LastThrower != Ball.By.Player) return;
+        // Point de contact du balayage si la balle arrivait vite (après le pas, elle est déjà repartie).
+        var at = Lancer.Now - ball.SweepImpactAt < 0.05 ? ball.SweepImpact : ball.GlobalPosition;
+        var local = ToLocal(at);
+        if (local.Z < -0.04f) return; // touchée par le dos : ne compte pas
         ball.LastThrower = Ball.By.Nobody; // un seul point par lancer
-        var local = ToLocal(ball.GlobalPosition);
         float off = new Vector2(local.X, local.Y).Length();
         Hits++;
         flashUntil = Lancer.Now + 0.35;

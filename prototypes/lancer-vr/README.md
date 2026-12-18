@@ -22,18 +22,31 @@ et « la balle doit avoir la même physique que du hand, niveau bounce ». Ce qu
 
 - **Vitesse du tir = vitesse réelle de la main**, sans multiplicateur (puissance ×1,0 par défaut). Elle est lue sur
   les capteurs de la manette (vitesse et rotation données par le casque, ramenées au point de la balle dans la paume)
-  et on garde le **pic des 80 dernières ms avant le lâcher**, là où le bras fouette. Direction = direction de la
-  main à ce pic. Les trois autres calculs restent au tableau de réglages pour comparer.
+  et on garde le **pic du fouetté dans les 130 dernières ms avant le lâcher** (après le creux de l'armé). Direction =
+  direction de la main à ce pic. La balle part aussi **de l'endroit où était la main au pic** (recalée en douceur sur
+  3 images), pas de la main déjà freinée au lâcher détecté. Les trois autres calculs restent au tableau de réglages.
+- **Lâcher** : la chute de pression de la poignée lâche la balle quand la main va vers l'avant du regard, ou à plus
+  de 3 m/s dans n'importe quelle direction (passe de côté ou sans regarder).
 - **Ballon de hand taille 3 (règlement IHF)** : 58-60 cm de tour (rayon 9,4 cm), 425-475 g (450 g ici). Lâché de
   2 m, un ballon réglementaire remonte de 90 à 110 cm (bas du ballon) : c'est ce que vérifie le test (94 cm).
-- **Air** : traînée d'une sphère (Cd 0,47) : un tir à 90 km/h perd environ 7 km/h en 0,2 s. **Effet** (Magnus) :
-  la rotation du poignet au lâcher fait tourner la balle et courber sa trajectoire (un tir à 54 km/h avec un
-  effet sur le côté dévie de 14 cm en 6 m). La balle tourne aussi au rebond (frottement du sol).
+- **Air** : traînée d'un ballon à panneaux (Cd 0,47 lent, 0,25 au-delà de 65 km/h, crise de traînée mesurée sur
+  les ballons de foot) : un tir à 90 km/h perd environ 4 km/h en 0,2 s. **Effet** (Magnus, CL = 1,15·S^0,83
+  plafonné à 0,45) : la balle part avec un **léger rétro** (2,5 tr/s, la balle roule au bout des doigts) qui la porte
+  un peu, plus la **rotation de l'avant-bras** autour de son axe (40 %), pour l'effet de côté. La rotation de toute la
+  main n'est pas copiée : bras armé, elle donnerait du lift qui fait plonger les tirs. Ces valeurs sont des
+  estimations (aucune mesure publiée de la rotation d'un ballon de hand) : à régler d'après un tir filmé au ralenti.
+- **Ballon** : coque (inertie 2/3·m·r²), presque pas d'amortissement de la rotation en vol, résistance au
+  roulement au sol (0,4 m/s²).
 - **Rebond sur la main ouverte** moins vif (moitié de la vitesse rendue), comme une main qui amortit.
-- **Le partenaire** passe avec un léger effet rétro, comme une passe à une main, et vise en tenant compte de l'air.
+- **Le partenaire** passe à 40 km/h par défaut (réglable de 15 à 72 km/h), avec un léger effet rétro, et vise en
+  tenant compte de l'air.
+- **Un vrai but de handball** au fond à gauche (3 × 2 m intérieur, poteaux rayés rouge et blanc, filet qui amortit),
+  ligne à 11 m : chaque tir qui entre affiche la zone (lucarne gauche ou droite, à ras de terre, à mi-hauteur, au
+  centre) et sa vitesse au passage de la ligne.
 - **Chaque tir est mesuré** sur le tableau des mesures : vitesse (km/h), angle vers le haut, écart à gauche ou à
-  droite par rapport au regard, effet (tours par seconde), pic de vitesse de la main, puis **point d'impact**
-  (cible, sol ou mur, à quelle distance et quelle hauteur). La **trajectoire réelle** s'affiche en pointillés
+  droite par rapport au regard, effet (tours par seconde), pic de vitesse de la main, délai entre le pic et le
+  lâcher détecté (ms), puis **point d'impact** (but et zone, cible et écart au centre, poteau, sol ou mur, à quelle
+  distance et quelle hauteur ; « captée par le partenaire » pour une passe). La **trajectoire réelle** s'affiche en pointillés
   orange dans la salle, avec un anneau au point d'impact, jusqu'au tir suivant.
 
 Les réglages enregistrés au casque de la première version sont ignorés (nouvelle version du fichier), pour repartir
@@ -50,7 +63,7 @@ de ces valeurs.
   mi-fermée, doigts écartés autour du ballon.
 - **Trois ballons de hand** (taille 3, 18,8 cm, 450 g) : un sur un socle à hauteur de main, deux au sol (dont un plus loin, pour l'attirer).
 - **Un partenaire** à 6 m : il attrape les passes (ou ramasse une balle arrêtée près de lui) et renvoie.
-- **Trois cibles** (deux sur les côtés, une haute au fond).
+- **Un but de handball** au fond à gauche et **deux cibles** sur les côtés.
 - **Tableau d'aide** devant à gauche, **tableau des mesures** devant à droite (vitesse du dernier lancer, record,
   cibles, passes, attrapes réussies), **tableau de réglages** à portée de la main droite.
 
@@ -61,7 +74,7 @@ de ces valeurs.
 | Serrer la poignée (ou la gâchette) près d'une balle | La prendre, même au sol |
 | Viser une balle au loin (rayon bleu) et serrer | Elle vient dans la main |
 | Geste du bras puis ouvrir la main | Lancer |
-| Serrer quand la balle arrive (jusqu'à 0,7 s avant ou 0,18 s après le contact ; main déjà fermée : resserrer) | Attraper (le rayon s'éteint quand une balle arrive) |
+| Serrer quand la balle arrive (jusqu'à 1,5 s avant ou 0,18 s après le contact ; main déjà fermée : resserrer) | Attraper (le rayon s'éteint quand une balle arrive) |
 | Serrer près de la balle tenue par l'autre main (tenue depuis plus de 0,3 s) | Changer de main |
 | Lancer vers le partenaire | Passe : il la renvoie |
 | A / X | Les balles au sol reviennent devant soi, celle du socle sur le socle |
@@ -102,11 +115,14 @@ xvfb-run godot --path . --fixed-fps 72 -- --lancer-shots=/tmp/shots  # captures
 Le test automatique (aussi en CI) fait ramasser une balle au sol, lancer une passe à 10 m/s (vitesse mesurée à
 ±1,2 m/s), attraper le renvoi, attirer une balle au loin, toucher une cible, passer la balle d'une main à l'autre et
 remettre les balles en place, avec des mains simulées. Il vérifie aussi la physique du ballon : rebond réglementaire
-(90 à 110 cm lâché de 2 m), traînée de l'air, courbe due à l'effet, et qu'un tir à 38 m/s ne traverse pas le mur.
+(90 à 110 cm lâché de 2 m), traînée de l'air, courbe due à l'effet, rétro au lâcher, qu'un tir à 38 m/s ne
+traverse pas le mur, un tir dans la lucarne gauche du but et un tir à côté. Et les calculs purs : vitesses des
+capteurs tournées comme la pose (origine et recentrage), bras de levier, rotation déduite des orientations.
 
 Note technique : la détection continue des collisions de Godot 4.3 fait perdre environ 40 % de la hauteur des
-rebonds. Elle est coupée ; à la place, murs, sol et cibles ont une collision épaisse (2 m pour les murs, 60 cm
-pour les cibles), si bien qu'une balle à 40 m/s ne peut pas les traverser.
+rebonds. Elle est coupée ; à la place, la balle fait son propre balayage (au-delà de 8 cm par pas, elle avance
+jusqu'au contact s'il y a un obstacle sur sa route) et les murs ont en plus une collision épaisse de 2 m. Les
+cibles et les poteaux, fins, ne sont pas traversés, et le point d'impact affiché est le vrai point de contact.
 
 ## Origine des mains
 

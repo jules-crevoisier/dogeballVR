@@ -70,7 +70,15 @@ public partial class ShotTrace : Node3D
     public override void _PhysicsProcess(double delta)
     {
         if (ball == null) return;
-        if (!IsInstanceValid(ball) || ball.Mode != Ball.State.Free || Lancer.Now - startedAt > 3.0) { ball = null; return; }
+        if (!IsInstanceValid(ball) || Lancer.Now - startedAt > 3.0) { ball = null; return; }
+        if (ball.Mode != Ball.State.Free)
+        {
+            // Attrapée en vol (partenaire, ou l'autre main) : c'est l'arrivée du tir.
+            var c = ball.GlobalPosition;
+            Impact = $"{(ball.Mode == Ball.State.Partner ? "Captée par le partenaire" : "Rattrapée")} à {Flat(c):0.0} m, hauteur {c.Y:0.00} m";
+            ball = null;
+            return;
+        }
         var p = ball.GlobalPosition;
         while (count < MaxDots && lastDot.DistanceTo(p) >= Spacing)
         {
@@ -83,18 +91,35 @@ public partial class ShotTrace : Node3D
     void OnContact(Ball b, Node other)
     {
         if (b != ball) return;
-        var p = b.GlobalPosition;
-        var v = b.PreviousPosition.DirectionTo(p);
-        // Anneau tourné face à la trajectoire, posé sur la surface touchée (au bord de la balle).
-        var at = p + v * Tuning.BallRadius;
+        // Point de contact : celui du balayage si la balle arrivait vite (après le pas, elle est déjà repartie),
+        // sinon le bord de la balle avant ce pas, dans le sens du mouvement.
+        bool swept = Lancer.Now - b.SweepImpactAt < 0.05;
+        var v = (swept ? b.SweepImpact - lastDot : b.GlobalPosition - b.PreviousPosition).Normalized();
+        var at = swept ? b.SweepImpact : b.PreviousPosition + v * Tuning.BallRadius;
+        Mark(at, v);
+        string what = other is Target ? "cible" : other is Goal ? "but" : other is StaticBody3D ? (at.Y < 0.05f ? "sol" : "mur") : "obstacle";
+        Impact = $"Impact ({what}) à {Flat(at):0.0} m, hauteur {at.Y:0.00} m";
+        ball = null;
+    }
+
+    float Flat(Vector3 at) => new Vector3(at.X - origin.X, 0, at.Z - origin.Z).Length();
+
+    /// <summary>Le tir est entré dans le but : anneau dans le plan du but et texte de la zone.</summary>
+    public void MarkGoal(Ball b, Vector3 at, Vector3 dir, string text)
+    {
+        if (b != ball) return;
+        Mark(at, dir);
+        Impact = text;
+        ball = null;
+    }
+
+    /// <summary>Anneau tourné face à la trajectoire <paramref name="v"/>, posé en <paramref name="at"/>.</summary>
+    void Mark(Vector3 at, Vector3 v)
+    {
         var y = v.LengthSquared() > 1e-6f ? -v : Vector3.Up;
         var x = Mathf.Abs(y.Dot(Vector3.Up)) > 0.95f ? Vector3.Right : y.Cross(Vector3.Up).Normalized();
         var z = x.Cross(y).Normalized();
         ring.GlobalTransform = new Transform3D(new Basis(x, y, z), at);
         ring.Visible = true;
-        var flat = new Vector3(at.X - origin.X, 0, at.Z - origin.Z).Length();
-        string what = other is Target ? "cible" : other is StaticBody3D ? (at.Y < 0.05f ? "sol" : "mur") : "obstacle";
-        Impact = $"Impact ({what}) à {flat:0.0} m, hauteur {at.Y:0.00} m";
-        ball = null;
     }
 }

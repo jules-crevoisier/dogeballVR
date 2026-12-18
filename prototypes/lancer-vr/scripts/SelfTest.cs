@@ -83,6 +83,7 @@ public partial class SelfTest : Node
     {
         GD.Print("[LancerTest] Début");
         Estimator();
+        PureMath();
 
         var right = L.RightHand;
         var left = L.LeftHand;
@@ -131,7 +132,11 @@ public partial class SelfTest : Node
         await Throw(right, L.SimRight, aim ?? new Vector3(0, 2, -10));
         Check(right.Held == null && floorBall.Mode == Ball.State.Free, "la balle quitte la main à l'ouverture");
         float measured = floorBall.LinearVelocity.Length();
-        Check(Mathf.Abs(measured - 10f) < 1.2f, $"vitesse de lâcher fidèle au geste ({measured:0.0} m/s pour 10)");
+        Check(Mathf.Abs(measured - 10f) < 0.4f, $"vitesse de lâcher fidèle au geste ({measured:0.0} m/s pour 10)");
+        // Rétro naturel : la balle part en tournant « vers l'arrière » (axe v × haut), ce qui la porte un peu.
+        var backAxis = aim is Vector3 av ? av.Normalized().Cross(Vector3.Up).Normalized() : Vector3.Right;
+        float backRevs = right.LastSpin.Dot(backAxis) / Mathf.Tau;
+        Check(backRevs > Tuning.BackspinRevs * 0.8f, $"le ballon part avec un effet rétro ({backRevs:0.0} tr/s)");
         bool received = await WaitFor(() => floorBall.Mode == Ball.State.Partner, 2.5f);
         Check(received, "le partenaire attrape la passe");
 
@@ -167,11 +172,13 @@ public partial class SelfTest : Node
         await Seconds(0.3f);
         var target = L.Targets[1];
         int hitsBefore = target.Hits;
-        var toTarget = Ballistic(left.HoldPosition, target.GlobalPosition, 13f);
+        // Visée depuis le point où la main sera au pic du geste (Throw la fait avancer d'environ 10,5 images à pleine vitesse) :
+        // la balle part de là, au pic, pas de la main au repos.
+        var aim0 = Ballistic(left.HoldPosition, target.GlobalPosition, 13f) ?? Vector3.Zero;
+        var toTarget = Ballistic(left.HoldPosition + aim0 * (10.5f / 72f), target.GlobalPosition, 13f);
         Check(toTarget != null, "trajectoire vers la cible calculable");
         await Throw(left, L.SimLeft, toTarget ?? new Vector3(5, 2, -8));
         var shot = left.Held == null ? L.Balls[2] : left.Held;
-        GD.Print($"    (cible : vitesse lâchée {shot.LinearVelocity.Length():0.0} m/s, visée {toTarget?.Length():0.0})");
         bool hit = await WaitFor(() => target.Hits > hitsBefore, 2.5f);
         if (!hit) GD.Print($"    (raté : balle en {shot.GlobalPosition}, cible en {target.GlobalPosition})");
         Check(hit, "toucher une cible");
@@ -295,7 +302,7 @@ public partial class SelfTest : Node
         fast.Launch(new Vector3(0, 0, -25f), Vector3.Zero, Ball.By.Nobody, Lancer.Now);
         await Frames(14); // environ 0,2 s
         float horiz = new Vector2(fast.LinearVelocity.X, fast.LinearVelocity.Z).Length();
-        Check(horiz < 24.5f && horiz > 23f, $"traînée de l'air : 25 m/s → {horiz:0.0} m/s en 0,2 s");
+        Check(horiz < 24.5f && horiz > 23.5f, $"traînée de l'air : 25 m/s → {horiz:0.0} m/s en 0,2 s (ballon à panneaux, Cd 0,25 à cette vitesse)");
 
         // 12. Tir à 38 m/s dans le mur du fond puis dans le sol : la balle ne traverse pas (pas de détection continue).
         var bullet = L.Balls[2];
@@ -306,6 +313,29 @@ public partial class SelfTest : Node
         var bp = bullet.GlobalPosition;
         bool inside = bp.Z > Room.Back && bp.Z < Room.Front && bp.Y > 0f && Mathf.Abs(bp.X) < Room.HalfWidth;
         Check(inside, $"tir à 38 m/s dans le mur : la balle reste dans la salle ({bp.X:0.0}; {bp.Y:0.0}; {bp.Z:0.0})");
+
+        // 13. But de handball : un tir vers la lucarne gauche entre, et la zone est bien nommée.
+        string scored = "";
+        void OnScored(Ball b, Vector3 at, string text) => scored = text;
+        L.Goal.Scored += OnScored;
+        var shooter = L.Balls[2];
+        var shotFrom = new Vector3(-0.5f, 1.8f, -2f);
+        var corner = L.Goal.ToGlobal(new Vector3(-1.2f, 1.75f, 0f));
+        shooter.Reset(shotFrom);
+        await Frames(1);
+        var shotV = Ballistic(shotFrom, corner, 22f) ?? new Vector3(0, 0, -22f);
+        int goalsBefore = L.Goal.Goals;
+        shooter.Launch(shotV, VrHand.ThrowSpin(shotV, Vector3.Zero, Vector3.Zero), Ball.By.Player, Lancer.Now);
+        await WaitFor(() => L.Goal.Goals > goalsBefore, 1.5f);
+        L.Goal.Scored -= OnScored;
+        Check(L.Goal.Goals > goalsBefore && scored.Contains("lucarne gauche"), $"tir dans la lucarne gauche du but : « {scored} »");
+        // Tir à côté : pas de but.
+        shooter.Reset(shotFrom);
+        await Frames(1);
+        goalsBefore = L.Goal.Goals;
+        shooter.Launch(Ballistic(shotFrom, L.Goal.ToGlobal(new Vector3(2.2f, 1f, 0f)), 22f) ?? Vector3.Zero, Vector3.Zero, Ball.By.Player, Lancer.Now);
+        await Seconds(0.8f);
+        Check(L.Goal.Goals == goalsBefore, "tir à côté du poteau : pas de but");
         L.ResetBalls();
         await Frames(2);
 
@@ -315,7 +345,28 @@ public partial class SelfTest : Node
     int PassCount() => L.Passes;
 
     /// <summary>Trajectoire tendue à cette vitesse, air compris (sans effet).</summary>
-    static Vector3? Ballistic(Vector3 from, Vector3 to, float speed) => BallFlight.SolveSpeed(from, to, speed, Vector3.Zero);
+    static Vector3? Ballistic(Vector3 from, Vector3 to, float speed) => BallFlight.SolveThrow(from, to, speed);
+
+    /// <summary>Calculs purs : vitesses de la manette ramenées dans la salle, rotation par orientations, zones du but.</summary>
+    void PureMath()
+    {
+        // Origine tournée de 90° et recentrage tourné de 90° : une vitesse brute vers -Z doit sortir vers +Z dans la salle.
+        var origin = new Basis(Vector3.Up, Mathf.Pi / 2f);
+        var reference = new Basis(Vector3.Up, Mathf.Pi / 2f);
+        var v = VrHand.PointVelocity(new Vector3(0, 0, -2f), Vector3.Zero, origin, reference, Vector3.Zero, Vector3.Zero, 1f, out _);
+        Check(v.DistanceTo(new Vector3(0, 0, 2f)) < 1e-3f, $"vitesse des capteurs tournée comme la pose ({v.X:0.0}; {v.Y:0.0}; {v.Z:0.0})");
+        // Rotation de la main de 10 rad/s autour de la verticale, balle à 10 cm devant la manette : 1 m/s de côté en plus.
+        var lever = VrHand.PointVelocity(Vector3.Zero, new Vector3(0, 10f, 0), Basis.Identity, Basis.Identity, new Vector3(0, 0, -0.1f), Vector3.Zero, 1f, out var w);
+        Check(lever.DistanceTo(new Vector3(-1f, 0, 0)) < 1e-3f && w.DistanceTo(new Vector3(0, 10f, 0)) < 1e-3f, "bras de levier : la rotation de la main entraîne la balle");
+        var av = VrHand.AngularVelocity(Basis.Identity, new Basis(Vector3.Right, 0.1f), 0.01f);
+        Check(av.DistanceTo(new Vector3(10f, 0, 0)) < 0.05f, $"rotation déduite des orientations ({av.X:0.0} rad/s pour 10)");
+        // Rétro : pour une balle vers -Z, la rotation va vers +X, et Magnus la pousse vers le haut.
+        var spin = VrHand.ThrowSpin(new Vector3(0, 0, -15f), Vector3.Zero, Vector3.Forward);
+        var lift = BallFlight.AirForce(new Vector3(0, 0, -15f), spin);
+        Check(spin.X > 0f && lift.Y > 0f, $"effet rétro : le ballon est porté ({lift.Y:0.00} N)");
+        Check(Goal.Zone(new Vector3(-1.2f, 1.8f, 0)) == "lucarne gauche" && Goal.Zone(new Vector3(1.2f, 0.2f, 0)) == "à ras de terre à droite",
+            "zones du but : lucarne, ras de terre, gauche et droite vus du tireur");
+    }
 
     void Estimator()
     {
@@ -426,6 +477,27 @@ public partial class SelfTest : Node
         L.Eye.GlobalPosition = new Vector3(0, 1.62f, 0.05f);
         L.Eye.LookAt(new Vector3(-1.2f, 1.45f, -1.35f), Vector3.Up);
         await Save(dir, "07-aide.png");
+
+        // 9. Tir de la main droite dans la lucarne gauche du but, vu du côté du but.
+        var right9 = L.RightHand;
+        L.ResetBalls();
+        await Frames(3);
+        L.SimRight.GlobalPosition = L.Balls[0].GlobalPosition + new Vector3(0f, 0.06f, 0.04f);
+        right9.SimGrip = 1f;
+        await WaitFor(() => right9.Held != null, 1f);
+        L.SimRight.GlobalPosition = new Vector3(0.3f, 1.6f, -0.1f);
+        await Seconds(0.3f);
+        var lucarne = L.Goal.ToGlobal(new Vector3(-1.1f, 1.7f, 0f));
+        var g0 = Ballistic(right9.HoldPosition, lucarne, 22f) ?? new Vector3(-6f, 1f, -21f);
+        var g1 = Ballistic(right9.HoldPosition + g0 * (10.5f / 72f), lucarne, 22f) ?? g0;
+        await Throw(right9, L.SimRight, g1);
+        await Seconds(0.5f);
+        L.SimRight.GlobalPosition = new Vector3(0.24f, 1.18f, -0.38f);
+        L.Eye.GlobalPosition = new Vector3(0.6f, 1.7f, -6.2f);
+        L.Eye.LookAt(new Vector3(-2.4f, 1.0f, -11f), Vector3.Up);
+        await Save(dir, "09-but.png");
+
+        L.Eye.GlobalPosition = new Vector3(0, 1.62f, 0.05f);
         L.Eye.LookAt(new Vector3(1.2f, 1.45f, -1.35f), Vector3.Up);
         await Save(dir, "08-mesures.png");
     }

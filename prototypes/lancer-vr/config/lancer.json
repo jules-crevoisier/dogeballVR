@@ -10,7 +10,7 @@
     "vitesseMax": 40.0,
     "aideVisee": 0.0,
     "angleAideDegres": 14.0,
-    "reculPicMs": 80
+    "reculPicMs": 130
   },
   "prise": {
     "seuilSerre": 0.6,
@@ -31,7 +31,7 @@
   "partenaire": {
     "distance": 6.0,
     "delaiRenvoi": 0.8,
-    "vitesseRenvoi": 7.0,
+    "vitesseRenvoi": 11.0,
     "rayonAttrape": 1.0,
     "passes": 0
   },
@@ -42,9 +42,15 @@
     "frottement": 0.85,
     "gravite": 1.0,
     "trainee": 0.47,
+    "traineeRapide": 0.25,
+    "traineeRapideDe": 12.0,
+    "traineeRapideA": 18.0,
+    "portanceMax": 0.45,
     "densiteAir": 1.2,
     "effetMagnus": 1.0,
-    "effetDeLaMain": 1.0,
+    "effetDeLaMain": 0.0,
+    "retroToursParSeconde": 2.5,
+    "effetAvantBras": 0.4,
     "rebondSurLaMain": 0.5
   }
 }

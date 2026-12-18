@@ -30,6 +30,8 @@ public partial class Lancer : Node3D
     public Camera3D Eye { get; private set; } = null!;
     /// <summary>Supports des mains simulées (sans casque) : le test les déplace.</summary>
     public Node3D SimLeft = null!, SimRight = null!;
+    /// <summary>But de handball au fond de la salle.</summary>
+    public Goal Goal = null!;
 
     XROrigin3D origin = null!;
     public XROrigin3D Origin => origin;
@@ -229,14 +231,13 @@ public partial class Lancer : Node3D
         {
             (new Vector3(-3.4f, 1.5f, -6.5f), 0.55f),
             (new Vector3(3.4f, 1.1f, -5.0f), 0.5f),
-            (new Vector3(-1.6f, 2.4f, -10.5f), 0.7f),
         })
         {
             var facing = (new Vector3(0, 1.3f, 0) - pos).Normalized();
             var t = Target.Create(pos, facing, r);
             AddChild(t);
             Targets.Add(t);
-            t.Struck += (_, _, off) => { targetHits++; lastThrowNote = off < 0.08f ? "En plein centre !" : $"Cible touchée à {off * 100:0} cm du centre"; };
+            t.Struck += (_, _, off) => { targetHits++; lastThrowNote = off < 0.08f ? "en plein centre !" : $"{off * 100:0} cm du centre"; };
             // Pied de la cible
             AddChild(new MeshInstance3D
             {
@@ -267,6 +268,11 @@ public partial class Lancer : Node3D
         help.LookAt(new Vector3(0, 1.45f, 0), Vector3.Up, true);
 
         // Tableau des mesures, devant à droite.
+        // But de handball au fond, à gauche du partenaire (ligne à 11 m, filet contre le mur du fond).
+        Goal = Goal.Create(new Vector3(-2.2f, 0f, -11f));
+        AddChild(Goal);
+        Goal.Scored += (b, at, text) => { lastThrowNote = ""; trace.MarkGoal(b, at, b.LinearVelocity.Normalized(), text); };
+
         var board = Board(new Vector3(1.2f, 1.45f, -1.35f), 0.82f, 0.56f);
         stats = Label("", new Vector3(-0.38f, 0.25f, 0.012f), 30, HorizontalAlignment.Left, VerticalAlignment.Top);
         board.AddChild(stats);
@@ -344,8 +350,8 @@ public partial class Lancer : Node3D
             $"Dernier lancer : {lastSpeed * 3.6f:0} km/h\n" +
             $"Record : {bestSpeed * 3.6f:0} km/h\n" +
             $"{lastShot}\n" +
-            $"{(trace.Impact.Length > 0 ? trace.Impact : lastThrowNote)}\n\n" +
-            $"Lancers : {throws}    Cibles : {targetHits}\n" +
+            $"{trace.Impact}{(lastThrowNote.Length > 1 ? " · " + lastThrowNote : "")}\n\n" +
+            $"Lancers : {throws}    Buts : {Goal.Goals}    Cibles : {targetHits}\n" +
             $"Passes réussies : {passes}\n" +
             $"Attrapées : {catches} sur {catchTries}\n" +
             lastPass + "\n\n" +
@@ -366,7 +372,7 @@ public partial class Lancer : Node3D
         float side = flat.LengthSquared() > 1e-4f ? Mathf.RadToDeg(HeadForward.SignedAngleTo(flat.Normalized(), Vector3.Down)) : 0f;
         float rps = hand.LastSpin.Length() / Mathf.Tau;
         lastShot = $"Angle {angle:+0;-0}°, {(Mathf.Abs(side) < 1f ? "droit devant" : side > 0 ? $"{side:0}° à droite" : $"{-side:0}° à gauche")}\n" +
-            $"Effet {rps:0.0} tr/s · main au pic {hand.LastPeakHandSpeed * 3.6f:0} km/h";
+            $"Effet {rps:0.0} tr/s · main au pic {hand.LastPeakHandSpeed * 3.6f:0} km/h · lâcher +{hand.LastPeakDelayMs:0} ms";
         trace.Start(ball, Now);
     }
 
@@ -446,7 +452,7 @@ public partial class Lancer : Node3D
         if (flatV.LengthSquared() < 1e-4f) return v;
         Vector3? best = null;
         float bestAngle = Tuning.AimAssistDegrees;
-        var points = Targets.Select(t => t.GlobalPosition).Append(Partner.ChestPoint);
+        var points = Targets.Select(t => t.GlobalPosition).Append(Partner.ChestPoint).Append(Goal.ToGlobal(new Vector3(0, Goal.Height / 2f, 0)));
         foreach (var p in points)
         {
             var to = new Vector3(p.X - from.X, 0, p.Z - from.Z);
@@ -461,7 +467,7 @@ public partial class Lancer : Node3D
     }
 
     /// <summary>Trajectoire tendue à cette vitesse, air compris (sans effet).</summary>
-    static Vector3? Ballistic(Vector3 from, Vector3 to, float speed) => BallFlight.SolveSpeed(from, to, speed, Vector3.Zero);
+    static Vector3? Ballistic(Vector3 from, Vector3 to, float speed) => BallFlight.SolveThrow(from, to, speed);
 
     public void PlayAt(AudioStream stream, Vector3 pos, float db)
     {

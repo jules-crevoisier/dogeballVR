@@ -53,7 +53,11 @@ public partial class Ball : RigidBody3D
         // L'air est calculé à part (BallFlight : traînée et effet) : pas d'amortissement linéaire du moteur.
         LinearDamp = 0f;
         LinearDampMode = DampMode.Replace;
-        AngularDamp = 0.3f; // la rotation s'use (air, et surtout roulement au sol)
+        // La rotation s'use très peu en vol ; au sol, c'est la résistance au roulement (plus bas) qui arrête la balle.
+        AngularDampMode = DampMode.Replace;
+        AngularDamp = 0.05f;
+        // Un ballon de hand est une coque (2/3·m·r²), pas une boule pleine (2/5) : compte pour l'effet gardé au rebond.
+        Inertia = Vector3.One * (2f / 3f) * Tuning.BallMass * Tuning.BallRadius * Tuning.BallRadius;
         PhysicsMaterialOverride = new PhysicsMaterial { Bounce = Tuning.BallBounce, Friction = Tuning.BallFriction, Rough = false };
         AddChild(new CollisionShape3D { Shape = new SphereShape3D { Radius = Tuning.BallRadius } });
 
@@ -91,11 +95,67 @@ public partial class Ball : RigidBody3D
         trail.Feed(GlobalPosition, Mode == State.Free ? LinearVelocity.Length() : 0f, (float)delta);
     }
 
+    /// <summary>Dernier contact rapide repéré par le balayage : point de contact sur le ballon et instant.</summary>
+    public Vector3 SweepImpact { get; private set; }
+    public double SweepImpactAt { get; private set; } = -10;
+
+    Vector3 nudge;
+    int nudgeLeft, nudgeTotal;
+    SphereShape3D? sweepShape;
+
+    /// <summary>Décale la balle en vol de <paramref name="shift"/>, réparti sur <paramref name="frames"/> images.</summary>
+    public void Nudge(Vector3 shift, int frames)
+    {
+        nudge = shift;
+        nudgeTotal = nudgeLeft = Mathf.Max(1, frames);
+    }
+
     public override void _PhysicsProcess(double delta)
     {
         PreviousPosition = GlobalPosition;
+        if (Mode != State.Free || Freeze) { nudgeLeft = 0; return; }
+        if (nudgeLeft > 0) { GlobalPosition += nudge / nudgeTotal; nudgeLeft--; }
+        if (Sleeping) return;
+        float dt = (float)delta;
+        Sweep(dt);
+        RollingResistance(dt);
         // Traînée et effet, appliqués au prochain pas de la physique.
-        if (Mode == State.Free && !Freeze && !Sleeping) ApplyCentralForce(BallFlight.AirForce(LinearVelocity, AngularVelocity));
+        ApplyCentralForce(BallFlight.AirForce(LinearVelocity, AngularVelocity));
+    }
+
+    /// <summary>
+    /// Balayage manuel : à plus de 8 cm par pas, la balle est avancée jusqu'au contact si un obstacle est sur sa route.
+    /// Le moteur fait alors le rebond sans enfoncement, donc sans perte (la détection continue de Godot 4.3, elle,
+    /// mange ~40 % de la hauteur de rebond). Les cibles et les poteaux, fins, ne sont pas traversés.
+    /// </summary>
+    void Sweep(float dt)
+    {
+        var motion = LinearVelocity * dt;
+        if (motion.Length() < 0.08f) return;
+        sweepShape ??= new SphereShape3D { Radius = Tuning.BallRadius };
+        var query = new PhysicsShapeQueryParameters3D
+        {
+            Shape = sweepShape, Transform = GlobalTransform, Motion = motion, CollisionMask = CollisionMask,
+            Exclude = new Godot.Collections.Array<Rid> { GetRid() },
+        };
+        var r = GetWorld3D().DirectSpaceState.CastMotion(query);
+        if (r.Length < 2 || r[0] >= 1f || r[0] <= 0.001f) return;
+        GlobalPosition += motion * r[0];
+        SweepImpact = GlobalPosition + motion.Normalized() * Tuning.BallRadius;
+        SweepImpactAt = Lancer.Now;
+    }
+
+    /// <summary>Au sol, la balle qui roule ralentit (environ 0,4 m/s², parquet de salle).</summary>
+    void RollingResistance(float dt)
+    {
+        var v = LinearVelocity;
+        if (GlobalPosition.Y > Tuning.BallRadius + 0.01f || Mathf.Abs(v.Y) > 0.3f) return;
+        var h = new Vector3(v.X, 0f, v.Z);
+        float sp = h.Length();
+        if (sp < 1e-3f) return;
+        float k = Mathf.Max(0f, sp - 0.4f * dt) / sp;
+        LinearVelocity = h * k + new Vector3(0f, v.Y, 0f);
+        AngularVelocity *= k;
     }
 
     /// <summary>Appelé par la main à chaque image pendant le rappel. Vrai quand la balle est arrivée.</summary>

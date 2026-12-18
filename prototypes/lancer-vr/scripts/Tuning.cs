@@ -14,7 +14,7 @@ public static class Tuning
     /// </summary>
     public static int Method = 3;
     public const int MethodCount = 4;
-    public static float ReleaseLookbackMs = 80f;
+    public static float ReleaseLookbackMs = 130f;
     public static float RegressionMs = 100f;
     public static float PeakWindowMs = 110f;
     public static float SmoothMs = 40f;
@@ -43,7 +43,7 @@ public static class Tuning
     // Partenaire
     public static float PartnerDistance = 6f;
     public static float PartnerDelay = 0.8f;
-    public static float PartnerSpeed = 7f;
+    public static float PartnerSpeed = 11f;
     public static float PartnerCatchRadius = 1f;
     /// <summary>0 = passes droites, 1 = variées (gauche, droite, haut, bas), 2 = en cloche.</summary>
     public static int PartnerPasses;
@@ -56,13 +56,28 @@ public static class Tuning
     public static float BallBounce = 0.7f;
     public static float BallFriction = 0.85f;
     public static float Gravity = 1f;
-    /// <summary>Coefficient de traînée d'une sphère à cette vitesse (environ 0,47) ; 0 = pas d'air.</summary>
+    /// <summary>
+    /// Coefficient de traînée du ballon à vitesse lente (sphère, environ 0,47). Au-delà de <see cref="DragFastFrom"/> m/s
+    /// l'écoulement devient turbulent (crise de traînée, Re ≈ 3·10⁵ pour 19 cm) et il descend jusqu'à
+    /// <see cref="DragFast"/> à <see cref="DragFastTo"/> m/s (mesures sur ballons à panneaux, NASA : 0,25). 0 = pas d'air.
+    /// </summary>
     public static float Drag = 0.47f;
+    public static float DragFast = 0.25f;
+    public static float DragFastFrom = 12f;
+    public static float DragFastTo = 18f;
     public static float AirDensity = 1.2f;
-    /// <summary>Force de Magnus (effet) : 1 = coefficient de portance égal au paramètre de rotation rω/v ; 0 = pas d'effet.</summary>
+    /// <summary>Force de Magnus (effet) : facteur sur le coefficient de portance mesuré CL = 1,15·S^0,83 (S = rω/v), plafonné à <see cref="LiftMax"/>. 0 = pas d'effet.</summary>
     public static float Magnus = 1f;
-    /// <summary>Part de la rotation de la main (poignet) transmise au ballon au lâcher.</summary>
-    public static float SpinFromHand = 1f;
+    public static float LiftMax = 0.45f;
+    /// <summary>
+    /// Rétro naturel au lâcher (tours par seconde) : la balle roule au bout des doigts et part avec un effet rétro,
+    /// dans tous les lancers à une main (comme la balle rapide au baseball).
+    /// </summary>
+    public static float BackspinRevs = 2.5f;
+    /// <summary>Part de la rotation de l'avant-bras (prosupination, autour de son axe) transmise au ballon : effet de côté, « dreher ».</summary>
+    public static float ForearmSpin = 0.4f;
+    /// <summary>Part de toute la rotation de la main transmise au ballon (0 : elle donnerait du lift aux tirs bras armé).</summary>
+    public static float SpinFromHand = 0f;
     /// <summary>Restitution d'un ballon qui heurte une main sans être attrapé (la main est molle).</summary>
     public static float HandBounce = 0.5f;
 
@@ -115,6 +130,12 @@ public static class Tuning
         BallFriction = F(b, "frottement", BallFriction);
         Gravity = F(b, "gravite", Gravity);
         Drag = F(b, "trainee", Drag);
+        DragFast = F(b, "traineeRapide", DragFast);
+        DragFastFrom = F(b, "traineeRapideDe", DragFastFrom);
+        DragFastTo = F(b, "traineeRapideA", DragFastTo);
+        LiftMax = F(b, "portanceMax", LiftMax);
+        BackspinRevs = F(b, "retroToursParSeconde", BackspinRevs);
+        ForearmSpin = F(b, "effetAvantBras", ForearmSpin);
         AirDensity = F(b, "densiteAir", AirDensity);
         Magnus = F(b, "effetMagnus", Magnus);
         SpinFromHand = F(b, "effetDeLaMain", SpinFromHand);
@@ -122,7 +143,7 @@ public static class Tuning
     }
 
     const string UserPath = "user://reglages-lancer.json";
-    const int UserVersion = 2;
+    const int UserVersion = 3;
 
     /// <summary>Surface frontale du ballon (m²).</summary>
     public static float BallArea => Mathf.Pi * BallRadius * BallRadius;
