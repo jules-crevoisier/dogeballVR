@@ -3,7 +3,7 @@
   "lancer": {
     "vitesseMin": 1.2,
     "vitesseMax": 40.0,
-    "reculPicMs": 130
+    "reculPicMs": 200
   },
   "prise": {
     "seuilSerre": 0.6,

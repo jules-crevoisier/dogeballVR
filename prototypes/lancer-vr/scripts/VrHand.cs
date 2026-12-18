@@ -375,6 +375,7 @@ public partial class VrHand : Node3D
         else if (closed && pendingGrab && now >= cannotGrabUntil) OnClose(now);
         if (!closed) pendingGrab = false;
         if (!closed && wasClosed) OnOpen(now);
+        else if (releasePending && held != null) { releasePending = false; OnOpen(now, deferred: true); }
 
         if (pulling != null)
         {
@@ -510,9 +511,16 @@ public partial class VrHand : Node3D
         }
     }
 
-    void OnOpen(double now)
+    bool releasePending;
+
+    void OnOpen(double now, bool deferred = false)
     {
         if (held == null) return;
+        // Main ouverte pile au pic (ou encore en accélération) : le pic serait la dernière image, sans voisin plus récent,
+        // et le plan du geste en retard d'une image et demie. On garde la balle une image de plus (14 ms) pour avoir ce
+        // voisin ; la balle repart quand même du point et à la vitesse du pic (recalage plus bas).
+        if (!deferred && !trackingLost && PeakIsNewest(now)) { releasePending = true; return; }
+        releasePending = false;
         var ball = held;
         held = null;
         // Physique pure : la balle part avec la vitesse et la rotation de la main au pic du geste (capteurs de la manette,
@@ -543,7 +551,7 @@ public partial class VrHand : Node3D
             {
                 float dt = (float)(now - peakAt);
                 var shift = BallFlight.Simulate(peakPos, v, spin, dt) - ball.GlobalPosition;
-                if (shift.Length() > 1.5f) shift = shift.Normalized() * 1.5f;
+                if (shift.Length() > 3f) shift = shift.Normalized() * 3f; // le recalage est balayé : il s'arrête devant un obstacle
                 ball.Nudge(shift, 3);
             }
             ball.ThrowOrigin = peakPos; // point de départ réel (mesures, trace)
@@ -586,6 +594,9 @@ public partial class VrHand : Node3D
 
     Vector3 lastPlaneNormal;
 
+    bool PeakIsNewest(double now) =>
+        FindPeak(motionT, motionV, motionHead, motionN, now, Tuning.ReleaseLookbackMs, out _, out _, out _) == (motionHead - 1 + MotionSize) % MotionSize;
+
     /// <summary>Le pic du fouetté parmi les mouvements notés dans les <paramref name="windowMs"/> dernières ms (voir <see cref="FindPeak"/>).</summary>
     Vector3 PeakMotion(double now, float windowMs, out Vector3 spin, out double at, out Vector3 pos)
     {
@@ -624,7 +635,8 @@ public partial class VrHand : Node3D
         if (best < 0) return -1;
         velocity = v[best];
         if (w != null) spin = w[best];
-        bool hasNewer = bestAge >= 1, hasOlder = bestAge + 1 < n;
+        // Voisins pris dans tout le tampon, même hors fenêtre : un pic au bord de la fenêtre garde son plan du geste.
+        bool hasNewer = bestAge >= 1, hasOlder = bestAge + 1 < count;
         int newer = (best + 1) % size, older = (best - 1 + size) % size;
         if (hasNewer && hasOlder)
         {
@@ -642,7 +654,7 @@ public partial class VrHand : Node3D
         else if (hasOlder)
         {
             int older2 = (best - 2 + size) % size;
-            planeNormal = bestAge + 2 < n ? v[older2].Cross(v[best]) : v[older].Cross(v[best]);
+            planeNormal = bestAge + 2 < count ? v[older2].Cross(v[best]) : v[older].Cross(v[best]);
         }
         // Normale valable seulement si le geste tourne vraiment (sinon direction mal définie).
         float scale = v[best].LengthSquared();

@@ -6,7 +6,7 @@ namespace LancerVR;
 public static class Tuning
 {
     // Lancer
-    public static float ReleaseLookbackMs = 130f;
+    public static float ReleaseLookbackMs = 200f;
     public static float MinThrowSpeed = 1.2f;
     public static float MaxThrowSpeed = 40f;
 

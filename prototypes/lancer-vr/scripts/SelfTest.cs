@@ -439,7 +439,7 @@ public partial class SelfTest : Node
         Check(spin.DistanceTo(new Vector3(0f, 3f, -20f)) < 1e-3f, $"effet donné par la main : vrille et latéral gardés ({spin.X:0}; {spin.Y:0}; {spin.Z:0})");
         // Bras rigide de 70 cm qui fouette à 20 m/s par-dessus, à 3/4 et à la hanche : la rotation du bras ne donne
         // aucun effet au ballon, quel que soit le plan du geste ; et la direction au pic suit la tangente de l'arc.
-        foreach (var (name, tilt, last) in new[] { ("par-dessus", 90f, 3), ("à 3/4", 45f, 3), ("à la hanche", 0f, 3), ("par-dessus, lâché au pic", 90f, 0) })
+        foreach (var (name, tilt, last) in new[] { ("par-dessus", 90f, 3), ("à 3/4", 45f, 3), ("à la hanche", 0f, 3), ("par-dessus, lâché au pic", 90f, 0), ("à la hanche, lâché 125 ms après", 0f, 9), ("à 3/4, lâché 180 ms après", 45f, 13) })
         {
             // Plan du geste : contient l'avant (-Z) et l'axe « haut » tourné autour de -Z de (90 - tilt)°.
             var upAxis = new Basis(Vector3.Forward, Mathf.DegToRad(90f - tilt)) * Vector3.Up;
@@ -451,13 +451,14 @@ public partial class SelfTest : Node
             // Accélération angulaire jusqu'au pic à l'angle 0 (balle au sommet, vitesse vers l'avant), puis freinage.
             for (int f = -14; f <= last; f++)
             {
-                float ang = f / 72f * omega;                         // angle de l'arc à cette image
+                // Armé jusqu'à ~180° derrière, accompagnement qui tourne d'au plus ~90° (bras qui finit vers le bas).
+                float ang = f <= 0 ? -Mathf.Pi * (1f - Mathf.Exp(f / 5f)) : Mathf.Pi / 2f * (1f - Mathf.Exp(-f / 4f));
                 float sp = speed * (1f - Mathf.Abs(f) * 0.03f);       // pic à f = 0
                 var tangent = (Vector3.Forward * Mathf.Cos(ang) - upAxis * Mathf.Sin(ang)).Normalized();
                 tt[head] = (f + 14) / 72.0; vv[head] = tangent * sp; ww[head] = normal * (sp / armR) * -1f;
                 head = (head + 1) % 48; cnt++; now = tt[(head + 47) % 48];
             }
-            VrHand.FindPeak(tt, vv, head, cnt, now, 130f, out var pv, out var pw, out var pn, ww);
+            VrHand.FindPeak(tt, vv, head, cnt, now, Tuning.ReleaseLookbackMs, out var pv, out var pw, out var pn, ww);
             var given = VrHand.ThrowSpin(pv, pw, pn);
             float angErr = Mathf.RadToDeg(pv.AngleTo(Vector3.Forward));
             Check(given.Length() / Mathf.Tau < 0.5f && angErr < 3f,
