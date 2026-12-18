@@ -25,7 +25,8 @@ public partial class Ball : RigidBody3D
     ShaderMaterial material = null!;
     AudioStreamPlayer3D voice = null!;
     BallTrail trail = null!;
-    float highlight, highlightTarget;
+    float highlight, highlightTarget, shownHighlight = -1f;
+    static readonly StringName ParamHighlight = "highlight";
     double lastBump;
 
     // Attirée vers la main
@@ -84,7 +85,7 @@ public partial class Ball : RigidBody3D
     {
         highlight = Mathf.MoveToward(highlight, highlightTarget, (float)delta * 6f);
         highlightTarget = 0f;
-        material.SetShaderParameter("highlight", highlight);
+        if (!Mathf.IsEqualApprox(highlight, shownHighlight)) { shownHighlight = highlight; material.SetShaderParameter(ParamHighlight, highlight); }
         trail.Feed(GlobalPosition, Mode == State.Free ? LinearVelocity.Length() : 0f, (float)delta);
     }
 
@@ -104,8 +105,16 @@ public partial class Ball : RigidBody3D
         return pullT >= 1f;
     }
 
+    /// <summary>Tenue ou attirée : la balle ne pousse plus rien (elle est déplacée hors de la physique).</summary>
+    void Solid(bool on)
+    {
+        CollisionLayer = on ? 1u : 0u;
+        CollisionMask = on ? 1u : 0u;
+    }
+
     public void StartPull(VrHand hand)
     {
+        Solid(false);
         Mode = State.Pulled;
         Holder = hand;
         Freeze = true;
@@ -116,6 +125,7 @@ public partial class Ball : RigidBody3D
 
     public void TakeBy(VrHand hand)
     {
+        Solid(false);
         Mode = State.Held;
         Holder = hand;
         FreezeMode = FreezeModeEnum.Kinematic;
@@ -126,6 +136,7 @@ public partial class Ball : RigidBody3D
 
     public void TakeByPartner()
     {
+        Solid(false);
         Mode = State.Partner;
         Holder = null;
         FreezeMode = FreezeModeEnum.Kinematic;
@@ -138,6 +149,7 @@ public partial class Ball : RigidBody3D
     /// <summary>Remet la balle libre avec une vitesse (lancer, lâcher, renvoi du partenaire).</summary>
     public void Launch(Vector3 velocity, Vector3 spin, By by, double now)
     {
+        Solid(true);
         Mode = State.Free;
         Holder = null;
         Freeze = false;
@@ -155,6 +167,7 @@ public partial class Ball : RigidBody3D
     public void Reset(Vector3 position)
     {
         Holder?.Forget(this);
+        Solid(true);
         Mode = State.Free;
         Holder = null;
         Freeze = false;

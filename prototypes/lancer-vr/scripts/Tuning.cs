@@ -7,7 +7,7 @@ public static class Tuning
 {
     // Lancer
     public static float Multiplier = 1.3f;
-    /// <summary>0 = droite de régression sur <see cref="RegressionMs"/>, 1 = pic de vitesse lissé.</summary>
+    /// <summary>0 = droite de régression sur <see cref="RegressionMs"/>, 1 = pic de vitesse lissé, 2 = vitesse du casque (runtime OpenXR).</summary>
     public static int Method;
     public static float RegressionMs = 100f;
     public static float PeakWindowMs = 110f;

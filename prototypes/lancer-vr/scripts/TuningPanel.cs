@@ -30,7 +30,7 @@ public partial class TuningPanel : Node3D
     StandardMaterial3D keyMat = null!, keyLit = null!;
     public event Action? Changed;
 
-    static readonly Vector3 KeySize = new(0.075f, 0.05f, 0.025f);
+    static readonly Vector3 KeySize = new(0.08f, 0.06f, 0.025f);
 
     public override void _Ready()
     {
@@ -39,26 +39,26 @@ public partial class TuningPanel : Node3D
 
         var board = new MeshInstance3D
         {
-            Mesh = new BoxMesh { Size = new Vector3(0.62f, 0.5f, 0.02f) },
+            Mesh = new BoxMesh { Size = new Vector3(0.74f, 0.56f, 0.02f) },
             MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.86f, 0.88f, 0.9f), Roughness = 0.8f },
             Position = new Vector3(0, 0, -0.012f),
         };
         AddChild(board);
-        AddChild(Text("RÉGLAGES (appuie du bout du doigt)", new Vector3(0, 0.215f, 0.002f), 15, new Color(0.1f, 0.11f, 0.13f)));
+        AddChild(Text("RÉGLAGES : appuie du bout du doigt", new Vector3(0, 0.245f, 0.002f), 20, new Color(0.1f, 0.11f, 0.13f)));
 
-        AddRow(0.14f, () => $"Puissance ×{Tuning.Multiplier:0.00}",
+        AddRow(0.16f, () => $"Puissance ×{Tuning.Multiplier:0.00}",
             () => Tuning.Multiplier = Mathf.Max(0.6f, Tuning.Multiplier - 0.1f),
             () => Tuning.Multiplier = Mathf.Min(2.5f, Tuning.Multiplier + 0.1f));
-        AddRow(0.065f, () => Tuning.Method == 0 ? $"Calcul : régression {Tuning.RegressionMs:0} ms" : "Calcul : pic de vitesse",
-            () => Tuning.Method = 1 - Tuning.Method,
-            () => Tuning.Method = 1 - Tuning.Method);
+        AddRow(0.075f, () => Tuning.Method switch { 1 => "Calcul : pic de vitesse", 2 => "Calcul : vitesse du casque", _ => $"Calcul : régression {Tuning.RegressionMs:0} ms" },
+            () => Tuning.Method = (Tuning.Method + 2) % 3,
+            () => Tuning.Method = (Tuning.Method + 1) % 3);
         AddRow(-0.01f, () => Tuning.ReleaseDrop > 0f ? $"Lâcher : chute de {Tuning.ReleaseDrop * 100:0} %" : "Lâcher : main ouverte",
             () => Tuning.ReleaseDrop = Mathf.Max(0f, Tuning.ReleaseDrop - 0.1f),
             () => Tuning.ReleaseDrop = Mathf.Min(0.4f, Tuning.ReleaseDrop + 0.1f));
-        AddRow(-0.085f, () => $"Aide à la visée {Tuning.AimAssist * 100:0} %",
+        AddRow(-0.095f, () => $"Aide à la visée {Tuning.AimAssist * 100:0} %",
             () => Tuning.AimAssist = Mathf.Max(0f, Tuning.AimAssist - 0.25f),
             () => Tuning.AimAssist = Mathf.Min(1f, Tuning.AimAssist + 0.25f));
-        AddRow(-0.16f, () => Tuning.PartnerPasses switch { 1 => "Passes reçues : variées", 2 => "Passes reçues : en cloche", _ => "Passes reçues : droites" },
+        AddRow(-0.18f, () => Tuning.PartnerPasses switch { 1 => "Passes reçues : variées", 2 => "Passes reçues : en cloche", _ => "Passes reçues : droites" },
             () => Tuning.PartnerPasses = (Tuning.PartnerPasses + 2) % 3,
             () => Tuning.PartnerPasses = (Tuning.PartnerPasses + 1) % 3);
         Refresh();
@@ -66,11 +66,11 @@ public partial class TuningPanel : Node3D
 
     void AddRow(float y, Func<string> text, Action minus, Action plus)
     {
-        var row = new Row { Text = text, Value = Text("", new Vector3(-0.07f, y, 0.002f), 13, new Color(0.08f, 0.09f, 0.1f)) };
+        var row = new Row { Text = text, Value = Text("", new Vector3(-0.1f, y, 0.002f), 19, new Color(0.08f, 0.09f, 0.1f)) };
         AddChild(row.Value);
         rows.Add(row);
-        AddKey("-", new Vector3(0.17f, y, 0.0125f), minus);
-        AddKey("+", new Vector3(0.255f, y, 0.0125f), plus);
+        AddKey("-", new Vector3(0.2f, y, 0.0125f), minus);
+        AddKey("+", new Vector3(0.29f, y, 0.0125f), plus);
     }
 
     void AddKey(string label, Vector3 pos, Action act)

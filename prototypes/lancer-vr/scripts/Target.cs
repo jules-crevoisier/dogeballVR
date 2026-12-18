@@ -24,7 +24,7 @@ public partial class Target : StaticBody3D
 
     void Build()
     {
-        PhysicsMaterialOverride = new PhysicsMaterial { Bounce = 0.4f };
+        PhysicsMaterialOverride = new PhysicsMaterial { Bounce = 0f };
         var shape = new CylinderShape3D { Radius = Radius, Height = 0.06f };
         AddChild(new CollisionShape3D { Shape = shape, RotationDegrees = new Vector3(90, 0, 0) });
 

@@ -72,6 +72,7 @@ public partial class Partner : Node3D
             case Phase.Cooldown when now - phaseAt > 0.5:
                 phase = Phase.Ready; break;
         }
+        if (ball != null && ball.Mode != Ball.State.Partner) ball = null; // remise en place (A/X) entre-temps
         if (ball != null && phase is Phase.Holding or Phase.WindUp)
         {
             ball.GlobalPosition = handR.GlobalPosition + GlobalBasis * new Vector3(0, 0.02f, Tuning.BallRadius + 0.03f);

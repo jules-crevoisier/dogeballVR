@@ -175,7 +175,9 @@ public partial class SelfTest : Node
         await Frames(2);
         right.SimAx = false;
         await Frames(2);
-        Check(L.Balls[1].GlobalPosition.DistanceTo(new Vector3(-0.45f, Tuning.BallRadius, -0.75f)) < 0.05f, "A/X : les balles reviennent à leur place");
+        var eye = L.Eye.GlobalPosition;
+        Check(L.Balls[1].GlobalPosition.DistanceTo(new Vector3(eye.X - 0.45f, Tuning.BallRadius, eye.Z - 0.75f)) < 0.05f
+            && L.Balls[0].GlobalPosition.DistanceTo(new Vector3(0.42f, 1.0f, -0.55f)) < 0.05f, "A/X : les balles reviennent devant le joueur (et sur le socle)");
 
         GD.Print($"[LancerTest] passes {PassCount() - passesBefore}, cible {target.Hits - hitsBefore}");
     }
@@ -253,10 +255,19 @@ public partial class SelfTest : Node
         L.Eye.GlobalPosition = new Vector3(0.05f, 1.45f, 0.12f);
         L.Eye.LookAt(new Vector3(0, 1.22f, -0.4f), Vector3.Up);
         await Save(dir, "02-mains.png");
-        // 2b. Main droite qui tient la balle, vue de côté (contact paume / balle).
-        L.Eye.GlobalPosition = right.HoldPosition + new Vector3(-0.05f, 0.12f, -0.45f);
-        L.Eye.LookAt(right.HoldPosition + new Vector3(0.04f, 0, 0), Vector3.Up);
-        await Save(dir, "02b-prise.png");
+        // 2b-2d. Main droite qui tient la balle, en gros plan : d'au-dessus, du côté du dos de la main, d'en dessous.
+        var hp = right.HoldPosition;
+        foreach (var (name, off) in new[]
+        {
+            ("02b-tenue-dessus.png", new Vector3(0.02f, 0.26f, 0.22f)),
+            ("02c-tenue-dos.png", new Vector3(0.32f, 0.08f, 0.05f)),
+            ("02d-tenue-dessous.png", new Vector3(0.05f, -0.28f, -0.12f)),
+        })
+        {
+            L.Eye.GlobalPosition = hp + off;
+            L.Eye.LookAt(hp + new Vector3(0.04f, 0, 0), Vector3.Up);
+            await Save(dir, name);
+        }
         left.SimTrigger = 0f; left.SimGrip = 0f;
 
         // 3. Rayon d'attraction vers une balle au sol.
@@ -291,9 +302,9 @@ public partial class SelfTest : Node
         L.Eye.LookAt(new Vector3(0.75f, 1.18f, -0.15f), Vector3.Up);
         await Save(dir, "06-reglages.png");
         L.Eye.GlobalPosition = new Vector3(0, 1.62f, 0.05f);
-        L.Eye.LookAt(new Vector3(-1.25f, 1.5f, -1.9f), Vector3.Up);
+        L.Eye.LookAt(new Vector3(-1.2f, 1.45f, -1.35f), Vector3.Up);
         await Save(dir, "07-aide.png");
-        L.Eye.LookAt(new Vector3(1.25f, 1.5f, -1.9f), Vector3.Up);
+        L.Eye.LookAt(new Vector3(1.2f, 1.45f, -1.35f), Vector3.Up);
         await Save(dir, "08-mesures.png");
     }
 

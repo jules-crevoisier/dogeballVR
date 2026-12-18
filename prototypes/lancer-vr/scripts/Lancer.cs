@@ -29,11 +29,14 @@ public partial class Lancer : Node3D
     public Node3D SimLeft = null!, SimRight = null!;
 
     XROrigin3D origin = null!;
+    public XROrigin3D Origin => origin;
     XRCamera3D xrCamera = null!;
     TuningPanel panel = null!;
     Label3D stats = null!;
     OpenXRInterface? openXr;
     double recenterAt = -1;
+    VrHand[]? hands;
+    double statsAt = -1;
     readonly Vector3[] spawn =
     {
         new(0.42f, 1.0f, -0.55f),   // sur le socle, à droite devant
@@ -56,7 +59,7 @@ public partial class Lancer : Node3D
         Tuning.Load();
         InitXr(); // d'abord : une exception plus loin ne doit pas laisser le casque sur un écran noir
         BuildMaterials();
-        Room.Build(this);
+        Room.Build(this, XrActive);
         BuildPlayer();
         BuildProps();
         BuildBoards();
@@ -118,7 +121,7 @@ public partial class Lancer : Node3D
         };
         CuffMaterial = new StandardMaterial3D
         {
-            AlbedoColor = new Color(0.1f, 0.11f, 0.12f), Metallic = 0.55f, Roughness = 0.38f, CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+            AlbedoColor = new Color(0.1f, 0.11f, 0.12f), Metallic = 0.55f, Roughness = 0.38f,
         };
         BandMaterial = new StandardMaterial3D
         {
@@ -231,7 +234,7 @@ public partial class Lancer : Node3D
     void BuildBoards()
     {
         // Tableau d'aide, devant à gauche.
-        var help = Board(new Vector3(-1.25f, 1.5f, -1.9f), 1.0f, 0.62f);
+        var help = Board(new Vector3(-1.2f, 1.45f, -1.35f), 1.05f, 0.62f);
         help.AddChild(Label(
             "COMMENT JOUER\n\n" +
             "Prendre : serre la poignée (ou la gâchette)\n" +
@@ -243,14 +246,14 @@ public partial class Lancer : Node3D
             "Passe : lance vers le partenaire, il renvoie.\n\n" +
             "A / X : les balles reviennent devant toi\n" +
             "B / Y : le partenaire t'envoie une passe",
-            new Vector3(-0.46f, 0.27f, 0.012f), 21, HorizontalAlignment.Left, VerticalAlignment.Top));
-        help.LookAt(new Vector3(0, 1.5f, 0), Vector3.Up, true);
+            new Vector3(-0.49f, 0.28f, 0.012f), 30, HorizontalAlignment.Left, VerticalAlignment.Top));
+        help.LookAt(new Vector3(0, 1.45f, 0), Vector3.Up, true);
 
         // Tableau des mesures, devant à droite.
-        var board = Board(new Vector3(1.25f, 1.5f, -1.9f), 0.8f, 0.56f);
-        stats = Label("", new Vector3(-0.37f, 0.25f, 0.012f), 21, HorizontalAlignment.Left, VerticalAlignment.Top);
+        var board = Board(new Vector3(1.2f, 1.45f, -1.35f), 0.82f, 0.56f);
+        stats = Label("", new Vector3(-0.38f, 0.25f, 0.012f), 30, HorizontalAlignment.Left, VerticalAlignment.Top);
         board.AddChild(stats);
-        board.LookAt(new Vector3(0, 1.5f, 0), Vector3.Up, true);
+        board.LookAt(new Vector3(0, 1.45f, 0), Vector3.Up, true);
 
         // Réglages à portée de main droite.
         panel = new TuningPanel { Name = "Reglages", Position = new Vector3(0.75f, 1.18f, -0.15f) };
@@ -298,7 +301,7 @@ public partial class Lancer : Node3D
             XRServer.CenterOnHmd(XRServer.RotationMode.ResetButKeepTilt, true);
             GD.Print("[Lancer] Recentré sur le casque");
         }
-        panel.Poke(new[] { LeftHand, RightHand }, Now);
+        panel.Poke(hands ??= new[] { LeftHand, RightHand }, Now);
         foreach (var b in Balls)
             if (b.Mode == Ball.State.Free && (b.GlobalPosition.Y < -2f || b.GlobalPosition.Length() > 40f)) b.Reset(SpawnPoint(Balls.IndexOf(b)));
         UpdateStats();
@@ -306,6 +309,8 @@ public partial class Lancer : Node3D
 
     void UpdateStats()
     {
+        if (Now - statsAt < 0.15) return; // 7 fois par seconde suffit
+        statsAt = Now;
         stats.Text =
             "MESURES\n\n" +
             $"Dernier lancer : {lastSpeed * 3.6f:0} km/h\n" +
@@ -337,12 +342,25 @@ public partial class Lancer : Node3D
     /// <summary>Les trois balles reviennent à leur place, devant le joueur.</summary>
     public void ResetBalls()
     {
-        for (int i = 0; i < Balls.Count; i++) Balls[i].Reset(PlayerFloorPoint(SpawnPoint(i)));
+        for (int i = 0; i < Balls.Count; i++) Balls[i].Reset(i == 0 ? SpawnPoint(0) : PlayerFloorPoint(SpawnPoint(i)));
         lastPass = "Balles revenues";
     }
 
-    /// <summary>Points d'apparition : fixes dans la salle (le recentrage place le joueur à l'origine).</summary>
-    static Vector3 PlayerFloorPoint(Vector3 p) => p;
+    /// <summary>Balles au sol : replacées devant le joueur là où il se tient et dans la direction où il regarde
+    /// (la balle du socle reste sur le socle).</summary>
+    Vector3 PlayerFloorPoint(Vector3 p)
+    {
+        var head = Eye.GlobalPosition;
+        var fwd = -Eye.GlobalBasis.Z; fwd.Y = 0;
+        if (fwd.LengthSquared() < 1e-4f) return p;
+        float yaw = Mathf.Atan2(-fwd.X, -fwd.Z);
+        var q = p.Rotated(Vector3.Up, yaw);
+        var spot = new Vector3(head.X + q.X, p.Y, head.Z + q.Z);
+        // Jamais dans un mur.
+        spot.X = Mathf.Clamp(spot.X, -Room.HalfWidth + 0.3f, Room.HalfWidth - 0.3f);
+        spot.Z = Mathf.Clamp(spot.Z, Room.Back + 0.3f, Room.Front - 0.3f);
+        return spot;
+    }
 
     public Vector3 PlayerChest
     {

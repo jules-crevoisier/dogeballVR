@@ -52,7 +52,16 @@ public partial class VrHand : Node3D
     double closedAt = -10;
     Ball? nearMissBall;
     double nearMissAt = -10;
-    float gripShown, triggerShown, thumbShown, squeezeMax;
+    float gripShown, triggerShown, thumbShown, holdShown, squeezeMax;
+    /// <summary>Pose des doigts sur la balle tenue : « hold » ou « cup » (poses du kit).</summary>
+    public static string HoldPose = "cup"; // « cup » enveloppe mieux un ballon de 18 cm que « hold » (captures comparées)
+
+    // Noms mis en cache : pas d'allocation à chaque image (le ramasse-miettes fait des à-coups au casque).
+    static readonly StringName ActGrip = "grip", ActTrigger = "trigger", ActAx = "ax_button", ActBy = "by_button";
+    static readonly StringName ActStickTouch = "primary_touch", ActAxTouch = "ax_touch", ActByTouch = "by_touch", ActTriggerTouch = "trigger_touch";
+    static readonly StringName ParamGrip = "parameters/Grip/blend_amount", ParamTrigger = "parameters/Trigger/blend_amount";
+    static readonly StringName ParamThumb = "parameters/Thumb/blend_amount", ParamHold = "parameters/Hold/blend_amount";
+    bool byTrigger; // prise faite à la gâchette (poignée non serrée)
     float rearm; // après un lâcher par chute de pression : resserrer franchement pour reprendre
     double cannotGrabUntil;
 
@@ -88,7 +97,7 @@ public partial class VrHand : Node3D
         var cuff = new MeshInstance3D
         {
             Name = "Manchette",
-            Mesh = new CylinderMesh { TopRadius = 1f, BottomRadius = 1.06f, Height = 1f, RadialSegments = 28, Rings = 1, CapTop = false, CapBottom = false },
+            Mesh = new CylinderMesh { TopRadius = 1f, BottomRadius = 1.06f, Height = 1f, RadialSegments = 28, Rings = 1, CapTop = true, CapBottom = true },
             MaterialOverride = Lancer.CuffMaterial,
             Position = Mirror(ModelOffsetLeft + wrist + new Vector3(0f, 0f, 0.032f)),
             Rotation = new Vector3(Mathf.Pi / 2f, 0f, 0f),
@@ -111,6 +120,7 @@ public partial class VrHand : Node3D
         var lib = new AnimationLibrary();
         lib.AddAnimation("Grip", GD.Load<Animation>($"res://assets/hands/anims/{dir}/grip.res"));
         lib.AddAnimation("Grip 5", GD.Load<Animation>($"res://assets/hands/anims/{dir}/grip-5.res"));
+        lib.AddAnimation("Tenue", GD.Load<Animation>($"res://assets/hands/anims/{dir}/{HoldPose}.res"));
         player.AddAnimationLibrary("", lib);
         model.AddChild(player);
         tree = new AnimationTree
@@ -156,7 +166,12 @@ public partial class VrHand : Node3D
         bt.ConnectNode("Grip", 1, "ClosedHand2");
         bt.ConnectNode("Thumb", 0, "Grip");
         bt.ConnectNode("Thumb", 1, "OpenHand2");
-        bt.ConnectNode("output", 0, "Thumb");
+        // Balle en main : pose de tenue du kit (doigts écartés autour d'un objet rond).
+        bt.AddNode("HoldPose", new AnimationNodeAnimation { Animation = "Tenue" }, new Vector2(240, 300));
+        bt.AddNode("Hold", new AnimationNodeBlend2(), new Vector2(480, 20));
+        bt.ConnectNode("Hold", 0, "Thumb");
+        bt.ConnectNode("Hold", 1, "HoldPose");
+        bt.ConnectNode("output", 0, "Hold");
         return bt;
     }
 
@@ -191,24 +206,35 @@ public partial class VrHand : Node3D
         {
             bool tracked = Controller.GetHasTrackingData();
             Visible = tracked;
-            if (!tracked) { grip = 0f; trigger = 0f; }
+            // Suivi perdu (manette hors champ) : on fige tout, la balle reste dans la main.
+            if (!tracked) { beam.Visible = false; return; }
         }
 
         if (axNow && !ax) AxPressed?.Invoke(this);
         if (byNow && !by) ByPressed?.Invoke(this);
         ax = axNow; by = byNow;
 
+        // Prendre : poignée ou gâchette. Lâcher : on suit la commande qui a servi à prendre (la poignée en général) :
+        // un index resté sur la gâchette ne retient pas la balle.
         float squeeze = Mathf.Max(grip, trigger);
         bool wasClosed = closed;
         rearm = Mathf.Min(rearm, squeeze);
-        if (!closed && squeeze >= Mathf.Max(Tuning.GrabOn, rearm + 0.15f)) { closed = true; squeezeMax = squeeze; }
+        if (!closed && squeeze >= Mathf.Max(Tuning.GrabOn, rearm + 0.15f))
+        {
+            closed = true;
+            byTrigger = grip < Tuning.GrabOn;
+            squeezeMax = byTrigger ? trigger : grip;
+        }
         else if (closed)
         {
-            squeezeMax = Mathf.Max(squeezeMax, squeeze);
-            // Lâcher quand la main s'ouvre franchement, ou (balle en main) dès que la pression chute de 20 % depuis son
-            // maximum : avec une prise analogique, la main qui s'ouvre lâche le ballon sans attendre le relâché complet.
-            bool drop = held != null && Tuning.ReleaseDrop > 0f && squeeze < squeezeMax * (1f - Tuning.ReleaseDrop);
-            if (squeeze <= Tuning.GrabOff || drop) { closed = false; rearm = squeeze; }
+            float hold = byTrigger ? trigger : grip;
+            squeezeMax = Mathf.Max(squeezeMax, hold);
+            // Lâcher quand la main s'ouvre franchement, ou (balle en main, bras en mouvement) dès que la pression chute de
+            // 20 % depuis son maximum : la main qui s'ouvre en plein geste lâche le ballon sans attendre le relâché complet.
+            // Main immobile : seul le seuil bas compte (une main qui se détend au repos ne fait pas tomber la balle).
+            bool moving = held != null && estimator.RecentSpeed(0.05) > 1.5f;
+            bool drop = moving && Tuning.ReleaseDrop > 0f && hold < squeezeMax * (1f - Tuning.ReleaseDrop);
+            if (hold <= Tuning.GrabOff || drop) { closed = false; rearm = squeeze; }
         }
 
         if (held != null && (!IsInstanceValid(held) || held.Holder != this)) held = null;
@@ -251,13 +277,13 @@ public partial class VrHand : Node3D
             thumbTouch = SimThumbTouch; triggerTouch = SimTriggerTouch;
             return;
         }
-        grip = Controller.GetFloat("grip");
-        trigger = Controller.GetFloat("trigger");
-        axNow = Controller.IsButtonPressed("ax_button");
-        byNow = Controller.IsButtonPressed("by_button");
-        thumbTouch = Controller.IsButtonPressed("primary_touch") || Controller.IsButtonPressed("ax_touch")
-            || Controller.IsButtonPressed("by_touch") || axNow || byNow;
-        triggerTouch = Controller.IsButtonPressed("trigger_touch") || trigger > 0.05f;
+        grip = Controller.GetFloat(ActGrip);
+        trigger = Controller.GetFloat(ActTrigger);
+        axNow = Controller.IsButtonPressed(ActAx);
+        byNow = Controller.IsButtonPressed(ActBy);
+        thumbTouch = Controller.IsButtonPressed(ActStickTouch) || Controller.IsButtonPressed(ActAxTouch)
+            || Controller.IsButtonPressed(ActByTouch) || axNow || byNow;
+        triggerTouch = Controller.IsButtonPressed(ActTriggerTouch) || trigger > 0.05f;
     }
 
     void OnClose(double now)
@@ -268,7 +294,7 @@ public partial class VrHand : Node3D
         // 1. Balle qui vient de frôler la main ouverte : attrape tardive.
         if (nearMissBall != null && IsInstanceValid(nearMissBall) && nearMissBall.Mode == Ball.State.Free
             && (now - nearMissAt) * 1000.0 <= Tuning.CatchAfterMs
-            && nearMissBall.GlobalPosition.DistanceTo(holdPoint.GlobalPosition) <= Tuning.CatchRadius * 2.5f)
+            && nearMissBall.GlobalPosition.DistanceTo(holdPoint.GlobalPosition) <= 0.8f)
         {
             Take(nearMissBall, now, inFlight: true);
             return;
@@ -284,8 +310,8 @@ public partial class VrHand : Node3D
             return;
         }
 
-        // 3. Balle visée au loin : elle vient dans la main.
-        if (aimed != null && aimed.Mode == Ball.State.Free)
+        // 3. Balle visée au loin : elle vient dans la main (sauf si une balle arrive : on veut l'attraper, pas attirer).
+        if (aimed != null && aimed.Mode == Ball.State.Free && !IncomingBall())
         {
             pulling = aimed;
             aimed.StartPull(this);
@@ -298,7 +324,12 @@ public partial class VrHand : Node3D
         if (held == null) return;
         var ball = held;
         held = null;
-        var hand = Tuning.Method == 1 ? estimator.Estimate(Tuning.PeakWindowMs, Tuning.SmoothMs) : estimator.Regression(Tuning.RegressionMs);
+        var hand = Tuning.Method switch
+        {
+            1 => estimator.Estimate(Tuning.PeakWindowMs, Tuning.SmoothMs),
+            2 => RuntimeVelocity(ball.GlobalPosition) ?? estimator.Regression(Tuning.RegressionMs),
+            _ => estimator.Regression(Tuning.RegressionMs),
+        };
         var v = ThrowEstimator.Shape(hand, Tuning.Multiplier, Tuning.MinThrowSpeed, Tuning.MaxThrowSpeed);
         bool isThrow = v.Length() >= Tuning.MinThrowSpeed;
         if (isThrow && Tuning.AimAssist > 0f) v = Lancer.Instance?.AssistAim(ball.GlobalPosition, v) ?? v;
@@ -312,6 +343,22 @@ public partial class VrHand : Node3D
             Pulse(Mathf.Clamp(v.Length() / 18f, 0.15f, 0.7f), 0.06f);
             Thrown?.Invoke(this, ball, v);
         }
+    }
+
+    /// <summary>
+    /// Vitesse donnée par le casque (centrales inertielles des manettes), ramenée au point de la balle :
+    /// v + ω × (balle − manette). Nulle sans manette (mains simulées) : la régression prend le relais.
+    /// </summary>
+    Vector3? RuntimeVelocity(Vector3 ballPoint)
+    {
+        var pose = Controller?.GetPose();
+        if (pose == null || !pose.HasTrackingData) return null;
+        var origin = Lancer.Instance?.Origin;
+        // Les vitesses du runtime sont dans le repère de l'origine XR.
+        var basis = origin?.GlobalBasis ?? Basis.Identity;
+        var v = basis * pose.LinearVelocity;
+        var w = basis * pose.AngularVelocity;
+        return v + w.Cross(ballPoint - Controller!.GlobalPosition);
     }
 
     /// <summary>Attrape d'une balle en vol : la main doit s'être fermée peu avant le contact (ou juste après, voir OnClose).</summary>
@@ -351,6 +398,20 @@ public partial class VrHand : Node3D
         if (pulling == ball) pulling = null;
     }
 
+    /// <summary>Une balle libre arrive vers la main (plus de 2 m/s, à moins de 4 m, en approche).</summary>
+    bool IncomingBall()
+    {
+        var hp = holdPoint.GlobalPosition;
+        foreach (var b in Ball.All)
+        {
+            if (b.Mode != Ball.State.Free) continue;
+            var v = b.LinearVelocity;
+            var to = hp - b.GlobalPosition;
+            if (v.Length() > 2f && to.Length() < 4f && v.Dot(to) > 0f) return true;
+        }
+        return false;
+    }
+
     Ball? Nearest(float radius)
     {
         Ball? best = null;
@@ -371,7 +432,7 @@ public partial class VrHand : Node3D
     {
         aimed = null;
         beam.Visible = false;
-        if (held != null || pulling != null || !Visible) return;
+        if (held != null || pulling != null || !Visible || IncomingBall()) return;
 
         var near = Nearest(Tuning.NearRadius + Tuning.BallRadius);
         if (near != null) { near.Highlight(1f); return; }
@@ -427,9 +488,11 @@ public partial class VrHand : Node3D
         gripShown = Mathf.MoveToward(gripShown, g, dt * 12f);
         triggerShown = Mathf.MoveToward(triggerShown, t, dt * 12f);
         thumbShown = Mathf.MoveToward(thumbShown, thumb, dt * 8f);
-        tree.Set("parameters/Grip/blend_amount", gripShown);
-        tree.Set("parameters/Trigger/blend_amount", triggerShown);
-        tree.Set("parameters/Thumb/blend_amount", thumbShown);
+        tree.Set(ParamGrip, gripShown);
+        tree.Set(ParamTrigger, triggerShown);
+        tree.Set(ParamThumb, thumbShown);
+        holdShown = Mathf.MoveToward(holdShown, holding ? 1f : 0f, dt * 12f);
+        tree.Set(ParamHold, holdShown);
     }
 
     public void Pulse(float amplitude, float seconds)

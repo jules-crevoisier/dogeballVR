@@ -30,6 +30,18 @@ public sealed class ThrowEstimator
 
     int Index(int i) => (head - count + i + Capacity * 2) % Capacity; // i = 0 : le plus ancien
 
+    /// <summary>Vitesse moyenne (m/s) sur les <paramref name="seconds"/> dernières secondes (main en mouvement ou non).</summary>
+    public float RecentSpeed(double seconds)
+    {
+        if (count < 2) return 0f;
+        int last = count - 1, first = last;
+        double now = times[Index(last)];
+        while (first > 0 && times[Index(first - 1)] >= now - seconds) first--;
+        if (first == last) first = last - 1;
+        double dt = now - times[Index(first)];
+        return dt <= 1e-5 ? 0f : (points[Index(last)] - points[Index(first)]).Length() / (float)dt;
+    }
+
     /// <summary>Vitesse estimée au lâcher (m/s), avant multiplicateur. Zéro sans assez d'échantillons.</summary>
     public Vector3 Estimate(float peakWindowMs, float smoothMs)
     {

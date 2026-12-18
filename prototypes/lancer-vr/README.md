@@ -9,14 +9,16 @@ Avec des manettes Quest (et des sangles de jointures), on peut ramasser, tenir, 
 un ballon de façon naturelle, si :
 - la main affichée suit vraiment les doigts (grip analogique, gâchette, capteurs tactiles), pour voir si on a la balle ;
 - la vitesse du lancer vient du geste réel (point de la balle dans la paume, rotation du poignet comprise) ;
-- le lâcher part dès que la main s'ouvre (chute de 20 % de la pression), pas au relâché complet.
+- le lâcher part dès que la main s'ouvre en plein geste (chute de 20 % de la pression de la poignée), pas au relâché
+  complet ; main immobile, il faut ouvrir franchement (une main qui se détend ne fait pas tomber la balle).
 
 ## Ce qu'il y a dans la salle
 
 - **Deux mains gantées** (gants de Godot XR Tools, CC0), teinte graphite, manchette courte et bande lumineuse cyan
   au poignet, comme les combinaisons des jeux EVA. Doigts animés : le grip ferme majeur, annulaire et auriculaire ;
   la gâchette ferme l'index (posé sur la gâchette : un peu plié, levé : l'index pointe) ; le pouce se lève quand il
-  ne touche ni le stick ni les boutons. Balle en main : la main se referme autour du ballon.
+  ne touche ni le stick ni les boutons (le repose-pouce n'est pas encore lu). Balle en main : pose « cup » du kit, les
+  doigts enveloppent le ballon.
 - **Trois ballons** (18 cm) : un sur un socle à hauteur de main, deux au sol (dont un plus loin, pour l'attirer).
 - **Un partenaire** à 6 m : il attrape les passes (ou ramasse une balle arrêtée près de lui) et renvoie.
 - **Trois cibles** (deux sur les côtés, une haute au fond).
@@ -30,10 +32,10 @@ un ballon de façon naturelle, si :
 | Serrer la poignée (ou la gâchette) près d'une balle | La prendre, même au sol |
 | Viser une balle au loin (rayon bleu) et serrer | Elle vient dans la main |
 | Geste du bras puis ouvrir la main | Lancer |
-| Serrer quand la balle arrive (un peu avant ou juste après) | Attraper |
+| Serrer quand la balle arrive (jusqu'à 0,45 s avant ou 0,18 s après) | Attraper (le rayon s'éteint quand une balle arrive) |
 | Serrer près de la balle tenue par l'autre main | Changer de main |
 | Lancer vers le partenaire | Passe : il la renvoie |
-| A / X | Les balles reviennent à leur place |
+| A / X | Les balles au sol reviennent devant soi, celle du socle sur le socle |
 | B / Y | Le partenaire envoie une passe |
 | Appui long sur le bouton Meta | Recentrer (la salle se replace devant soi) |
 
@@ -41,9 +43,10 @@ Pas de déplacement au stick : on reste sur place, comme à EVA.
 
 ## Réglages
 
-Au casque, sur le tableau de droite (appuyer du bout de l'index) : puissance, calcul de la vitesse (droite de
-régression sur 100 ms, ou pic de vitesse lissé), lâcher (chute de pression, ou main ouverte), aide à la visée
-(0 à 100 %), type de passes reçues (droites, variées, en cloche).
+Au casque, sur le tableau à droite, à portée de main (appuyer du bout de l'index) : puissance, calcul de la vitesse
+(droite de régression sur 100 ms, pic de vitesse lissé, ou vitesse donnée par le casque ramenée au point de la balle),
+lâcher (chute de pression, ou main ouverte), aide à la visée (0 à 100 %), type de passes reçues (droites, variées,
+en cloche). Le tableau des mesures montre la vitesse de chaque lancer en km/h pour comparer.
 
 Tous les réglages sont aussi dans [`config/lancer.json`](config/lancer.json) (rayon de prise, cône du rayon,
 fenêtres d'attrape, distance et vitesse du partenaire, taille et rebond du ballon, gravité).

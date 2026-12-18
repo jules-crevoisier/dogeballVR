@@ -11,7 +11,7 @@ public static class Room
     public const float Back = -12f;
     public const float Height = 4.5f;
 
-    public static void Build(Node3D parent)
+    public static void Build(Node3D parent, bool xr)
     {
         var env = new Environment
         {
@@ -22,7 +22,7 @@ public static class Room
             AmbientLightEnergy = 0.38f,
             TonemapMode = Environment.ToneMapper.Aces,
             TonemapExposure = 1.05f,
-            GlowEnabled = true,
+            GlowEnabled = !xr, // passe de rendu en plus : coupée au casque (Quest 2, 72 i/s)
             GlowIntensity = 0.5f,
             GlowBloom = 0.0f,
             GlowHdrThreshold = 1.1f,
@@ -36,14 +36,14 @@ public static class Room
             LightColor = new Color(1f, 0.97f, 0.92f),
             ShadowEnabled = true,
             DirectionalShadowMode = DirectionalLight3D.ShadowMode.Orthogonal,
-            DirectionalShadowMaxDistance = 18f,
+            DirectionalShadowMaxDistance = 12f,
             ShadowBlur = 1.5f,
             RotationDegrees = new Vector3(-62f, 25f, 0f),
         };
         parent.AddChild(sun);
 
         var body = new StaticBody3D { Name = "Salle" };
-        body.PhysicsMaterialOverride = new PhysicsMaterial { Bounce = 0.35f, Friction = 0.8f };
+        body.PhysicsMaterialOverride = new PhysicsMaterial { Bounce = 0f, Friction = 0.8f }; // Godot additionne les rebonds : celui de la balle suffit
         parent.AddChild(body);
 
         float w = HalfWidth * 2f, d = Front - Back, cz = (Front + Back) / 2f;
