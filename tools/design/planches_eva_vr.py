@@ -16,7 +16,7 @@ def X(x): return ox+(x+W/2)*S
 def Z(z): return oy+(z+H/2)*S
 def rect(x0,z0,x1,z1,fill,stroke=INK,sw=2,extra=""):
     return f'<rect x="{X(x0)}" y="{Z(z0)}" width="{(x1-x0)*S}" height="{(z1-z0)*S}" fill="{fill}" stroke="{stroke}" stroke-width="{sw}" {extra}/>'
-p=head(1040,780,"PLAN — « Les Pans de Bois » (carte = 1 quart du terrain EVA)","vue de dessus · 1 case = 1 m")
+p=head(1040,840,"PLAN — « Les Pans de Bois » (carte = 1 quart du terrain EVA)","vue de dessus · 1 case = 1 m")
 p+=f'<defs><pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="#8a5a3c"/><line x1="0" y1="0" x2="0" y2="8" stroke="#6b432b" stroke-width="3"/></pattern>'
 p+=f'<pattern id="dots" width="10" height="10" patternUnits="userSpaceOnUse"><rect width="10" height="10" fill="#e6dcc7"/><circle cx="5" cy="5" r="1.4" fill="#cdbf9f"/></pattern></defs>'
 p+=rect(-7.5,-4,7.5,4,"url(#dots)",INK,3)
@@ -29,8 +29,15 @@ p+=rect(-7,-3.5,-5.6,3.5,OR,"none",0,'opacity="0.22"')+rect(5.6,-3.5,7,3.5,BL,"n
 for (a,b,c,d) in [(-5.4,-1.1,-5.05,1.1),(5.05,-1.1,5.4,1.1),(-1.6,-0.2,-1.25,1.6),(1.25,-1.6,1.6,0.2)]:
     p+=rect(a,b,c,d,"url(#hatch)",INK,2)
 # étals bas (1 m)
-for (a,b,c,d) in [(-3.4,0.9,-2.0,1.4),(2.0,-1.4,3.4,-0.9),(-1.0,2.4,0.6,2.8),(-0.6,-2.8,1.0,-2.4)]:
+for (a,b,c,d) in [(-3.4,0.9,-2.0,1.4),(2.0,-1.4,3.4,-0.9),(0.0,2.4,1.6,2.8),(-1.6,-2.8,0.0,-2.4)]:
     p+=rect(a,b,c,d,"#f6c26b",INK,2)
+# terrasses (1,2 m) + tuyaux
+p+=rect(0.6,-3.0,3.4,-1.6,"#c98b5a",INK,2)+rect(-3.4,1.6,-0.6,3.0,"#c98b5a",INK,2)
+for (x,z) in [(0.9,-1.9),(-0.9,1.9)]:
+    p+=f'<circle cx="{X(x)}" cy="{Z(z)}" r="15" fill="{PAP}" stroke="{INK}" stroke-width="4"/><circle cx="{X(x)}" cy="{Z(z)}" r="6" fill="{INK}"/>'
+for (x,z) in [(3.1,-2.3),(-3.1,2.3)]:
+    p+=f'<rect x="{X(x)-9}" y="{Z(z)-9}" width="18" height="18" rx="4" fill="{INK}" stroke="{LI}" stroke-width="3"/>'
+p+=f'<path d="M {X(3.1)} {Z(-2.3)} C {X(5)} {Z(0)} {X(-5)} {Z(0)} {X(-3.1)} {Z(2.3)}" fill="none" stroke="{LI}" stroke-width="2" stroke-dasharray="2 6" opacity="0.9"/>'
 # tours (2,4 m) + monte-charges
 p+=rect(-4.6,-2.9,-2.4,-0.7,INK,INK,2)+rect(2.4,0.7,4.6,2.9,INK,INK,2)
 p+=rect(-4.6,-0.7,-3.4,0.5,LI,INK,2)+rect(3.4,-0.5,4.6,0.7,LI,INK,2)
@@ -45,31 +52,35 @@ def plot(x,z,lbl,col="#5fe0c8"):
     s=f'<polygon points="'+" ".join(f"{X(x)+22*math.cos(math.pi/3*k)},{Z(z)+22*math.sin(math.pi/3*k)}" for k in range(6))+f'" fill="{PAP}" stroke="{INK}" stroke-width="2.5"/>'
     s+=f'<circle cx="{X(x)}" cy="{Z(z)}" r="9" fill="#ffffff" stroke="{INK}" stroke-width="2.5"/>'
     return s+T(X(x),Z(z)+40,lbl,12,800,INK,"middle")
-p+=plot(0,0,"COUP D'ENVOI")+plot(-4.2,2.5,"PLOT 15 s")+plot(4.2,-2.5,"PLOT 15 s")
+p+=f'<circle cx="{X(0)}" cy="{Z(0)}" r="20" fill="{INK}" stroke="{LI}" stroke-width="4"/>'+T(X(0),Z(0)+42,"LANCEUR CENTRAL",12,800,INK,"middle")+plot(-4.2,2.5,"PLOT ORANGE")+plot(4.2,-2.5,"PLOT BLEU")
 # caisses surprise sur les tours
 for (x,z) in [(-3.5,-1.8),(3.5,1.8)]:
     p+=f'<rect x="{X(x)-14}" y="{Z(z)-14}" width="28" height="28" fill="{LI}" stroke="{PAP}" stroke-width="3" transform="rotate(45 {X(x)} {Z(z)})"/>'+T(X(x),Z(z)+6,"?",18,900,INK,"middle")
 # joueurs au départ
 for (x,z,c,n) in [(-5.9,-2.2,OR,"A1"),(-5.9,2.2,OR,"A2"),(5.9,2.2,BL,"B1"),(5.9,-2.2,BL,"B2")]:
     p+=f'<circle cx="{X(x)}" cy="{Z(z)}" r="15" fill="{c}" stroke="{INK}" stroke-width="3"/>'+T(X(x),Z(z)+5,n,12,800,PAP,"middle")
+    if n.endswith("1"): p+=f'<circle cx="{X(x)+16}" cy="{Z(z)-14}" r="8" fill="#fff" stroke="{INK}" stroke-width="2.5"/>'
 # cotes
 p+=f'<line x1="{X(-7.5)}" y1="{Z(4)+22}" x2="{X(7.5)}" y2="{Z(4)+22}" stroke="{INK}" stroke-width="2"/>'+T(X(0),Z(4)+40,"15 m (largeur d'un quart, à mesurer à Troyes)",13,700,INK,"middle")
 p+=f'<line x1="{X(-7.5)-22}" y1="{Z(-4)}" x2="{X(-7.5)-22}" y2="{Z(4)}" stroke="{INK}" stroke-width="2"/>'+T(X(-7.5)-30,Z(0),"8 m",13,700,INK,"middle",f'transform="rotate(-90 {X(-7.5)-30} {Z(0)})"')
 # légende
 lx,ly=80,630
 items=[("rect",OR,"Départ équipe orange"),("rect",BL,"Départ équipe bleue"),("hatch","url(#hatch)","Pan de bois, 2,2 m (cache debout)"),("rect","#f6c26b","Étal, 1,2 m (cache accroupi)"),
-       ("rect",INK,"Tour, 2,4 m (cache + perchoir)"),("rect",LI,"Monte-charge (s'accroupir 0,8 s)"),("pass",INK,"Passerelle à 2,4 m (au-dessus du centre)"),("hex","","Plot de balle"),("box",LI,"Caisse surprise (objet)"),("dash","","Limite jouable (alerte forte)"),("alert","","Alerte douce (1 m du bord réel)")]
+       ("rect",INK,"Tour, 2,4 m (cache + perchoir)"),("rect",LI,"Monte-charge (s'accroupir 0,8 s)"),("pass",INK,"Passerelle à 2,4 m (au-dessus du centre)"),("hex","","Plot d'équipe (balle réservée 2 s)"),("box",LI,"Caisse surprise (objet)"),("dash","","Limite jouable (alerte forte)"),("alert","","Alerte douce (1 m du bord réel)"),("rect","#c98b5a","Terrasse, 1,2 m (niveau 1)"),("tube","","Tuyau à joueur (monte d'un niveau)"),("bpipe","","Bouche à balle (reliées)"),("canon","","Lanceur central (balle 3, spéciale)")]
 for k,(kind,c,lbl) in enumerate(items):
     cx=lx+(k%3)*310; cy=ly+(k//3)*30
     if kind=="hex": p+=f'<circle cx="{cx+11}" cy="{cy}" r="10" fill="{PAP}" stroke="{INK}" stroke-width="2.5"/>'
     elif kind=="box": p+=f'<rect x="{cx+3}" y="{cy-8}" width="16" height="16" fill="{LI}" stroke="{INK}" stroke-width="2" transform="rotate(45 {cx+11} {cy})"/>'
+    elif kind=="tube": p+=f'<circle cx="{cx+11}" cy="{cy}" r="10" fill="{PAP}" stroke="{INK}" stroke-width="3"/><circle cx="{cx+11}" cy="{cy}" r="4" fill="{INK}"/>'
+    elif kind=="bpipe": p+=f'<rect x="{cx+3}" y="{cy-8}" width="16" height="16" rx="3" fill="{INK}" stroke="{LI}" stroke-width="3"/>'
+    elif kind=="canon": p+=f'<circle cx="{cx+11}" cy="{cy}" r="10" fill="{INK}" stroke="{LI}" stroke-width="3"/>'
     elif kind=="alert": p+=f'<rect x="{cx}" y="{cy-9}" width="22" height="18" fill="#e8333a" opacity="0.25" stroke="{INK}"/>'
     elif kind=="dash": p+=f'<line x1="{cx}" y1="{cy}" x2="{cx+22}" y2="{cy}" stroke="{INK}" stroke-width="2" stroke-dasharray="5 4"/>'
     elif kind=="pass": p+=f'<rect x="{cx}" y="{cy-6}" width="22" height="12" fill="{INK}" opacity="0.55" stroke="{INK}" stroke-dasharray="5 3"/>'
     else: p+=f'<rect x="{cx}" y="{cy-9}" width="22" height="18" fill="{c}" stroke="{INK}" stroke-width="2" {"opacity=\'0.5\'" if c in (OR,BL) else ""}/>'
     p+=T(cx+30,cy+5,lbl,13,700)
 p+=T(80,108,"Symétrie : rotation de 180° autour du centre. Les 4 joueurs sont TOUS sur cette carte, chacun dans son propre quart réel.",14,600,INK)
-p+=T(80,762,"Une seule balle au coup d'envoi · plots latéraux à 15 s · balle spéciale larguée au centre à 1:00 · caisses surprise sur les tours (20 s).",14,600,INK)
+p+=T(80,822,"Coup d'envoi : une balle dans la main de A1 et B1 (rond blanc), pas de ruée · balle 3 lancée à 15 s · spéciale à 1:00 · caisses sur les tours.",14,600,INK)
 open("plan.svg","w").write(p+"</svg>")
 # ---------- COUPE ----------
 c=head(1040,470,"COUPE — la verticalité sur un sol réel tout plat","vue de côté le long de la passerelle")
@@ -130,9 +141,9 @@ r+=T(50,456,"Avatars : on se traverse (fantômes), translucides à moins de 0,6 
 r+=T(50,480,"Recalage du repère de chaque casque sur le coin de son quart (déjà dans le jeu : 2 gâchettes 2 s, entre les manches).",14,600,INK)
 open("remap.svg","w").write(r+"</svg>")
 # ---------- DEFENSE ----------
-d=head(1040,500,"DÉFENSE — un jeu de timing","plus la balle est forte, plus il faut de touches")
-cards=[("1 MAIN","palier 0-1 · seule à donner la parfaite","grip au bon moment","fenêtre 0,45 / 0,40 s · parfaite 0,20 s",1,0),
-       ("2 MAINS","balle chargée (palier 2+), balle géante","2 grips, mains à moins de 40 cm","fenêtre 0,35 / 0,30 s · parfaite 0,20 s",2,0),
+d=head(1040,500,"DÉFENSE — une parade à recharge","plus la balle est forte, plus il faut de touches")
+cards=[("1 MAIN","palier 0-1 · seule à donner la parfaite","grip au bon moment","fenêtre 0,45 s · parfaite 0,20 s",1,0),
+       ("2 MAINS","balle chargée (palier 2+), balle géante","2 grips, mains à moins de 40 cm","fenêtre 0,45 s · parfaite 0,20 s",2,0),
        ("2 MAINS + 2 GÂCHETTES","balle bombe","2 grips (0,45 s), puis 2 gâchettes 0,5 s","= désamorcée, repart avec 3 s",2,2)]
 for k,(t,b,how,win,hands,trig) in enumerate(cards):
     x=40+k*330; y=96
@@ -147,8 +158,31 @@ for k,(t,b,how,win,hands,trig) in enumerate(cards):
 d+=f'<rect x="40" y="380" width="960" height="92" fill="{INK}"/>'
 d+=T(60,410,"ATTRAPE RÉUSSIE → le lanceur est étourdi 1,2 s (parfaite : 1,7 s) : mains grises, étoiles, ni attrape ni parade.",14,700,PAP)
 d+=T(60,434,"CONTRE : pendant 1,5 s, ton renvoi est verrouillé sur lui et part 20 % plus vite (19 m/s). Bandeau « CONTRE ! » dans le monde, son de foule.",14,700,LI)
-d+=T(60,458,"Raté → bras bloqués 0,6 s après la fenêtre. Balle en main = pas d'attrape. Paume ou bouclier = balle déviée, pas gagnée.",14,700,PAP)
+d+=T(60,458,"Trop tôt → DÉSARMÉ 0,6 s après la fenêtre : plus d'attrape, la balle touche. Balle en main = pas d'attrape. Paume ou bouclier = déviée.",14,700,PAP)
 open("defense.svg","w").write(d+"</svg>")
+# ---------- LANCER ----------
+l=head(1040,430,"LANCER — armer, verrouiller, charger, lâcher","comme Knockout City, avec le bras")
+steps=[("1  ARMER","le bras part en arrière","main derrière les épaules"),("2  VERROUILLER","on regarde l'adversaire","cône de 20°, en vue, moins de 15 m"),("3  CHARGER","on garde le bras armé","+1 palier / 0,5 s, palier 2 en 1 s"),("4  LÂCHER","le geste part vers lui","guidée, puis libre 0,3 s")]
+for k,(t,a,b) in enumerate(steps):
+    x=40+k*245; y=100
+    l+=f'<rect x="{x+5}" y="{y+5}" width="225" height="200" fill="{INK}"/><rect x="{x}" y="{y}" width="225" height="200" fill="#fffaf0" stroke="{INK}" stroke-width="3"/>'
+    l+=T(x+14,y+34,t,19,900,INK)+T(x+14,y+160,a,14,800,OR)+T(x+14,y+184,b,12,700,INK)
+    cx,cy=x+112,y+95
+    if k==0:
+        l+=f'<circle cx="{cx-30}" cy="{cy-30}" r="14" fill="{MUT}" stroke="{INK}" stroke-width="2"/><line x1="{cx-30}" y1="{cy-16}" x2="{cx-30}" y2="{cy+40}" stroke="{MUT}" stroke-width="12" stroke-linecap="round"/><line x1="{cx-30}" y1="{cy-5}" x2="{cx-70}" y2="{cy-25}" stroke="{MUT}" stroke-width="9" stroke-linecap="round"/><circle cx="{cx-74}" cy="{cy-28}" r="10" fill="#fff" stroke="{INK}" stroke-width="2.5"/>'
+        l+=f'<path d="M {cx-60} {cy+10} q 25 30 60 0" fill="none" stroke="{OR}" stroke-width="3" marker-end="url(#ar2)"/><defs><marker id="ar2" markerWidth="8" markerHeight="8" refX="4" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="{OR}"/></marker></defs>'
+    if k==1:
+        l+=f'<path d="M {cx-80} {cy} L {cx+50} {cy-35} L {cx+50} {cy+35} Z" fill="{LI}" opacity="0.35"/><circle cx="{cx-80}" cy="{cy}" r="10" fill="{MUT}" stroke="{INK}" stroke-width="2"/>'
+        l+=f'<circle cx="{cx+40}" cy="{cy}" r="13" fill="{BL}" stroke="{INK}" stroke-width="2"/><circle cx="{cx+40}" cy="{cy}" r="22" fill="none" stroke="{OR}" stroke-width="3"/>'
+    if k==2:
+        for i,c in enumerate(["#ffffff",OR,LI]):
+            l+=f'<circle cx="{cx-55+i*55}" cy="{cy}" r="{12+i*5}" fill="{c}" stroke="{INK}" stroke-width="2.5"/>'+T(cx-55+i*55,cy+42,f"palier {i}",11,800,INK,"middle")
+    if k==3:
+        l+=f'<path d="M {cx-80} {cy+20} Q {cx-10} {cy-40} {cx+45} {cy}" fill="none" stroke="{OR}" stroke-width="4" stroke-dasharray="8 5"/><circle cx="{cx+50}" cy="{cy+2}" r="13" fill="{BL}" stroke="{INK}" stroke-width="2"/>'
+l+=T(40,350,"Un décor entre la main et la cible coupe le verrou (cercle gris « bloqué ») ; en vol, la balle ne contourne rien : se cacher marche.",14,700,INK)
+l+=T(40,376,"Plus le palier est haut, plus la balle part vite (13 → 17 m/s) ; au-delà du palier 1, il faut 2 mains pour l'attraper.",14,700,INK)
+l+=T(40,402,"Regarder un coéquipier en armant = passe guidée (+1 palier, plafond 1). Armer sans lâcher = feinte.",14,700,INK)
+open("lancer.svg","w").write(l+"</svg>")
 # ---------- FRISE DU CONTRE ----------
 f=head(1040,400,"FRISE D'UN CONTRE À 8 m","temps en secondes depuis l'attrape")
 fx,fy,fs=80,250,480
