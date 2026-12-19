@@ -547,6 +547,8 @@ public partial class VrHand : Node3D
         var plane = lastPlaneNormal;
         LastPeakHandSpeed = hand.Length();
         LastPeakDelayMs = (float)((now - peakAt) * 1000.0);
+        // Poignet et doigts (non mesurés par la manette) : gain calé sur le tir réel de jules, voir Tuning.FlickGain.
+        if (!trackingLost) hand *= Tuning.FlickGain;
         var v = hand.Length() > Tuning.MaxThrowSpeed ? hand.Normalized() * Tuning.MaxThrowSpeed : hand; // garde-fou (144 km/h)
         bool isThrow = v.Length() >= Tuning.MinThrowSpeed;
         var spin = isThrow ? ThrowSpin(v, spinHand, plane) : Vector3.Zero;
@@ -677,7 +679,8 @@ public partial class VrHand : Node3D
         PeakMotion(now, Tuning.ReleaseLookbackMs, out _, out _, out _);
         LastUsedTrack = true;
         var gaze = Lancer.Instance?.Gaze ?? Vector3.Forward;
-        int k = ReleaseIndex(motionT, motionP, motionHead, motionN, now, 300f, gaze); // ouverture détectée jusqu'à 150 ms en retard
+        int opening = OpeningIndex(motionT, motionHold, motionHead, motionN, now);
+        int k = ReleaseIndex(motionT, motionP, motionHead, motionN, now, 300f, gaze, opening); // ouverture détectée jusqu'à 150 ms en retard
         bool none = k < 0; // rien vers l'avant (main ouverte pendant l'armé, ou au repos) : la balle tombe de la main
         if (none) k = (motionHead - 1 + MotionSize) % MotionSize;
         var v = none ? Vector3.Zero : CentralVelocity(motionT, motionP, motionHead, motionN, k);
@@ -689,10 +692,14 @@ public partial class VrHand : Node3D
     }
 
     /// <summary>
-    /// Instant du lâcher dans le tampon : parmi les images des <paramref name="windowMs"/> dernières ms dont la vitesse
-    /// (positions) atteint 85 % du pic, celle dont la direction est la plus proche de <paramref name="gaze"/>. −1 si rien.
+    /// Instant du lâcher dans le tampon. Candidates : les images des <paramref name="windowMs"/> dernières ms dont la vitesse
+    /// (positions) atteint 85 % du pic, vers l'avant du regard, et pas après le début de l'ouverture des doigts
+    /// (<paramref name="opening"/>, −1 si inconnu). Parmi elles, celles dont la hauteur de tir est à moins de 15° de celle
+    /// du regard (on tire vers ce qu'on regarde en hauteur ; par-dessus la tête, la direction tourne de +35° à −45° en
+    /// 100 ms) ; et parmi celles-là la plus proche de l'ouverture : c'est la fin du geste qui donne le côté (tir à la
+    /// hanche vers la gauche ou la droite). Sans candidate dans la bande, la hauteur la plus proche. −1 si rien.
     /// </summary>
-    public static int ReleaseIndex(double[] t, Vector3[] p, int head, int count, double now, float windowMs, Vector3 gaze)
+    public static int ReleaseIndex(double[] t, Vector3[] p, int head, int count, double now, float windowMs, Vector3 gaze, int opening = -1)
     {
         int size = t.Length;
         int n = 0;
@@ -700,21 +707,25 @@ public partial class VrHand : Node3D
         float max = 0f;
         for (int k = 0; k < n; k++) max = Mathf.Max(max, CentralVelocity(t, p, head, count, (head - 1 - k + size) % size).Length());
         if (max < 1e-3f) return -1;
-        int best = -1;
-        float bestDot = -2f;
-        for (int k = 0; k < n; k++)
+        var flatGaze = new Vector3(gaze.X, 0, gaze.Z);
+        float gazeElev = Mathf.RadToDeg(Mathf.Atan2(gaze.Y, flatGaze.Length()));
+        double limit = opening >= 0 ? t[opening] : double.MaxValue;
+        int bestBand = -1, bestAny = -1;
+        float bestErr = float.MaxValue;
+        for (int k = 0; k < n; k++) // du plus récent au plus ancien
         {
             int i = (head - 1 - k + size) % size;
+            if (t[i] > limit + 1e-6) continue;
             var v = CentralVelocity(t, p, head, count, i);
             float sp = v.Length();
             if (sp < 0.85f * max) continue;
-            // Jamais vers l'arrière (main qui s'ouvre pendant l'armé) : le ballon ne part que vers l'avant du regard.
-            var flatGaze = new Vector3(gaze.X, 0, gaze.Z);
-            if (flatGaze.LengthSquared() > 1e-4f && v.Dot(flatGaze) <= 0f) continue;
-            float d = v.Dot(gaze) / sp;
-            if (d > bestDot + 1e-4f) { bestDot = d; best = i; }
+            if (flatGaze.LengthSquared() > 1e-4f && v.Dot(flatGaze) <= 0f) continue; // jamais vers l'arrière (armé)
+            float elev = Mathf.RadToDeg(Mathf.Atan2(v.Y, new Vector2(v.X, v.Z).Length()));
+            float err = Mathf.Abs(elev - gazeElev);
+            if (err <= 15f && bestBand < 0) bestBand = i; // la plus récente de la bande
+            if (err < bestErr - 1f) { bestErr = err; bestAny = i; } // à 1° près, la plus récente
         }
-        return best;
+        return bestBand >= 0 ? bestBand : bestAny;
     }
 
     /// <summary>
@@ -784,6 +795,8 @@ public partial class VrHand : Node3D
         int n = Mathf.Min(30, motionN);
         for (int k = n - 1; k >= 0; k--)
         {
+            // logcat coupe les lignes trop longues (la fin du tir manquait) : 6 images par ligne.
+            if (k != n - 1 && (n - 1 - k) % 6 == 0) { GD.Print(sb.ToString()); sb.Clear(); sb.Append("[Tir] images"); }
             int i = (motionHead - 1 - k + MotionSize) % MotionSize;
             var p = motionP[i];
             sb.Append($" {(motionT[i] - now) * 1000.0:0}:g{motionHold[i]:0.00}:{motionV[i].Length():0.0}/{trackRaw[i]:0.0}{(trackV[i] == Vector3.Zero && trackRaw[i] > 0f ? "x" : "")}/c{motionConf[i]}/{p.X:0.00},{p.Y:0.00},{p.Z:0.00}");

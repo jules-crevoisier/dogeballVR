@@ -97,6 +97,10 @@ public partial class SelfTest : Node
     async Task Checks()
     {
         GD.Print("[LancerTest] Début");
+        // Gain du poignet et des doigts : 80/47 par défaut ; les contrôles de la main ci-dessous le mettent à 1 pour comparer
+        // la balle au geste simulé.
+        Check(Mathf.Abs(Tuning.FlickGain - 80f / 47f) < 0.01f, $"gain poignet et doigts : main à 47 km/h → ballon à {47f * Tuning.FlickGain:0} km/h");
+        Tuning.StrongShotKmh = Tuning.StrongHandKmh;
         Estimator();
         PureMath();
 
@@ -527,6 +531,27 @@ public partial class SelfTest : Node
             float elev = Mathf.RadToDeg(Mathf.Atan2(rv.Y, new Vector2(rv.X, rv.Z).Length()));
             Check(rv.Length() * 3.6f > 40f && elev > -30f && elev < 25f,
                 $"vrai tir de jules à {when} : {rv.Length() * 3.6f:0} km/h, {elev:+0;-0}°, lâché {-rt[k] * 1000.0:0} ms avant l'ouverture");
+        }
+        // Tir à la hanche vers la gauche, regard droit devant : la main balaie de droite à gauche à hauteur constante ;
+        // la balle part du côté où va la main au moment où les doigts s'ouvrent, pas droit devant.
+        {
+            var st = new double[48]; var sp = new Vector3[48];
+            int head = 0, cnt = 0;
+            var pos = new Vector3(0.4f, 1.1f, 0f);
+            for (int f = -20; f <= 0; f++)
+            {
+                // Main à 13 m/s dont la direction tourne de 40° à droite à 40° à gauche (balayage devant soi).
+                float ang = Mathf.DegToRad(-40f + (f + 20) * 4f);
+                pos += new Vector3(-Mathf.Sin(ang), 0f, -Mathf.Cos(ang)) * 13f / 72f;
+                st[head] = f / 72.0;
+                sp[head] = pos;
+                head = (head + 1) % 48; cnt++;
+            }
+            int opening = (head - 4 + 48) % 48; // doigts ouverts 40 ms avant le lâcher détecté
+            int k = VrHand.ReleaseIndex(st, sp, head, cnt, 0.0, 300f, Vector3.Forward, opening);
+            var sv = VrHand.CentralVelocity(st, sp, head, cnt, k);
+            float side = Mathf.RadToDeg(Mathf.Atan2(-sv.X, -sv.Z));
+            Check(k == opening && side > 20f, $"tir à la hanche vers la gauche : la balle part à {side:0}° à gauche (main à l'ouverture)");
         }
         var lift = BallFlight.AirForce(new Vector3(0, 0, -15f), new Vector3(10f, 0, 0));
         Check(lift.Y > 0f, $"sens de l'effet Magnus : rétro → portance ({lift.Y:0.00} N)");

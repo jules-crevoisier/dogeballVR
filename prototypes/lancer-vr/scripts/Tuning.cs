@@ -9,6 +9,13 @@ public static class Tuning
     public static float ReleaseLookbackMs = 200f;
     public static float MinThrowSpeed = 1.2f;
     public static float MaxThrowSpeed = 40f;
+    /// <summary>
+    /// Poignet et doigts, que la manette ne voit pas : la main de jules mesurée à 47 km/h sur un tir appuyé (39 tirs, 18/12)
+    /// donne un ballon à <see cref="StrongShotKmh"/> en vrai. Gain = vitesse réelle / vitesse de la main.
+    /// </summary>
+    public static float StrongHandKmh = 47f;
+    public static float StrongShotKmh = 80f;
+    public static float FlickGain => StrongHandKmh > 1f ? StrongShotKmh / StrongHandKmh : 1f;
 
     // Prise
     public static float GrabOn = 0.6f;
@@ -70,6 +77,8 @@ public static class Tuning
         MinThrowSpeed = F(l, "vitesseMin", MinThrowSpeed);
         MaxThrowSpeed = F(l, "vitesseMax", MaxThrowSpeed);
         ReleaseLookbackMs = F(l, "reculPicMs", ReleaseLookbackMs);
+        StrongHandKmh = F(l, "mainTirAppuyeKmh", StrongHandKmh);
+        StrongShotKmh = F(l, "tirAppuyeReelKmh", StrongShotKmh);
 
         var p = Section(root, "prise");
         GrabOn = F(p, "seuilSerre", GrabOn);
