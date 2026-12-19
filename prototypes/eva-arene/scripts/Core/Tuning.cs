@@ -139,7 +139,7 @@ public sealed class Tuning
         /// <summary>Garde du bras armé avant le geste (s) : min/max, selon la situation (0 = tir vif, max = charge palier 2).</summary>
         public float ChargeMin = 0f, ChargeMax = 1.2f;
         public float ThinkInterval = 0.15f;
-        public float NavCell = 0.25f, AgentRadius = 0.32f;
+        public float NavCell = 0.25f, AgentRadius = 0.2f;
         public float LeftHandedChance = 0.1f, LiftChance = 0.12f, CoverChance = 0.6f, StepOutDistance = 0.8f;
         /// <summary>Délai (s) avant de rejouer après un tir sans que la balle ait quitté la main (garde-fou).</summary>
         public float RecoverTime = 0.4f;
