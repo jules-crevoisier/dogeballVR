@@ -40,11 +40,15 @@ public partial class Player : Node3D
     public int Level;
     /// <summary>Hauteur du sol virtuel sous le joueur (m). Head.Origin.Y l'inclut déjà.</summary>
     public float FloorY;
+    /// <summary>Id de la tour où le joueur est monté par le monte-charge (caisse prenable seulement par lui), null sinon.</summary>
+    public string? ArrivedViaLift;
 
     // --- États (GDD § States, deux couches) ---
     public PositionState Position = PositionState.InPlay;
     public HandsState HandsState = HandsState.Free;
     public bool Invulnerable;
+    /// <summary>Mains coupées parce que le joueur court (&gt; 2 m/s, lot arène/sécurité) : « On marche ! ».</summary>
+    public bool RunningCut;
     public int Hearts = 2;
 
     // --- Balle et lancer ---
@@ -76,7 +80,7 @@ public partial class Player : Node3D
     public bool IsGhost => Position == PositionState.Ghost;
     /// <summary>Peut attraper/lancer/parer (ni fantôme, ni hors jeu/zone, ni étourdi, ni désarmé).</summary>
     public bool HandsActive => Position is PositionState.InPlay or PositionState.Terrace or PositionState.Perched
-                                     && HandsState is not (HandsState.Stunned or HandsState.Disarmed);
+                                     && HandsState is not (HandsState.Stunned or HandsState.Disarmed) && !RunningCut;
     /// <summary>Peut être touché (les états hors jeu/zone restent touchables).</summary>
     public bool Touchable => !Invulnerable && Position is not (PositionState.Ghost or PositionState.TrackingLost);
 
