@@ -50,7 +50,7 @@ def mixc(a, b, t):
 
 # --- Palette (rétro-futur années 80 + Troyes), sRGB ---------------------------------
 P = dict(
-    bois='#3a2417', bois2='#5a3a22', bois_clair='#9a6a3a', planche='#b07a45', planche2='#c58f55',
+    bois='#6a4126', bois2='#8a5a34', bois_clair='#9a6a3a', planche='#b07a45', planche2='#c58f55',
     ocre='#f6c25a', ocre2='#eaa845', rouge='#c8323c', rouge2='#a02630', bleu='#3f7fc4', bleu2='#2f66a8',
     sauge='#8fae8b', sauge2='#78977a', creme='#f2e4c2', rose='#e8708a', pierre='#9a9aa2', pierre2='#7e7f88',
     pierre_chaude='#b3a590', brique='#b5513a', brique2='#9b4331', tuile='#c4572f', tuile2='#a8452a',
@@ -387,7 +387,7 @@ class Builder:
                 # lumière douce : ciel (haut) + soleil chaud + rebond au sol, teinte chaude/froide
                 up = max(n.z, 0.0)
                 sun = max(n.dot(LIGHT_SUN), 0.0)
-                k = 0.60 + 0.22 * up + 0.20 * sun
+                k = 0.92 + 0.15 * up + 0.30 * sun
                 warm = sun * 0.5
                 tint = (0.93 + 0.12 * warm + 0.02 * (1 - warm), 0.96 + 0.03 * warm, 1.04 - 0.14 * warm)
                 ao = 1.0
@@ -399,10 +399,10 @@ class Builder:
                         h = bvh.ray_cast(org, q @ d, self.ao_dist)
                         if h[0] is not None:
                             occ += 1.0 - h[3] / self.ao_dist
-                    ao = max(1.0 - 0.7 * occ / len(dirs), 0.38)
+                    ao = max(1.0 - 0.35 * occ / len(dirs), 0.72)
                 if self.ground_dark:
                     h = max(p.z, 0.0)
-                    g = 0.80 + 0.20 * min(h / 0.35, 1.0)
+                    g = 0.92 + 0.08 * min(h / 0.35, 1.0)
                     ao *= g
                 c = l[self.lay]
                 s = k * ao

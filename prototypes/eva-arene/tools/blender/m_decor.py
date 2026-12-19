@@ -8,10 +8,10 @@ def sol():
     (marchable à 0 ; le léger creux évite le z-fighting avec les socles posés dessus)."""
     b = Builder('sol', mats=('Decor_Peint',), seed=201, ao=0, tex_ground_dark=False, uv_scale=1.4)
     rnd = random.Random(5)
-    grey = [C(h) for h in ('#9a969c', '#8a868e', '#a49c92', '#7f7b84', '#aaa49c', '#918b95')]
-    orange = [C(h) for h in ('#d7763f', '#c8672f', '#e08a50')]
-    bleu = [C(h) for h in ('#4f86c6', '#3f74b4', '#6296d2')]
-    joint = C('#2e2a33')
+    grey = [C(h) for h in ('#e6d2a8', '#d9c093', '#efdcb4', '#cdb386', '#e2cc9f', '#d4bb8c')]
+    orange = [C(h) for h in ('#f58a3c', '#ee7a2c', '#ff9c52')]
+    bleu = [C(h) for h in ('#5aa0e6', '#4a90d8', '#74b2ee')]
+    joint = C('#9a8460')
     X0, X1, Z0, Z1 = -8.5, 8.5, -5.0, 5.0
     top, low = -0.012, -0.040
     b.box((0, low - 0.01, 0), (X1 - X0, 0.02, Z1 - Z0), joint, jitter=0)            # fond des joints
@@ -48,7 +48,7 @@ def sol():
             A = [(xa + 0.004, low, za + 0.004), (xb - 0.004, low, za + 0.004), (xb - 0.004, low, zb - 0.004), (xa + 0.004, low, zb - 0.004)]
             T = [(xa + ins, ha, za + ins), (xb - ins, ha, za + ins), (xb - ins, ha, zb - ins), (xa + ins, ha, zb - ins)]
             b.poly(T, col, up=True, jitter=0.0)
-            dark = mulc(col, 0.72)
+            dark = mulc(col, 0.85)
             for i in range(4):
                 j = (i + 1) % 4
                 b.poly([A[i], A[j], T[j], T[i]], dark, jitter=0.0, double=False, up=None) if False else \
@@ -162,15 +162,15 @@ def maison(F, W, D, floors, plaster, roof, shutter, rnd, detail=True):
                 F.line((xa, y + h - 0.16, zt + 0.01), (xb, y + 0.16, zt + 0.01), 0.09, bois2) if rnd.random() < 0.5 else None
         # ouvertures
         if i == 0:
-            F.box((0, 1.05, zt + 0.0), (0.95, 2.0, 0.1), C('#4a2a1c'), jitter=0.03)          # porte
-            F.box((0, 1.05, zt + 0.05), (0.75, 1.8, 0.05), C('#6a3a22'), jitter=0.03)
+            F.box((0, 1.05, zt + 0.0), (0.95, 2.0, 0.1), C('#7a4528'), jitter=0.03)          # porte
+            F.box((0, 1.05, zt + 0.05), (0.75, 1.8, 0.05), C('#2f8f7a'), jitter=0.03)
             for sx in (-1, 1):
-                F.box((sx * W * 0.31, 1.35, zt - 0.0), (W * 0.24, 1.0, 0.08), C('#26304d'), jitter=0.03)
+                F.box((sx * W * 0.31, 1.35, zt - 0.0), (W * 0.24, 1.0, 0.08), C('#9fd0ee'), jitter=0.03)
         else:
             for sx in (-1, 1):
                 wx = sx * W * 0.25
-                lit = rnd.random() < 0.28
-                F.box((wx, y + h * 0.52, zt + 0.0), (0.62, 0.9, 0.08), C('#ffcf7a') if lit else C('#26304d'),
+                lit = rnd.random() < 0.10
+                F.box((wx, y + h * 0.52, zt + 0.0), (0.62, 0.9, 0.08), C('#ffcf7a') if lit else C('#9fd0ee'),
                       mat=1 if lit else 0, jitter=0.02)
                 for s2 in (-1, 1):
                     F.box((wx + s2 * 0.42, y + h * 0.52, zt + 0.03), (0.22, 0.9, 0.05), C(shutter), jitter=0.04)
@@ -188,15 +188,15 @@ def maison(F, W, D, floors, plaster, roof, shutter, rnd, detail=True):
         F.solid(bot + top, C(roof), jitter=0.05)
     F.box((0, ytop + rh + 0.1, (z0 + z1) / 2), (0.16, 0.1, z1 - z0), C('tuile2'), jitter=0.03)
     zg = zfl + 0.04
-    F.poly([(-W / 2, ytop, zg), (W / 2, ytop, zg), (0, ytop + rh - 0.12, zg)], C(plaster))
-    F.poly([(-W / 2, ytop, zb), (W / 2, ytop, zb), (0, ytop + rh - 0.12, zb)], C(plaster))
+    F.b.poly([F.P(p) for p in ((-W / 2, ytop, zg), (W / 2, ytop, zg), (0, ytop + rh - 0.12, zg))], C(plaster))
+    F.b.poly([F.P(p) for p in ((0, ytop + rh - 0.12, zb), (W / 2, ytop, zb), (-W / 2, ytop, zb))], C(plaster))
     if detail:
         F.line((-W / 2 + 0.1, ytop + 0.05, zg + 0.02), (0, ytop + rh - 0.2, zg + 0.02), 0.11, bois)
         F.line((W / 2 - 0.1, ytop + 0.05, zg + 0.02), (0, ytop + rh - 0.2, zg + 0.02), 0.11, bois)
         F.box((0, ytop + rh * 0.4, zg + 0.02), (0.14, rh * 0.7, 0.1), bois)
         F.box((0, ytop + 0.1, zg + 0.02), (W, 0.14, 0.1), bois)
         lit = rnd.random() < 0.4
-        F.box((0, ytop + rh * 0.38, zg + 0.04), (0.4, 0.5, 0.06), C('#ffcf7a') if lit else C('#26304d'), mat=1 if lit else 0)
+        F.box((0, ytop + rh * 0.38, zg + 0.04), (0.4, 0.5, 0.06), C('#ffcf7a') if lit else C('#9fd0ee'), mat=1 if lit else 0)
     F.box((W * 0.2, ytop + rh * 0.9, zb + 0.6), (0.4, 1.0, 0.4), C('brique2'), jitter=0.05)       # cheminée
 
 
@@ -224,9 +224,9 @@ def place_troyes():
             if pos + W > hi + 0.8:
                 W = hi - pos
             D = rnd.choice((4.6, 5.2))
-            nf = rnd.choice((2, 3, 3))
+            nf = rnd.choice((1, 2, 2))
             fl = [2.9] + [2.5 if i == 0 else 2.2 for i in range(nf)]
-            fl = [2.9] + [2.5] * (nf - 1) + ([2.2] if nf > 1 else [])
+            fl = [2.7] + [2.3] * nf
             col = nxt()
             roof = 'tuile' if rnd.random() < 0.65 else 'ardoise'
             shut = rnd.choice(['rouge', 'bleu2', 'vert', 'creme', 'turquoise'])
@@ -243,16 +243,16 @@ def place_troyes():
             maison(F, W, D, fl, col, roof, shut, rnd)
             pos += W + 0.05
 
-    rangee('x', -8.9, -15.5, 15.5, 0, 0)       # nord : fronts à z = -8,9 (+ encorbellement)
-    rangee('x', 12.6, -15.5, 15.5, 2, 0)       # sud : derrière les tribunes
-    rangee('z', -10.6, -8.0, 12.2, 1, 0)       # ouest
-    rangee('z', 10.6, -12.2, 8.0, 3, 0)        # est
+    rangee('x', -12.2, -17.5, 17.5, 0, 0)       # nord : fronts à z = -8,9 (+ encorbellement)
+    rangee('x', 12.6, -17.5, 17.5, 2, 0)       # sud : derrière les tribunes
+    rangee('z', -13.0, -12.5, 16.0, 1, 0)       # ouest
+    rangee('z', 13.0, -16.0, 12.5, 3, 0)        # est
     # --- tribunes sud (z de 6,4 à 11,8) ------------------------------------------------------
-    n = 6
-    step_d, step_h = 0.9, 0.5
+    n = 4
+    step_d, step_h = 0.9, 0.4
     z0 = 6.4
     for i in range(n):
-        b.box((0, (i + 1) * step_h / 2, z0 + step_d * (i + 0.5)), (18.4, (i + 1) * step_h, step_d), C('pierre2') if i % 2 else C('pierre'),
+        b.box((0, (i + 1) * step_h / 2, z0 + step_d * (i + 0.5)), (18.4, (i + 1) * step_h, step_d), C('pierre_chaude') if i % 2 else C('creme'),
               bevel=0.015, jitter=0.04)
         # banc/marche colorée (orange côté ouest, bleu côté est, lime au centre)
         for (xa, xb, col) in ((-9.2, -3.1, 'orange'), (-3.1, 3.1, 'jaune'), (3.1, 9.2, 'bleu_eq')):
@@ -278,7 +278,7 @@ def place_troyes():
             if rnd.random() < 0.9:
                 sh = shirts_o if x < 0 else shirts_b
                 skin, shirt, hair = C(rnd.choice(skins)), C(rnd.choice(sh)), C(rnd.choice(hairs))
-                up = rnd.random() < 0.28
+                up = rnd.random() < 0.10
                 b.box((x, yb + 0.30, zz), (0.36, 0.5, 0.26), shirt, jitter=0.1)
                 b.sphere((x, yb + 0.72, zz), 0.115, skin, u=6, v=4)
                 b.sphere((x, yb + 0.76, zz - 0.02), 0.12, hair, u=6, v=3, scale=(1, 0.7, 1))
@@ -301,7 +301,7 @@ def place_troyes():
     # --- sol du décor autour de la place (anneau sous le niveau des joints) -------------------
     ring = [((-30, -30), (30, -5.0)), ((-30, 5.0), (30, 30)), ((-30, -5.0), (-8.5, 5.0)), ((8.5, -5.0), (30, 5.0))]
     for (a, c) in ring:
-        b.poly([(a[0], -0.06, a[1]), (a[0], -0.06, c[1]), (c[0], -0.06, c[1]), (c[0], -0.06, a[1])], C('#6e686f'), up=True)
+        b.poly([(a[0], -0.06, a[1]), (a[0], -0.06, c[1]), (c[0], -0.06, c[1]), (c[0], -0.06, a[1])], C('#d8c49a'), up=True)
     # pavage hors terrain : grands dallages colorés
     for i in range(10):
         xa = -8.5 - 0.0

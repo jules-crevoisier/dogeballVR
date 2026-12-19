@@ -78,11 +78,18 @@ def main():
     env = nt.nodes.new('ShaderNodeTexEnvironment')
     env.image = bpy.data.images.load(os.path.join(ROOT, 'assets', 'textures', 'ciel.png'))
     nt.links.new(env.outputs['Color'], nt.nodes['Background'].inputs['Color'])
-    nt.nodes['Background'].inputs[1].default_value = 1.1
+    nt.nodes['Background'].inputs[1].default_value = 1.9
     for o in sc.objects:
         if o.type == 'LIGHT':
-            o.data.energy = 2.6
+            o.data.energy = 3.4
             o.rotation_euler = Vector((-0.59 * 0.87, 0.81 * 0.87, -0.5)).to_track_quat('-Z', 'Y').to_euler()
+    # soleil d'appoint chaud venant du côté opposé (rebond d'enduits clairs) : évite les faces à l'ombre bleutée
+    s2 = bpy.data.lights.new('appoint', 'SUN')
+    s2.energy = 1.6
+    s2.color = (1.0, 0.93, 0.8)
+    o2 = bpy.data.objects.new('appoint', s2)
+    sc.collection.objects.link(o2)
+    o2.rotation_euler = Vector((0.7, -0.4, -0.55)).to_track_quat('-Z', 'Y').to_euler()
     carte()
     if vue == 'haut34':
         camera((-9.3, -11.0, 15.0), (0.5, 1.2, 0.0), lens=20)
