@@ -88,6 +88,8 @@ public partial class Arena
 
         BoundaryBand(root);
         BuildBackdrop(root);
+        AddOptionalModel(root, "sol", "SolBlender");
+        AddOptionalModel(root, "tuyaux_deco", "TuyauxDeco");
     }
 
     static StandardMaterial3D FallbackMaterial()
@@ -498,6 +500,18 @@ void fragment() {
     }
 
     // ------------------------------------------------------------------ décor de fond
+
+    /// <summary>Ajoute un glb décoratif facultatif (sol.glb, tuyaux_deco.glb) s'il existe ; sans effet sinon.</summary>
+    void AddOptionalModel(Node3D root, string model, string nodeName)
+    {
+        string path = $"res://assets/models/arena/{model}.glb";
+        if (!ResourceLoader.Exists(path)) return;
+        var inst = GD.Load<PackedScene>(path)?.Instantiate<Node3D>();
+        if (inst == null) return;
+        inst.Name = nodeName;
+        root.AddChild(inst);
+        LoadedModels.Add(model);
+    }
 
     void BuildBackdrop(Node3D root)
     {
