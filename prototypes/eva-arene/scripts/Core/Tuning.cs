@@ -23,6 +23,7 @@ public sealed class Tuning
     public ItemsT Items = new();
     public BotsT Bots = new();
     public FeelT Feel = new();
+    public VrT Vr = new();
 
     public sealed class RemapT
     {
@@ -109,6 +110,30 @@ public sealed class Tuning
     {
         public float HitstopMs = 80f;
         public bool ReduceFlashes = false;
+    }
+
+    /// <summary>Lot VR : geste de lancer (modèle du prototype Lancer, validé au casque), mode salon, pointeur, mode PC. Réglages de présentation et de confort, pas de règles.</summary>
+    public sealed class VrT
+    {
+        // Prise et lâcher (proto Lancer) : seuils avec hystérésis de la poignée, détection du lâcher en plein geste.
+        public float GrabOn = 0.6f, GrabOff = 0.3f, ReleaseDrop = 0.3f, ReleaseLookbackMs = 200f;
+        public float MinThrowSpeed = 1.2f, MaxThrowSpeed = 40f;
+        /// <summary>Poignet et doigts que la manette ne voit pas : main mesurée à 47 km/h sur un tir appuyé = ballon à 80 km/h (tirs de jules, 18/12).</summary>
+        public float StrongHandKmh = 47f, StrongShotKmh = 80f;
+        /// <summary>Fermeture des doigts autour de la balle tenue (0..1).</summary>
+        public float HoldClosure = 0.5f;
+        // Mode salon (petit espace)
+        public float SalonMaxSpeed = 1.8f, SalonStickDead = 0.15f, SalonSnapDegrees = 30f, SalonSnapOn = 0.7f, SalonSnapOff = 0.3f;
+        /// <summary>Zone jouable de la carte (demi-largeur, demi-profondeur) où le mode salon borne la tête : carte 15 × 8 m moins la marge de 0,5 m.</summary>
+        public float SalonHalfX = 7f, SalonHalfZ = 3.5f;
+        /// <summary>Si l'espace de jeu du casque est plus petit que ça (grand côté, petit côté), le mode salon est activé.</summary>
+        public float SalonAreaMinX = 14f, SalonAreaMinZ = 7f;
+        public float VignetteMax = 0.85f, VignetteInSpeed = 6f, VignetteOutSpeed = 3f, SnapBlinkSeconds = 0.18f;
+        // Pointeur (menus) et vibrations
+        public float PointerRange = 8f;
+        public float HapticScale = 1f;
+        // Mode PC (clavier-souris)
+        public float PcThrowSpeed = 14f, PcWalkSpeed = 2.5f, PcMouseSensitivity = 0.0022f, PcCrouchRatio = 0.6f, PcReach = 1.6f;
     }
 
     static JsonSerializerOptions Options => new() { IncludeFields = true, PropertyNameCaseInsensitive = true, ReadCommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
