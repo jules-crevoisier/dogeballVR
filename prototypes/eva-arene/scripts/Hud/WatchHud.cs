@@ -10,6 +10,8 @@ namespace EvaArene;
 public partial class WatchHud : Node3D
 {
     public Player? Wearer;
+    /// <summary>Ancre de poignet du rig VR (VrRig.WristAnchor) : prioritaire sur la main logique quand elle existe.</summary>
+    public Node3D? Anchor;
     public Label3D TimeLabel = null!, ScoreLabel = null!, ItemLabel = null!, WalkLabel = null!;
     public readonly MeshInstance3D[] Hearts = new MeshInstance3D[3];
     readonly StandardMaterial3D[] heartMats = new StandardMaterial3D[3];
@@ -67,7 +69,8 @@ public partial class WatchHud : Node3D
         Visible = p.HandTracked[0];
 
         var h = p.Hands[0];
-        var pos = h.Origin + h.Basis.Y * 0.06f;
+        var wrist = Anchor ?? (Main.VrActive && p.IsHuman ? VrRig.Current?.WristAnchor : null);
+        var pos = wrist != null && wrist.IsInsideTree() ? wrist.GlobalPosition : h.Origin + h.Basis.Y * 0.06f;
         var away = pos - p.HeadPos;
         if (away.LengthSquared() > 0.0001f)
             GlobalTransform = new Transform3D(Basis.LookingAt(away.Normalized(), Vector3.Up), pos);

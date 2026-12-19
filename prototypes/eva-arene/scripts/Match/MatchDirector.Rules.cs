@@ -53,6 +53,9 @@ public partial class MatchDirector
             AddChild(itemsRoot);
         }
         Items = new ItemSystem(this, itemsRoot!, ballsRoot);
+        // Objets : le vol de balle (lot combat) appelle les règles du lot match.
+        Ball.BombDetonate = BombRules.Detonate;
+        Ball.ShieldHit = ShieldRules.OnHit;
         if (!subscribed)
         {
             subscribed = true;

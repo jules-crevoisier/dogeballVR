@@ -7,6 +7,13 @@ public static partial class Lots
     static partial void SetupXrImpl(Main m, ref bool vr)
     {
         vr = XrBoot.Start(m.GetViewport());
+        if (vr)
+        {
+            // Espace de jeu plus petit qu'un quart d'arène : mode salon (la carte suit le joystick).
+            var size = XrBoot.PlayAreaSize();
+            var t = Tuning.C.Vr;
+            if (size.X > 0f && size.Y > 0f && (size.X < t.SalonAreaMinX || size.Y < t.SalonAreaMinZ)) Main.Salon = true;
+        }
     }
 
     static partial void CreateHumanDriverImpl(Main m, Player p, ref IPlayerDriver? driver)
@@ -17,17 +24,14 @@ public static partial class Lots
             m.AddChild(rig);
             Haptics.Bind(p, rig);
             driver = new VrDriver(rig);
+            m.AddChild(new VrGlue { Name = "VrGlue", Rig = rig, Wearer = p });
         }
         else
         {
-            // Sans casque : le lot 5b fournit PcDriver (clavier-souris). En attendant, un pilote immobile.
-            driver = new StillDriver();
+            // Sans casque : clavier-souris (PcDriver est un Node : il lit les entrées et porte la caméra).
+            var pc = new PcDriver { Name = "PcDriver" };
+            m.AddChild(pc);
+            driver = pc;
         }
     }
-}
-
-/// <summary>Pilote immobile (remplacé par PcDriver du lot 5b à l'intégration).</summary>
-public sealed class StillDriver : IPlayerDriver
-{
-    public void Drive(Player player, double delta) { }
 }
