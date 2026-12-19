@@ -145,35 +145,13 @@
     "HitstopMs": 80,
     "ReduceFlashes": false
   },
-  "Vr": {
-    "GrabOn": 0.6,
-    "GrabOff": 0.3,
-    "ReleaseDrop": 0.3,
-    "ReleaseLookbackMs": 200,
-    "MinThrowSpeed": 1.2,
-    "MaxThrowSpeed": 40,
-    "StrongHandKmh": 47,
-    "StrongShotKmh": 80,
-    "HoldClosure": 0.5,
-    "SalonMaxSpeed": 1.8,
-    "SalonStickDead": 0.15,
-    "SalonSnapDegrees": 30,
-    "SalonSnapOn": 0.7,
-    "SalonSnapOff": 0.3,
-    "SalonHalfX": 7,
-    "SalonHalfZ": 3.5,
-    "SalonAreaMinX": 14,
-    "SalonAreaMinZ": 7,
-    "VignetteMax": 0.85,
-    "VignetteInSpeed": 6,
-    "VignetteOutSpeed": 3,
-    "SnapBlinkSeconds": 0.18,
-    "PointerRange": 8,
-    "HapticScale": 1,
-    "PcThrowSpeed": 14,
-    "PcWalkSpeed": 2.5,
-    "PcMouseSensitivity": 0.0022,
-    "PcCrouchRatio": 0.6,
-    "PcReach": 1.6
+  "Pc": {
+    "MaxSpeed": 1.6, "BoundX": 7, "BoundZ": 3.5, "MouseSens": 0.0022, "MaxPitchDeg": 85,
+    "ThrowSpeed": 14, "SwingTime": 0.12, "ArmBehind": 0.3, "ArmDrop": 0.05, "ArmSide": 0.2,
+    "CatchReach": 0.55, "HandSide": 0.25, "RestDrop": 0.55, "RestForward": 0.3, "PointerRange": 8
+  },
+  "Salon": {
+    "MaxSpeed": 1.8, "Smoothing": 10, "StickDead": 0.2, "SnapDegrees": 30, "SnapThreshold": 0.7, "SnapRelease": 0.4,
+    "BoundX": 7, "BoundZ": 3.5, "VignetteMove": 0.45, "VignetteSnap": 0.8, "SnapPulse": 0.25
   }
 }

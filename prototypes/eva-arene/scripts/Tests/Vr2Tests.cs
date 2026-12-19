@@ -1,0 +1,144 @@
+using System.Collections;
+using Godot;
+
+namespace EvaArene;
+
+/// <summary>Zone cliquable factice pour tester le pointeur.</summary>
+public partial class FakePressable : Area3D, IVrPressable
+{
+    public int Presses, HoverOn, HoverOff;
+    public void Hover(bool on) { if (on) HoverOn++; else HoverOff++; }
+    public void Press() => Presses++;
+}
+
+public sealed class Vr2PcDriverMove : IAreneTest
+{
+    public string Suite => "vr2";
+    public string Name => "pc_vitesse_et_bornes";
+    public IEnumerable Run(TestContext t)
+    {
+        var d = new PcDriver { Manual = true };
+        t.Root.AddChild(d);
+        var p = t.AddPlayer(Team.Orange, new Vector3(6.9f, 0, 0), d);
+        d.Yaw = -Mathf.Pi / 2f; // regard +X
+        d.MoveInput = new Vector2(0, 1);
+        yield return 0.5f;
+        t.Check(p.HeadPos.X <= 7.001f, "borné à X = 7");
+        t.Near(p.HeadPos.Y, 1.7f, 0.01f, "tête à 1,7 m");
+        t.Check(t.Root.GetChildCount() > 0 && d.Camera != null, "caméra créée");
+        d.Yaw = 0; d.MoveInput = new Vector2(0, 1); // vers −Z
+        p.Teleport(new Vector3(0, 1.7f, 0));
+        yield return null;
+        var a = p.HeadPos;
+        yield return 1.0f;
+        float speed = new Vector2(p.HeadPos.X - a.X, p.HeadPos.Z - a.Z).Length();
+        t.Check(speed <= 1.62f, $"vitesse ≤ 1,6 m/s ({speed:0.00})");
+        yield return 4f;
+        t.Check(p.HeadPos.Z >= -3.501f, "borné à Z = −3,5");
+    }
+}
+
+public sealed class Vr2PcDriverThrow : IAreneTest
+{
+    public string Suite => "vr2";
+    public string Name => "pc_arme_et_lance";
+    public IEnumerable Run(TestContext t)
+    {
+        var d = new PcDriver { Manual = true };
+        t.Root.AddChild(d);
+        var p = t.AddPlayer(Team.Orange, new Vector3(-3, 0, 0), d);
+        d.Yaw = -Mathf.Pi / 2f;
+        yield return null;
+        d.AimHeld = true;
+        yield return 0.2f;
+        var gaze = -p.Head.Basis.Z;
+        float behind = (p.HandPos(HandSide.Right) - p.HeadPos).Dot(gaze);
+        t.Check(behind < -0.05f, $"main droite derrière la tête ({behind:0.00})");
+        t.Check(p.Trigger[1], "gâchette droite signalée");
+        d.AimHeld = false;
+        yield return 0.3f;
+        float front = (p.HandPos(HandSide.Right) - p.HeadPos).Dot(gaze);
+        t.Check(front > 0.1f, "geste avant terminé, main devant");
+        d.GripHeld = true;
+        yield return 0.1f;
+        t.Check(p.Grip[1], "grip = clic droit");
+    }
+}
+
+public sealed class Vr2Pointer : IAreneTest
+{
+    public string Suite => "vr2";
+    public string Name => "pointeur_presse";
+    public IEnumerable Run(TestContext t)
+    {
+        var btn = new FakePressable { CollisionLayer = VrPointer.PressLayer, CollisionMask = 0, Position = new Vector3(0, 1.5f, -3) };
+        btn.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(1, 1, 0.2f) } });
+        t.Root.AddChild(btn);
+        var origin = new Node3D { Position = new Vector3(0, 1.5f, 0) };
+        t.Root.AddChild(origin);
+        bool trig = false;
+        var ptr = new VrPointer();
+        t.Root.AddChild(ptr);
+        ptr.Init(origin, () => trig);
+        yield return null; yield return null; yield return null;
+        t.Check(btn.HoverOn == 1, $"survol (Hover(true) x{btn.HoverOn})");
+        t.Check(btn.Presses == 0, "pas de clic sans gâchette");
+        trig = true;
+        yield return null; yield return null; yield return null;
+        t.Check(btn.Presses == 1, $"un seul Press sur front montant ({btn.Presses})");
+        trig = false;
+        origin.Rotation = new Vector3(0, Mathf.Pi / 2f, 0);
+        yield return null; yield return null; yield return null;
+        t.Check(btn.HoverOff == 1, "Hover(false) quand le rayon quitte");
+    }
+}
+
+public sealed class Vr2SalonBounds : IAreneTest
+{
+    public string Suite => "vr2";
+    public string Name => "salon_borne_et_lisse";
+    public IEnumerable Run(TestContext t)
+    {
+        PlayArea.LocalToMap = PlayArea.Default(new Vector3(6.5f, 0, 0));
+        var s = new SalonMove();
+        var head = new Vector3(6.5f, 1.7f, 0);
+        var gaze = Vector3.Right;
+        s.Step(1 / 72.0, new Vector2(0, 1), 0, head, gaze);
+        float v1 = s.Velocity.Length();
+        t.Check(v1 > 0 && v1 < 1.8f * 0.5f, $"vitesse lissée : démarrage progressif ({v1:0.00})");
+        for (int i = 0; i < 72 * 3; i++)
+        {
+            s.Step(1 / 72.0, new Vector2(0, 1), 0, head, gaze);
+            head = new Vector3(PlayArea.LocalToMap.Origin.X, 1.7f, PlayArea.LocalToMap.Origin.Z);
+            t.Check(s.Velocity.Length() <= 1.8001f, "vitesse ≤ 1,8 m/s");
+        }
+        t.Check(head.X <= 7.0001f, $"salon borné à X = 7 ({head.X:0.00})");
+        t.Check(s.Vignette > 0.2f, "vignette de confort active en mouvement");
+        yield return null;
+    }
+}
+
+public sealed class Vr2SalonSnap : IAreneTest
+{
+    public string Suite => "vr2";
+    public string Name => "salon_cran_30";
+    public IEnumerable Run(TestContext t)
+    {
+        PlayArea.LocalToMap = PlayArea.Default(new Vector3(-2f, 0, 1f));
+        var headLocal = new Vector3(0.2f, 1.7f, -0.3f);
+        var before = PlayArea.ToMap(headLocal);
+        var yawBefore = PlayArea.LocalToMap.Basis.GetEuler().Y;
+        var s = new SalonMove();
+        s.Step(1 / 72.0, Vector2.Zero, 1f, before, Vector3.Right);
+        var after = PlayArea.ToMap(headLocal);
+        t.Check(before.DistanceTo(after) < 0.001f, "la tête garde le même point carte");
+        float dy = Mathf.Abs(Mathf.Wrap(PlayArea.LocalToMap.Basis.GetEuler().Y - yawBefore, -Mathf.Pi, Mathf.Pi));
+        t.Near(Mathf.RadToDeg(dy), 30f, 0.1f, "cran de 30°");
+        s.Step(1 / 72.0, Vector2.Zero, 1f, after, Vector3.Right); // joystick maintenu : pas de second cran
+        float dy2 = Mathf.Abs(Mathf.Wrap(PlayArea.LocalToMap.Basis.GetEuler().Y - yawBefore, -Mathf.Pi, Mathf.Pi));
+        t.Near(Mathf.RadToDeg(dy2), 30f, 0.1f, "un seul cran tant que le joystick reste poussé");
+        t.Check(s.Vignette > 0.3f, "vignette pulsée au cran");
+        yield return null;
+        PlayArea.LocalToMap = PlayArea.Default();
+    }
+}
