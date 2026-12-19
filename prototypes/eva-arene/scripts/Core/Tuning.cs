@@ -22,6 +22,9 @@ public sealed class Tuning
     public VerticalT Vertical = new();
     public ItemsT Items = new();
     public BotsT Bots = new();
+    public VitrineT Vitrine = new();
+    public TutoT Tuto = new();
+    public TvT Tv = new();
     public FeelT Feel = new();
     /// <summary>Lot arène : géométrie de secours, bouches à balle, recalage (champs ajoutés par le lot arène).</summary>
     public MapT Map = new();
@@ -126,6 +129,71 @@ public sealed class Tuning
         public float ReactionMin = 0.18f, ReactionMax = 0.45f;
         public float CatchSuccessAtSkill1 = 0.75f, FeintChance = 0.15f, PassChance = 0.25f;
         public float WalkSpeed = 1.4f;
+
+        // --- Ajouts du lot Bots (valeurs de réglage des bots, pas des règles) ---
+        /// <summary>Vitesse d'un pas de côté d'esquive (m/s), sous la limite de course de 2 m/s.</summary>
+        public float DodgeSpeed = 1.8f;
+        public float ThrowSpeedMin = 11f, ThrowSpeedMax = 16f, PassSpeed = 8f;
+        /// <summary>Durée du geste de lancer vers l'avant (s).</summary>
+        public float SwingTime = 0.15f;
+        /// <summary>Garde du bras armé avant le geste (s) : min/max, selon la situation (0 = tir vif, max = charge palier 2).</summary>
+        public float ChargeMin = 0f, ChargeMax = 1.2f;
+        public float ThinkInterval = 0.15f;
+        public float NavCell = 0.25f, AgentRadius = 0.32f;
+        public float LeftHandedChance = 0.1f, LiftChance = 0.12f, CoverChance = 0.6f, StepOutDistance = 0.8f;
+        /// <summary>Délai (s) avant de rejouer après un tir sans que la balle ait quitté la main (garde-fou).</summary>
+        public float RecoverTime = 0.4f;
+        /// <summary>Vitesse angulaire max du regard (°/s) et du corps (°/s).</summary>
+        public float GazeTurnRate = 260f, BodyTurnRate = 200f;
+        /// <summary>Hauteur de la tête accroupie, en part de la taille debout (sous CrouchRatio).</summary>
+        public float CrouchHeadRatio = 0.62f;
+        public float WalkAccel = 4f;
+        /// <summary>Tolérance (m) pour considérer qu'une marque / un point est atteint.</summary>
+        public float ArriveRadius = 0.18f;
+        /// <summary>Portée de détection d'un lancer adverse (m) et distance de tir préférée (min, max).</summary>
+        public float ShootMin = 3f, ShootMax = 10f;
+        /// <summary>Durée max (s) de recherche de verrou avant de tirer quand même.</summary>
+        public float LockWait = 0.7f;
+        /// <summary>Montée de la balle par la main ouverte (s) : durée d'une prise/relâche.</summary>
+        public float GrabTime = 0.25f;
+        public float PerchSeconds = 6f;
+    }
+
+    /// <summary>Mode vitrine (1 humain + 3 bots) : format express et difficulté adaptative (le joueur gagne de justesse).</summary>
+    public sealed class VitrineT
+    {
+        public int Rounds = 3, RoundsToWin = 2, KoToWinRound = 3;
+        public float RoundSeconds = 120f;
+        /// <summary>Objets et tuyaux dès cette manche.</summary>
+        public int ItemsFromRound = 2;
+        /// <summary>Tuyaux à joueur dès cette manche (information pour le lot arène : non lu par les bots).</summary>
+        public int PipesFromRound = 2;
+        public float StartSkill = 0.4f, SkillMin = 0.12f, SkillMax = 0.85f;
+        /// <summary>Compétence retirée/ajoutée par KO d'écart (bot mène = baisse).</summary>
+        public float SkillPerKo = 0.12f;
+        /// <summary>Glissement de la compétence vers sa cible (par seconde).</summary>
+        public float SkillSlew = 0.15f;
+        /// <summary>Compétence du coéquipier bot (fixe, il aide sans dominer).</summary>
+        public float MateSkill = 0.45f;
+        /// <summary>Compétence des bots en mode spectacle (jolis duels).</summary>
+        public float SpectacleSkill = 0.7f;
+        public float AutoStartSeconds = 40f;
+        public float EndScreenSeconds = 10f;
+    }
+
+    /// <summary>Tuto de 30 s : durées des étapes (le joueur peut toujours passer).</summary>
+    public sealed class TutoT
+    {
+        public float StepMaxSeconds = 9f, StepDoneSeconds = 1.2f, ArmHold = 0.6f;
+        public float TargetDistance = 4f, PanelDistance = 1.25f;
+        public float CatchBotSpeed = 9f, CatchFlightMin = 0.9f;
+    }
+
+    /// <summary>Caméra TV (spectacle, miroir PC, tournage).</summary>
+    public sealed class TvT
+    {
+        public float CutMin = 2.2f, CutMax = 5.5f, WideHeight = 5.5f, Fov = 62f, ClearRadius = 0.35f;
+        public float CloseDistance = 1.8f, ReceiverHold = 1.8f, CatwalkHeight = 3.6f;
     }
 
     public sealed class FeelT
