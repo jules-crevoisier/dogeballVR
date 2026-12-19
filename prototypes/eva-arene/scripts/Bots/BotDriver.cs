@@ -208,6 +208,8 @@ public sealed partial class BotDriver : IPlayerDriver
             var toB = bxz - mexz;
             // On s'arrête à 0,35 m de la balle (la main fait le reste) : jamais dans le plot.
             SetGoal(toB.Length() > 0.5f ? bxz - toB.Normalized() * 0.35f : mexz);
+            // Balle au ras du sol et à portée : on s'accroupit pour la ramasser (le bras ne descend pas à 0,9 m sous la tête).
+            crouchWanted = ball.GlobalPosition.Y < P.FloorY + 0.9f && toB.Length() < 0.9f;
             return;
         }
         fetchBall = null;
