@@ -28,7 +28,7 @@ public sealed class BotNavTest : IAreneTest
         var from = new Vector3(-5f, 0, 0); var to = new Vector3(5f, 0, 0);
         var (fx, fz) = nav.NearestFree(from); var (tx, tz) = nav.NearestFree(to);
         var path = nav.FindPath(nav.CellCenter(fx, fz), nav.CellCenter(tx, tz));
-        for (int zz = 0; zz < nav.H; zz += 2) { var sb = new System.Text.StringBuilder(); for (int xx = 0; xx < nav.W; xx++) sb.Append(nav.IsBlocked(xx, zz) ? '#' : '.'); GD.Print("[AreneTest] MAP " + sb); }
+        foreach (var s in nav.Map.Solids) GD.Print($"[AreneTest] SOL {s.Id} {s.MinX} {s.MinZ} {s.MaxX} {s.MaxZ} h={s.Height}");
         GD.Print($"[AreneTest] DBG nav {nav.W}x{nav.H} from=({fx},{fz}) to=({tx},{tz}) path={(path==null?-1:path.Count)}");
         t.Check(path != null && path.Count > 0, "A* trouve un chemin d'un coin à l'autre");
         if (path != null) foreach (var w in path) { if (!nav.IsWalkable(w)) { t.Check(false, "point de passage dans un obstacle"); break; } }
