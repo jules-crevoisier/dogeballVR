@@ -96,6 +96,8 @@ public partial class VrHand : Node3D
     readonly double[] trackT = new double[MotionSize];
     readonly Vector3[] trackV = new Vector3[MotionSize], trackW = new Vector3[MotionSize], trackP = new Vector3[MotionSize];
     readonly Basis[] motionB = new Basis[MotionSize];
+    readonly float[] motionHold = new float[MotionSize]; // pression de la poignée qui tient la balle, à chaque image
+    float currentHold;
     readonly float[] trackRaw = new float[MotionSize]; // vitesse des positions avant le tri des sauts (journal)
     readonly byte[] motionConf = new byte[MotionSize]; // confiance du suivi : 0 aucune, 1 faible (centrale seule), 2 haute
     Vector3 lastHp;
@@ -361,6 +363,7 @@ public partial class VrHand : Node3D
             // Poing serré en deux temps (gâchette d'abord, poignée ensuite) : c'est la poignée qui tient la balle.
             if (byTrigger && grip >= Tuning.GrabOn) { byTrigger = false; squeezeN = 0; }
             float hold = byTrigger ? trigger : grip;
+            currentHold = hold;
             PushSqueeze(now, hold);
             // Main déjà fermée qui se resserre nettement : nouvelle tentative d'attrape (« je serre au moment où elle arrive »).
             closedMin = Mathf.Min(closedMin, squeeze);
@@ -527,7 +530,6 @@ public partial class VrHand : Node3D
         // Main ouverte pile au pic (ou encore en accélération) : le pic serait la dernière image, sans voisin plus récent,
         // et le plan du geste en retard d'une image et demie. On garde la balle une image de plus (14 ms) pour avoir ce
         // voisin ; la balle repart quand même du point et à la vitesse du pic (recalage plus bas).
-        if (!deferred && !trackingLost && PeakIsNewest(now)) { releasePending = true; return; }
         releasePending = false;
         var ball = held;
         held = null;
@@ -541,7 +543,8 @@ public partial class VrHand : Node3D
         // Seulement si la coupure date de moins de 100 ms et que ce pic va vers l'avant : sinon il daterait de l'armé
         // (main derrière la tête) et la balle partirait en arrière ; on garde alors la vitesse donnée par le casque.
         float window = trackingLost ? Tuning.ReleaseLookbackMs + (float)(now - lostAt) * 1000f : Tuning.ReleaseLookbackMs;
-        hand = PeakMotion(now, window, out spinHand, out peakAt, out peakPos);
+        if (trackingLost) hand = PeakMotion(now, window, out spinHand, out peakAt, out peakPos);
+        else hand = ReleaseMotion(now, out spinHand, out peakAt, out peakPos);
         if (trackingLost && (now - lostAt > 0.1 || hand.Dot(Lancer.Instance?.HeadForward ?? Vector3.Forward) <= 0f))
         {
             hand = RuntimeMotion(ball.GlobalPosition, out spinHand) ?? Vector3.Zero;
@@ -606,6 +609,7 @@ public partial class VrHand : Node3D
         motionW[motionHead] = w;
         motionP[motionHead] = hp;
         motionB[motionHead] = hb;
+        motionHold[motionHead] = currentHold;
         motionConf[motionHead] = (byte)(Controller?.GetPose()?.TrackingConfidence ?? XRPose.TrackingConfidenceEnum.High);
         // Vitesse des positions entre l'image d'il y a deux images et celle-ci, datée au milieu.
         if (motionN >= 2)
@@ -670,6 +674,103 @@ public partial class VrHand : Node3D
     }
 
     /// <summary>
+    /// Mouvement de la main au lâcher, lu sur les positions suivies. Mesuré sur les 39 tirs de jules (18/12) : la vitesse
+    /// de la centrale inertielle était deux fois trop basse pendant le fouetté (6-8 m/s quand la main parcourait
+    /// 13-15 m/s) ; le pic de vitesse forme un plateau de 50 à 120 ms où la direction de la main tourne de +35° à -45°
+    /// (le bras passe par-dessus la tête) ; et la poignée s'ouvrait souvent 50 à 100 ms trop tard, bras déjà en bas.
+    /// La manette ne sait pas quand les doigts lâchent le ballon : on prend, dans ce plateau (vitesse ≥ 85 % du pic),
+    /// l'instant où la main va le plus vers où l'on regarde. Vitesse et direction restent celles de la main à cet instant.
+    /// </summary>
+    Vector3 ReleaseMotion(double now, out Vector3 spin, out double at, out Vector3 pos)
+    {
+        // Mesures pour le tableau et le journal : pics de la centrale et des positions dans les 200 ms.
+        PeakMotion(now, Tuning.ReleaseLookbackMs, out _, out _, out _);
+        LastUsedTrack = true;
+        var gaze = Lancer.Instance?.Gaze ?? Vector3.Forward;
+        int k = ReleaseIndex(motionT, motionP, motionHead, motionN, now, Tuning.ReleaseLookbackMs, gaze);
+        if (k < 0) k = (motionHead - 1 + MotionSize) % MotionSize;
+        var v = CentralVelocity(motionT, motionP, motionHead, motionN, k);
+        spin = motionW[k];
+        at = motionT[k];
+        pos = motionP[k];
+        lastPlaneNormal = PlaneNormal(motionP, motionHead, motionN, k);
+        return v;
+    }
+
+    /// <summary>
+    /// Instant du lâcher dans le tampon : parmi les images des <paramref name="windowMs"/> dernières ms dont la vitesse
+    /// (positions) atteint 85 % du pic, celle dont la direction est la plus proche de <paramref name="gaze"/>. −1 si rien.
+    /// </summary>
+    public static int ReleaseIndex(double[] t, Vector3[] p, int head, int count, double now, float windowMs, Vector3 gaze)
+    {
+        int size = t.Length;
+        int n = 0;
+        while (n < count && (now - t[(head - 1 - n + size) % size]) * 1000.0 <= windowMs) n++;
+        float max = 0f;
+        for (int k = 0; k < n; k++) max = Mathf.Max(max, CentralVelocity(t, p, head, count, (head - 1 - k + size) % size).Length());
+        if (max < 1e-3f) return -1;
+        int best = -1;
+        float bestDot = -2f;
+        for (int k = 0; k < n; k++)
+        {
+            int i = (head - 1 - k + size) % size;
+            var v = CentralVelocity(t, p, head, count, i);
+            float sp = v.Length();
+            if (sp < 0.85f * max) continue;
+            float d = v.Dot(gaze) / sp;
+            if (d > bestDot + 1e-4f) { bestDot = d; best = i; }
+        }
+        return best;
+    }
+
+    /// <summary>
+    /// Image où la pression de la poignée a commencé à chuter avant le lâcher : la dernière image (dans les 250 ms) où elle
+    /// était encore à moins de 0,05 de son maximum. −1 si rien.
+    /// </summary>
+    public static int OpeningIndex(double[] t, float[] hold, int head, int count, double now)
+    {
+        int size = t.Length;
+        float max = 0f;
+        int n = 0;
+        while (n < count && now - t[(head - 1 - n + size) % size] <= 0.25) { max = Mathf.Max(max, hold[(head - 1 - n + size) % size]); n++; }
+        if (n == 0) return -1;
+        for (int k = 0; k < n; k++)
+        {
+            int i = (head - 1 - k + size) % size;
+            if (hold[i] >= max - 0.05f) return i;
+        }
+        return -1;
+    }
+
+    /// <summary>Vitesse à l'image <paramref name="k"/> par les positions voisines (centrée si une image plus récente existe).</summary>
+    public static Vector3 CentralVelocity(double[] t, Vector3[] p, int head, int count, int k)
+    {
+        int size = t.Length;
+        int newest = (head - 1 + size) % size;
+        int ageK = (newest - k + size) % size;
+        bool hasNewer = ageK >= 1, hasOlder = ageK + 1 < count;
+        int a = hasOlder ? (k - 1 + size) % size : k, b = hasNewer ? (k + 1) % size : k;
+        double dt = t[b] - t[a];
+        return dt > 1e-4 && dt < 0.1 ? (p[b] - p[a]) / (float)dt : Vector3.Zero;
+    }
+
+    /// <summary>Normale du plan du geste autour de l'image k, par les positions (nulle si le geste est droit).</summary>
+    public static Vector3 PlaneNormal(Vector3[] p, int head, int count, int k)
+    {
+        int size = p.Length;
+        int newest = (head - 1 + size) % size;
+        int ageK = (newest - k + size) % size;
+        if (ageK + 2 >= count) return Vector3.Zero;
+        int a = (k - 2 + size) % size, m = (k - 1 + size) % size, b = ageK >= 1 ? (k + 1) % size : k;
+        var d1 = p[k] - p[a];
+        var d2 = p[b] - p[m];
+        if (b == k) d2 = p[k] - p[m];
+        var n = d1.Cross(d2);
+        float scale = d1.LengthSquared() * d2.LengthSquared();
+        return scale > 1e-12f && n.LengthSquared() > 1e-4f * scale ? n.Normalized() : Vector3.Zero;
+    }
+
+    /// <summary>
     /// Journal du tir (adb logcat -s godot) : ce que la manette a mesuré, pour corriger la physique d'après les vrais
     /// gestes. Puis les 30 dernières images : temps (ms avant le lâcher), vitesse centrale, vitesse des positions, hauteur.
     /// </summary>
@@ -689,7 +790,7 @@ public partial class VrHand : Node3D
         {
             int i = (motionHead - 1 - k + MotionSize) % MotionSize;
             var p = motionP[i];
-            sb.Append($" {(motionT[i] - now) * 1000.0:0}:{motionV[i].Length():0.0}/{trackRaw[i]:0.0}{(trackV[i] == Vector3.Zero && trackRaw[i] > 0f ? "x" : "")}/c{motionConf[i]}/{p.X:0.00},{p.Y:0.00},{p.Z:0.00}");
+            sb.Append($" {(motionT[i] - now) * 1000.0:0}:g{motionHold[i]:0.00}:{motionV[i].Length():0.0}/{trackRaw[i]:0.0}{(trackV[i] == Vector3.Zero && trackRaw[i] > 0f ? "x" : "")}/c{motionConf[i]}/{p.X:0.00},{p.Y:0.00},{p.Z:0.00}");
         }
         GD.Print(sb.ToString());
     }

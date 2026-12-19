@@ -64,6 +64,19 @@ public partial class SelfTest : Node
 
     /// <summary>Lance la balle tenue par <paramref name="hand"/> pour qu'elle parte à <paramref name="ballVelocity"/> :
     /// la main accélère puis garde cette vitesse (divisée par la puissance) pendant 0,12 s, et s'ouvre.</summary>
+    static bool DebugPost = false;
+
+    /// <summary>Tirs de jules au casque (18/12, version 21ca96b) : « ms avant l'ouverture de la main : x;y;z » du point de tenue.</summary>
+    static readonly (string, string)[] RealThrows =
+    {
+        ("11:02", "-448:0.42;1.57;0.04 -432:0.41;1.61;0.04 -417:0.39;1.64;0.05 -401:0.36;1.68;0.05 -386:0.32;1.72;0.05 -370:0.27;1.76;0.04 -355:0.21;1.79;0.04 -340:0.16;1.81;0.04 -324:0.04;1.84;0.06 -309:-0.03;1.84;0.08 -293:-0.09;1.82;0.13 -278:-0.14;1.78;0.16 -262:-0.16;1.73;0.20 -247:-0.17;1.69;0.23 -231:-0.16;1.64;0.27 -216:-0.15;1.56;0.33 -201:-0.10;1.53;0.34 -185:-0.05;1.50;0.34 -170:0.01;1.49;0.32 -154:0.06;1.50;0.30 -139:0.10;1.54;0.26 -123:0.13;1.59;0.21 -108:0.14;1.66;0.16 -93:0.15;1.75;0.10 -77:0.16;1.85;0.02 -62:0.15;2.01;-0.16 -46:0.11;2.10;-0.35 -31:0.06;2.12;-0.54 -15:0.00;2.07;-0.73 0:-0.06;1.98;-0.91"),
+        ("11:05", "-466:0.49;1.51;0.12 -449:0.46;1.54;0.14 -433:0.44;1.58;0.14 -416:0.42;1.62;0.14 -400:0.40;1.67;0.14 -384:0.36;1.71;0.13 -367:0.31;1.74;0.12 -352:0.25;1.77;0.12 -336:0.19;1.80;0.13 -320:0.09;1.84;0.15 -303:0.03;1.84;0.17 -287:-0.03;1.82;0.20 -271:-0.14;1.77;0.26 -255:-0.16;1.72;0.30 -239:-0.17;1.67;0.34 -222:-0.16;1.61;0.39 -206:-0.13;1.57;0.42 -192:-0.09;1.53;0.44 -176:-0.04;1.50;0.45 -160:0.06;1.47;0.47 -144:0.14;1.50;0.44 -128:0.18;1.56;0.38 -112:0.20;1.66;0.31 -96:0.21;1.77;0.23 -80:0.21;1.89;0.13 -63:0.18;2.07;-0.09 -48:0.12;2.15;-0.31 -32:0.04;2.14;-0.53 -16:-0.04;2.06;-0.74 0:-0.10;1.89;-0.91"),
+        ("11:52", "-481:0.35;1.65;-0.01 -463:0.31;1.68;-0.01 -444:0.28;1.71;-0.02 -426:0.23;1.74;-0.01 -407:0.16;1.80;-0.00 -389:0.11;1.81;0.01 -372:0.06;1.82;0.03 -355:0.01;1.82;0.05 -339:-0.04;1.80;0.09 -322:-0.08;1.78;0.12 -306:-0.13;1.74;0.19 -290:-0.13;1.70;0.22 -274:-0.12;1.65;0.25 -258:-0.09;1.61;0.27 -241:-0.04;1.58;0.28 -225:-0.00;1.56;0.28 -209:0.07;1.54;0.26 -192:0.12;1.57;0.22 -176:0.16;1.62;0.16 -159:0.18;1.68;0.09 -143:0.18;1.78;-0.00 -127:0.17;1.89;-0.13 -112:0.14;2.03;-0.38 -97:0.08;2.07;-0.60 -81:0.01;2.04;-0.79 -65:-0.08;1.90;-0.98 -49:-0.14;1.69;-1.12 -32:-0.12;1.47;-1.14 -16:-0.17;1.37;-1.09 0:-0.17;1.28;-1.00"),
+        ("12:02", "-489:0.31;1.69;-0.01 -468:0.26;1.73;-0.01 -448:0.17;1.79;0.00 -431:0.11;1.81;0.02 -413:0.05;1.82;0.03 -392:-0.05;1.83;0.06 -375:-0.09;1.81;0.08 -357:-0.13;1.79;0.11 -340:-0.16;1.75;0.14 -323:-0.20;1.69;0.20 -307:-0.19;1.66;0.22 -291:-0.17;1.63;0.24 -275:-0.15;1.60;0.25 -260:-0.12;1.58;0.26 -245:-0.08;1.57;0.25 -230:-0.04;1.56;0.25 -215:-0.00;1.56;0.23 -201:0.03;1.58;0.20 -185:0.06;1.61;0.16 -170:0.09;1.66;0.12 -155:0.13;1.74;0.04 -139:0.13;1.85;-0.05 -124:0.12;2.02;-0.24 -108:0.08;2.12;-0.42 -92:-0.00;2.15;-0.64 -75:-0.08;2.08;-0.85 -56:-0.18;1.92;-1.08 -38:-0.20;1.67;-1.18 -19:-0.17;1.56;-1.11 0:-0.21;1.41;-1.05"),
+        ("10:54", "-481:0.29;1.71;0.01 -465:0.25;1.75;0.01 -449:0.20;1.78;0.02 -433:0.14;1.80;0.03 -417:0.08;1.82;0.05 -400:-0.03;1.84;0.10 -383:-0.09;1.82;0.15 -366:-0.13;1.79;0.19 -350:-0.15;1.75;0.24 -333:-0.16;1.71;0.28 -317:-0.18;1.63;0.36 -300:-0.14;1.58;0.38 -283:-0.11;1.53;0.40 -266:-0.06;1.50;0.40 -249:0.01;1.44;0.40 -233:0.06;1.44;0.37 -216:0.10;1.47;0.33 -199:0.12;1.52;0.28 -183:0.13;1.59;0.23 -166:0.12;1.69;0.17 -149:0.12;1.83;0.05 -133:0.10;1.94;-0.07 -116:0.04;2.00;-0.24 -99:-0.02;2.03;-0.42 -83:-0.08;1.98;-0.64 -66:-0.12;1.89;-0.80 -49:-0.17;1.73;-0.92 -33:-0.18;1.52;-0.97 -16:-0.11;1.34;-0.91 0:-0.14;1.24;-0.86"),
+        ("12:13", "-491:0.14;1.23;-0.37 -475:0.15;1.27;-0.35 -458:0.15;1.28;-0.34 -441:0.16;1.30;-0.33 -425:0.16;1.31;-0.31 -408:0.17;1.33;-0.29 -391:0.18;1.34;-0.27 -375:0.18;1.35;-0.26 -358:0.19;1.35;-0.25 -341:0.20;1.36;-0.23 -324:0.20;1.37;-0.22 -308:0.21;1.37;-0.21 -291:0.21;1.37;-0.20 -274:0.21;1.37;-0.19 -257:0.21;1.37;-0.19 -240:0.21;1.36;-0.18 -223:0.21;1.36;-0.18 -206:0.21;1.35;-0.18 -189:0.21;1.34;-0.19 -172:0.20;1.33;-0.20 -155:0.20;1.33;-0.21 -138:0.20;1.32;-0.22 -121:0.19;1.32;-0.25 -104:0.17;1.33;-0.30 -86:0.12;1.35;-0.38 -69:0.04;1.33;-0.56 -52:-0.01;1.18;-0.73 -35:-0.02;0.93;-0.78 -18:0.02;0.72;-0.60 0:0.08;0.69;-0.36"),
+    };
+
     async Task Throw(VrHand hand, Node3D support, Vector3 ballVelocity)
     {
         var handV = ballVelocity;
@@ -73,7 +86,9 @@ public partial class SelfTest : Node
             support.GlobalPosition += handV * k / 72f;
             await Frames(1);
         }
+        // La main continue sa course pendant que les doigts s'ouvrent (comme au vrai geste).
         hand.SimGrip = 0f;
+        support.GlobalPosition += handV / 72f;
         await Frames(1);
         support.GlobalPosition += handV / 72f;
         await Frames(1);
@@ -215,7 +230,7 @@ public partial class SelfTest : Node
         var fwdStep = L.HeadForward * 6f / 72f;
         for (int i = 0; i < 8; i++) { L.SimRight.GlobalPosition += fwdStep; await Frames(1); }
         right.SimGrip = 0.6f;
-        await Frames(2);
+        for (int i = 0; i < 2; i++) { L.SimRight.GlobalPosition += fwdStep; await Frames(1); }
         Check(right.Held == null && pedestal.LinearVelocity.Dot(L.HeadForward) > 3f,
             $"pression qui chute de 40 % en plein geste : la balle part ({pedestal.LinearVelocity.Dot(L.HeadForward):0.0} m/s)");
         right.SimGrip = 0f; left.SimGrip = 0f;
@@ -341,12 +356,14 @@ public partial class SelfTest : Node
             shooter.Reset(from);
             await Frames(1);
             shooter.Launch((at - from).Normalized() * speed, Vector3.Zero, Ball.By.Nobody, Lancer.Now);
-            await Seconds(wait);
+            for (int f = 0; f < 18; f++) { await Frames(1); if (DebugPost) GD.Print($"      f{f} {shooter.GlobalPosition} v {shooter.LinearVelocity} sleep {shooter.Sleeping} freeze {shooter.Freeze} mode {shooter.Mode}"); }
+            await Seconds(wait - 0.25f);
             return shooter.LinearVelocity;
         }
         var postAt = L.Goal.ToGlobal(new Vector3(-Goal.Width / 2f - Goal.Post / 2f, 1f, -Goal.Post / 2f));
         var postFrom = postAt + L.Goal.GlobalBasis.Z * 3f;
         var afterPost = await ShootAt(postFrom, postAt, 25f, 0.25f);
+        if (afterPost.Dot(L.Goal.GlobalBasis.Z) <= 3f) GD.Print($"    (poteau : balle {shooter.Mode}, tenue par {shooter.Holder?.Name}, en {shooter.GlobalPosition}, poteau {postAt}, mains {L.RightHand.HoldPosition} {L.LeftHand.HoldPosition})");
         Check(afterPost.Dot(L.Goal.GlobalBasis.Z) > 3f, $"tir à 90 km/h sur le poteau : il revient ({afterPost.Dot(L.Goal.GlobalBasis.Z):0.0} m/s vers le tireur)");
         var tgt = L.Targets[0];
         var tgtFace = tgt.GlobalBasis.Z; // la face regarde vers +Z local
@@ -487,6 +504,29 @@ public partial class SelfTest : Node
                 && !VrHand.TrackIsBetter(fwd * 11f, Vector3.Up * 20f);            // directions qui ne concordent pas
             Check(pick && Mathf.Abs(pv2.Length() - 22f) < 1f && guards,
                 $"centrale saturée à {sv.Length() * 3.6f:0} km/h : pic des positions gardé ({pv2.Length() * 3.6f:0} km/h)");
+        }
+        // Rejeu des vrais tirs de jules (18/12, positions de la manette relevées au casque, au cm près) : avec l'ancien
+        // calcul la balle partait à 20-35 km/h, ou à -35°/-45° vers le sol. Le lâcher choisi doit donner la vitesse de la
+        // main (plus de 40 km/h) et une direction de tir (entre -30° et +25°), regard droit devant.
+        foreach (var (when, samples) in RealThrows)
+        {
+            var parts = samples.Split(' ');
+            var rt = new double[48]; var rp = new Vector3[48];
+            int head = 0, cnt = 0;
+            foreach (var part in parts)
+            {
+                var tp = part.Split(':');
+                var xyz = tp[1].Split(';');
+                rt[head] = double.Parse(tp[0], System.Globalization.CultureInfo.InvariantCulture) / 1000.0;
+                rp[head] = new Vector3(float.Parse(xyz[0], System.Globalization.CultureInfo.InvariantCulture),
+                    float.Parse(xyz[1], System.Globalization.CultureInfo.InvariantCulture), float.Parse(xyz[2], System.Globalization.CultureInfo.InvariantCulture));
+                head = (head + 1) % 48; cnt++;
+            }
+            int k = VrHand.ReleaseIndex(rt, rp, head, cnt, 0.0, Tuning.ReleaseLookbackMs, Vector3.Forward);
+            var rv = k >= 0 ? VrHand.CentralVelocity(rt, rp, head, cnt, k) : Vector3.Zero;
+            float elev = Mathf.RadToDeg(Mathf.Atan2(rv.Y, new Vector2(rv.X, rv.Z).Length()));
+            Check(rv.Length() * 3.6f > 40f && elev > -30f && elev < 25f,
+                $"vrai tir de jules à {when} : {rv.Length() * 3.6f:0} km/h, {elev:+0;-0}°, lâché {-rt[k] * 1000.0:0} ms avant l'ouverture");
         }
         var lift = BallFlight.AirForce(new Vector3(0, 0, -15f), new Vector3(10f, 0, 0));
         Check(lift.Y > 0f, $"sens de l'effet Magnus : rétro → portance ({lift.Y:0.00} N)");

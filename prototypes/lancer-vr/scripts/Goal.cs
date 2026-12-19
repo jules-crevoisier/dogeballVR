@@ -43,9 +43,12 @@ public partial class Goal : StaticBody3D
         var net = new StaticBody3D { Name = "Filet", PhysicsMaterialOverride = new PhysicsMaterial { Bounce = 1f, Absorbent = true, Friction = 1f } };
         AddChild(net);
         net.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(Width, Height, 0.1f) }, Position = new Vector3(0, Height / 2f, -Depth - 0.05f) });
-        net.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(Width, 0.1f, Depth) }, Position = new Vector3(0, Height + 0.05f, -Depth / 2f) });
+        // Toit et côtés du filet commencent derrière les poteaux et la barre : un tir sur le poteau ne doit pas toucher aussi
+        // le filet (absorbant), sinon le rebond est perdu.
+        float sideDepth = Depth - Post, sideZ = -Post - sideDepth / 2f;
+        net.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(Width, 0.1f, sideDepth) }, Position = new Vector3(0, Height + 0.05f, sideZ) });
         foreach (float sx in new[] { -1f, 1f })
-            net.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(0.1f, Height, Depth) }, Position = new Vector3(sx * (Width / 2f + 0.05f), Height / 2f, -Depth / 2f) });
+            net.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(0.1f, Height, sideDepth) }, Position = new Vector3(sx * (Width / 2f + 0.05f), Height / 2f, sideZ) });
         AddChild(NetMesh());
 
         // Ligne de but au sol.

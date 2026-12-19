@@ -414,6 +414,9 @@ public partial class Lancer : Node3D
         }
     }
 
+    /// <summary>Direction du regard (avec la hauteur).</summary>
+    public Vector3 Gaze => (-Eye.GlobalBasis.Z).Normalized();
+
     /// <summary>Direction du regard à plat (pour savoir si la balle part vers l'avant).</summary>
     public Vector3 HeadForward
     {
