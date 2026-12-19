@@ -42,7 +42,13 @@
     "FloatHeight": 1,
     "IdleReturnAfter": 5,
     "HoldWarnAfter": 6,
-    "HoldEscapeAfter": 8
+    "HoldEscapeAfter": 8,
+    "MarkRadius": 0.5,
+    "RoundEndSeconds": 4,
+    "LauncherApex": 2.5,
+    "StillMove": 0.1,
+    "RiseSpeed": 1.5,
+    "OutOfMapMargin": 1
   },
   "Throw": {
     "ArmBehind": 0.05,
@@ -130,7 +136,12 @@
     "WeightBomb": 50,
     "WeightShield": 50,
     "CatchUpBonus": 0.5,
-    "HeldItemExpire": 20
+    "HeldItemExpire": 20,
+    "CrateGrabRadius": 0.4,
+    "WatchGrabRadius": 0.25,
+    "WatchFlipDot": 0.5,
+    "ShieldBombDelay": 0.5,
+    "CrateSize": 0.4
   },
   "Bots": {
     "Skill": 0.5,

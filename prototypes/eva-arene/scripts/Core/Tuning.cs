@@ -55,6 +55,8 @@ public sealed class Tuning
         public int ItemsFromRound = 3;
         public float GroundFloatAfter = 1.5f, GroundHeight = 0.6f, FloatHeight = 1.0f, IdleReturnAfter = 5f;
         public float HoldWarnAfter = 6f, HoldEscapeAfter = 8f;
+        /// <summary>Lot match : rayon d'une marque de départ (m), pause entre la fin de manche et la pause (s), sommet du tir du lanceur central (m), seuil « immobile » (m), vitesse de remontée d'une balle flottante (m/s), marge hors carte (m).</summary>
+        public float MarkRadius = 0.5f, RoundEndSeconds = 4f, LauncherApex = 2.5f, StillMove = 0.1f, RiseSpeed = 1.5f, OutOfMapMargin = 1f;
     }
 
     public sealed class ThrowT
@@ -94,6 +96,8 @@ public sealed class Tuning
         public float ShieldTime = 8f, ShieldRaiseWindow = 0.15f, ShieldRaiseSpeed = 1f, ShieldFaceCone = 45f;
         public float WeightBomb = 50f, WeightShield = 50f, CatchUpBonus = 0.5f;
         public float HeldItemExpire = 20f;
+        /// <summary>Lot match : rayon de prise d'une caisse, rayon main droite/montre, seuil « montre vers la tête » (cosinus), délai d'une bombe collée au bouclier, côté de la caisse.</summary>
+        public float CrateGrabRadius = 0.4f, WatchGrabRadius = 0.25f, WatchFlipDot = 0.5f, ShieldBombDelay = 0.5f, CrateSize = 0.4f;
     }
 
     public sealed class BotsT
