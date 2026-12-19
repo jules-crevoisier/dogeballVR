@@ -144,5 +144,14 @@
   "Feel": {
     "HitstopMs": 80,
     "ReduceFlashes": false
+  },
+  "Pc": {
+    "MaxSpeed": 1.6, "BoundX": 7, "BoundZ": 3.5, "MouseSens": 0.0022, "MaxPitchDeg": 85,
+    "ThrowSpeed": 14, "SwingTime": 0.12, "ArmBehind": 0.3, "ArmDrop": 0.05, "ArmSide": 0.2,
+    "CatchReach": 0.55, "HandSide": 0.25, "RestDrop": 0.55, "RestForward": 0.3, "PointerRange": 8
+  },
+  "Salon": {
+    "MaxSpeed": 1.8, "Smoothing": 10, "StickDead": 0.2, "SnapDegrees": 30, "SnapThreshold": 0.7, "SnapRelease": 0.4,
+    "BoundX": 7, "BoundZ": 3.5, "VignetteMove": 0.45, "VignetteSnap": 0.8, "SnapPulse": 0.25
   }
 }

@@ -23,6 +23,8 @@ public sealed class Tuning
     public ItemsT Items = new();
     public BotsT Bots = new();
     public FeelT Feel = new();
+    public PcT Pc = new();
+    public SalonT Salon = new();
 
     public sealed class RemapT
     {
@@ -109,6 +111,21 @@ public sealed class Tuning
     {
         public float HitstopMs = 80f;
         public bool ReduceFlashes = false;
+    }
+
+    /// <summary>Pilote PC (sans casque) : tester et filmer au clavier-souris.</summary>
+    public sealed class PcT
+    {
+        public float MaxSpeed = 1.6f, BoundX = 7f, BoundZ = 3.5f, MouseSens = 0.0022f, MaxPitchDeg = 85f;
+        public float ThrowSpeed = 14f, SwingTime = 0.12f, ArmBehind = 0.3f, ArmDrop = 0.05f, ArmSide = 0.2f;
+        public float CatchReach = 0.55f, HandSide = 0.25f, RestDrop = 0.55f, RestForward = 0.3f, PointerRange = 8f;
+    }
+
+    /// <summary>Mode salon : déplacement au joystick, crans de rotation, vignette de confort.</summary>
+    public sealed class SalonT
+    {
+        public float MaxSpeed = 1.8f, Smoothing = 10f, StickDead = 0.2f, SnapDegrees = 30f, SnapThreshold = 0.7f, SnapRelease = 0.4f;
+        public float BoundX = 7f, BoundZ = 3.5f, VignetteMove = 0.45f, VignetteSnap = 0.8f, SnapPulse = 0.25f;
     }
 
     static JsonSerializerOptions Options => new() { IncludeFields = true, PropertyNameCaseInsensitive = true, ReadCommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
