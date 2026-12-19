@@ -42,7 +42,13 @@
     "FloatHeight": 1,
     "IdleReturnAfter": 5,
     "HoldWarnAfter": 6,
-    "HoldEscapeAfter": 8
+    "HoldEscapeAfter": 8,
+    "MarkRadius": 0.5,
+    "RoundEndSeconds": 4,
+    "LauncherApex": 2.5,
+    "StillMove": 0.1,
+    "RiseSpeed": 1.5,
+    "OutOfMapMargin": 1
   },
   "Throw": {
     "ArmBehind": 0.05,
@@ -82,7 +88,16 @@
     "PassApex": 0.6,
     "AssistWindow": 1,
     "AssistCone": 30,
-    "BallRadius": 0.09
+    "BallRadius": 0.09,
+    "HoldForward": 0.08,
+    "ThrowGrace": 0.3,
+    "Gravity": 9.8,
+    "Drag": 0.008,
+    "SpinCurve": 0.004,
+    "Restitution": 0.5,
+    "FloorRestitution": 0.55,
+    "RollDecel": 0.8,
+    "MaxDecorBounces": 2
   },
   "Defense": {
     "Window": 0.45,
@@ -100,7 +115,10 @@
     "ParryJudgeDist": 1,
     "ParryMaxTier": 2,
     "TargetOnlyNear": 0.8,
-    "PassCatchDist": 0.5
+    "PassCatchDist": 0.5,
+    "BodyDrop": 0.7,
+    "ShieldRadius": 0.3,
+    "SweepSlack": 0.08
   },
   "Vertical": {
     "LiftCrouchTime": 0.8,
@@ -130,7 +148,12 @@
     "WeightBomb": 50,
     "WeightShield": 50,
     "CatchUpBonus": 0.5,
-    "HeldItemExpire": 20
+    "HeldItemExpire": 20,
+    "CrateGrabRadius": 0.4,
+    "WatchGrabRadius": 0.25,
+    "WatchFlipDot": 0.5,
+    "ShieldBombDelay": 0.5,
+    "CrateSize": 0.4
   },
   "Bots": {
     "Skill": 0.5,
@@ -145,13 +168,82 @@
     "HitstopMs": 80,
     "ReduceFlashes": false
   },
+  "Map": {
+    "LauncherRadius": 0.4,
+    "RailHeight": 0.9,
+    "ColumnEpsilon": 0.05,
+    "NicheSlack": 0.1,
+    "MouthRadius": 0.4,
+    "MouthHeight": 2.2,
+    "MouthExitDistance": 0.5,
+    "CalibHold": 2,
+    "CalibHeadMove": 0.3,
+    "CalibFacingX": 1,
+    "CalibFacingZ": 0,
+    "GridHeight": 3,
+    "GridFadeExtra": 0.5,
+    "WarnHysteresis": 0.05,
+    "TeleportSpeed": 12
+  },
+  "Vr": {
+    "GrabOn": 0.6,
+    "GrabOff": 0.3,
+    "ReleaseDrop": 0.3,
+    "ReleaseLookbackMs": 200,
+    "MinThrowSpeed": 1.2,
+    "MaxThrowSpeed": 40,
+    "StrongHandKmh": 47,
+    "StrongShotKmh": 80,
+    "HoldClosure": 0.5,
+    "SalonMaxSpeed": 1.8,
+    "SalonStickDead": 0.15,
+    "SalonSnapDegrees": 30,
+    "SalonSnapOn": 0.7,
+    "SalonSnapOff": 0.3,
+    "SalonHalfX": 7,
+    "SalonHalfZ": 3.5,
+    "SalonAreaMinX": 14,
+    "SalonAreaMinZ": 7,
+    "VignetteMax": 0.85,
+    "VignetteInSpeed": 6,
+    "VignetteOutSpeed": 3,
+    "SnapBlinkSeconds": 0.18,
+    "PointerRange": 8,
+    "HapticScale": 1,
+    "PcThrowSpeed": 14,
+    "PcWalkSpeed": 2.5,
+    "PcMouseSensitivity": 0.0022,
+    "PcCrouchRatio": 0.6,
+    "PcReach": 1.6
+  },
   "Pc": {
-    "MaxSpeed": 1.6, "BoundX": 7, "BoundZ": 3.5, "MouseSens": 0.0022, "MaxPitchDeg": 85,
-    "ThrowSpeed": 14, "SwingTime": 0.12, "ArmBehind": 0.3, "ArmDrop": 0.05, "ArmSide": 0.2,
-    "CatchReach": 0.55, "HandSide": 0.25, "RestDrop": 0.55, "RestForward": 0.3, "PointerRange": 8
+    "MaxSpeed": 1.6,
+    "BoundX": 7,
+    "BoundZ": 3.5,
+    "MouseSens": 0.0022,
+    "MaxPitchDeg": 85,
+    "ThrowSpeed": 14,
+    "SwingTime": 0.12,
+    "ArmBehind": 0.3,
+    "ArmDrop": 0.05,
+    "ArmSide": 0.2,
+    "CatchReach": 0.55,
+    "HandSide": 0.25,
+    "RestDrop": 0.55,
+    "RestForward": 0.3,
+    "PointerRange": 8
   },
   "Salon": {
-    "MaxSpeed": 1.8, "Smoothing": 10, "StickDead": 0.2, "SnapDegrees": 30, "SnapThreshold": 0.7, "SnapRelease": 0.4,
-    "BoundX": 7, "BoundZ": 3.5, "VignetteMove": 0.45, "VignetteSnap": 0.8, "SnapPulse": 0.25
+    "MaxSpeed": 1.8,
+    "Smoothing": 10,
+    "StickDead": 0.2,
+    "SnapDegrees": 30,
+    "SnapThreshold": 0.7,
+    "SnapRelease": 0.4,
+    "BoundX": 7,
+    "BoundZ": 3.5,
+    "VignetteMove": 0.45,
+    "VignetteSnap": 0.8,
+    "SnapPulse": 0.25
   }
 }

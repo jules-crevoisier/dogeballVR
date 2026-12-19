@@ -155,6 +155,8 @@ public sealed class Tuning
         public float WarnHysteresis = 0.05f;
         /// <summary>Saut de tête (m/s) au-delà duquel un déplacement est une téléportation (ignoré par le détecteur de course).</summary>
         public float TeleportSpeed = 12f;
+    }
+
     /// <summary>Lot VR : geste de lancer (modèle du prototype Lancer, validé au casque), mode salon, pointeur, mode PC. Réglages de présentation et de confort, pas de règles.</summary>
     public sealed class VrT
     {
@@ -177,6 +179,8 @@ public sealed class Tuning
         public float HapticScale = 1f;
         // Mode PC (clavier-souris)
         public float PcThrowSpeed = 14f, PcWalkSpeed = 2.5f, PcMouseSensitivity = 0.0022f, PcCrouchRatio = 0.6f, PcReach = 1.6f;
+    }
+
     /// <summary>Pilote PC (sans casque) : tester et filmer au clavier-souris.</summary>
     public sealed class PcT
     {
