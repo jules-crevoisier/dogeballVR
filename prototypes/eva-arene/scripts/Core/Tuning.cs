@@ -70,6 +70,14 @@ public sealed class Tuning
         public float LosLostDrop = 0.2f, IntangibleFirst = 1.2f, SlowdownCone = 30f;
         public float PassCone = 35f, PassVMin = 6f, PassVMax = 10f, PassApex = 0.6f, AssistWindow = 1f, AssistCone = 30f;
         public float BallRadius = 0.09f;
+        // Ajouts du lot « cœur de jeu » (hors GDD : réglages de simulation et de ressenti)
+        /// <summary>Décalage de la balle tenue devant la paume (m).</summary>
+        public float HoldForward = 0.08f;
+        /// <summary>Après un désarmé, la charge et le verrou restent valables ce temps (s) pour un lâcher tardif ; ensuite c'est une feinte (charge à 0).</summary>
+        public float ThrowGrace = 0.3f;
+        public float Gravity = 9.8f, Drag = 0.008f, SpinCurve = 0.004f;
+        public float Restitution = 0.5f, FloorRestitution = 0.55f, RollDecel = 0.8f;
+        public int MaxDecorBounces = 2;
     }
 
     public sealed class DefenseT
@@ -79,6 +87,12 @@ public sealed class Tuning
         public float BodyRadius = 0.25f, CatchRadius = 0.3f, CatchMagnet = 0.5f, PickupRadius = 0.3f;
         public float ParryMinSpeed = 1.5f, ParryJudgeDist = 1f; public int ParryMaxTier = 2;
         public float TargetOnlyNear = 0.8f, PassCatchDist = 0.5f;
+        // Ajouts du lot « cœur de jeu »
+        /// <summary>Longueur de la capsule du corps sous la tête (m) : tête → bassin.</summary>
+        public float BodyDrop = 0.7f;
+        public float ShieldRadius = 0.3f;
+        /// <summary>Marge (s) après le passage de la balle avant de punir une parade dans le vide.</summary>
+        public float SweepSlack = 0.08f;
     }
 
     public sealed class VerticalT

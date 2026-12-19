@@ -82,7 +82,16 @@
     "PassApex": 0.6,
     "AssistWindow": 1,
     "AssistCone": 30,
-    "BallRadius": 0.09
+    "BallRadius": 0.09,
+    "HoldForward": 0.08,
+    "ThrowGrace": 0.3,
+    "Gravity": 9.8,
+    "Drag": 0.008,
+    "SpinCurve": 0.004,
+    "Restitution": 0.5,
+    "FloorRestitution": 0.55,
+    "RollDecel": 0.8,
+    "MaxDecorBounces": 2
   },
   "Defense": {
     "Window": 0.45,
@@ -100,7 +109,10 @@
     "ParryJudgeDist": 1,
     "ParryMaxTier": 2,
     "TargetOnlyNear": 0.8,
-    "PassCatchDist": 0.5
+    "PassCatchDist": 0.5,
+    "BodyDrop": 0.7,
+    "ShieldRadius": 0.3,
+    "SweepSlack": 0.08
   },
   "Vertical": {
     "LiftCrouchTime": 0.8,
