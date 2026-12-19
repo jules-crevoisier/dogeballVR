@@ -386,7 +386,6 @@ public partial class VrHand : Node3D
         else if (closed && pendingGrab && now >= cannotGrabUntil) OnClose(now);
         if (!closed) pendingGrab = false;
         if (!closed && wasClosed) OnOpen(now);
-        else if (releasePending && held != null) { releasePending = false; OnOpen(now, deferred: true); }
 
         if (pulling != null)
         {
@@ -522,15 +521,9 @@ public partial class VrHand : Node3D
         }
     }
 
-    bool releasePending;
-
-    void OnOpen(double now, bool deferred = false)
+    void OnOpen(double now)
     {
         if (held == null) return;
-        // Main ouverte pile au pic (ou encore en accélération) : le pic serait la dernière image, sans voisin plus récent,
-        // et le plan du geste en retard d'une image et demie. On garde la balle une image de plus (14 ms) pour avoir ce
-        // voisin ; la balle repart quand même du point et à la vitesse du pic (recalage plus bas).
-        releasePending = false;
         var ball = held;
         held = null;
         // Physique pure : la balle part avec la vitesse et la rotation de la main au pic du geste (capteurs de la manette,
@@ -641,9 +634,6 @@ public partial class VrHand : Node3D
 
     Vector3 lastPlaneNormal;
 
-    bool PeakIsNewest(double now) =>
-        FindPeak(motionT, motionV, motionHead, motionN, now, Tuning.ReleaseLookbackMs, out _, out _, out _) == (motionHead - 1 + MotionSize) % MotionSize;
-
     /// <summary>Dernier tir : pic lu sur la centrale inertielle et pic lu sur les positions suivies (m/s), et la source gardée.</summary>
     public float LastSensorPeak { get; private set; }
     public float LastTrackPeak { get; private set; }
@@ -687,9 +677,10 @@ public partial class VrHand : Node3D
         PeakMotion(now, Tuning.ReleaseLookbackMs, out _, out _, out _);
         LastUsedTrack = true;
         var gaze = Lancer.Instance?.Gaze ?? Vector3.Forward;
-        int k = ReleaseIndex(motionT, motionP, motionHead, motionN, now, Tuning.ReleaseLookbackMs, gaze);
-        if (k < 0) k = (motionHead - 1 + MotionSize) % MotionSize;
-        var v = CentralVelocity(motionT, motionP, motionHead, motionN, k);
+        int k = ReleaseIndex(motionT, motionP, motionHead, motionN, now, 300f, gaze); // ouverture détectée jusqu'à 150 ms en retard
+        bool none = k < 0; // rien vers l'avant (main ouverte pendant l'armé, ou au repos) : la balle tombe de la main
+        if (none) k = (motionHead - 1 + MotionSize) % MotionSize;
+        var v = none ? Vector3.Zero : CentralVelocity(motionT, motionP, motionHead, motionN, k);
         spin = motionW[k];
         at = motionT[k];
         pos = motionP[k];
@@ -717,6 +708,9 @@ public partial class VrHand : Node3D
             var v = CentralVelocity(t, p, head, count, i);
             float sp = v.Length();
             if (sp < 0.85f * max) continue;
+            // Jamais vers l'arrière (main qui s'ouvre pendant l'armé) : le ballon ne part que vers l'avant du regard.
+            var flatGaze = new Vector3(gaze.X, 0, gaze.Z);
+            if (flatGaze.LengthSquared() > 1e-4f && v.Dot(flatGaze) <= 0f) continue;
             float d = v.Dot(gaze) / sp;
             if (d > bestDot + 1e-4f) { bestDot = d; best = i; }
         }
@@ -751,7 +745,7 @@ public partial class VrHand : Node3D
         bool hasNewer = ageK >= 1, hasOlder = ageK + 1 < count;
         int a = hasOlder ? (k - 1 + size) % size : k, b = hasNewer ? (k + 1) % size : k;
         double dt = t[b] - t[a];
-        return dt > 1e-4 && dt < 0.1 ? (p[b] - p[a]) / (float)dt : Vector3.Zero;
+        return dt > 1e-4 && dt < 0.15 ? (p[b] - p[a]) / (float)dt : Vector3.Zero; // creux à 20 i/s : 50 ms par image
     }
 
     /// <summary>Normale du plan du geste autour de l'image k, par les positions (nulle si le geste est droit).</summary>

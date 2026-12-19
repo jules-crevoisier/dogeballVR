@@ -357,7 +357,7 @@ public partial class SelfTest : Node
             await Frames(1);
             shooter.Launch((at - from).Normalized() * speed, Vector3.Zero, Ball.By.Nobody, Lancer.Now);
             for (int f = 0; f < 18; f++) { await Frames(1); if (DebugPost) GD.Print($"      f{f} {shooter.GlobalPosition} v {shooter.LinearVelocity} sleep {shooter.Sleeping} freeze {shooter.Freeze} mode {shooter.Mode}"); }
-            await Seconds(wait - 0.25f);
+            await Seconds(Mathf.Max(0f, wait - 0.25f));
             return shooter.LinearVelocity;
         }
         var postAt = L.Goal.ToGlobal(new Vector3(-Goal.Width / 2f - Goal.Post / 2f, 1f, -Goal.Post / 2f));
