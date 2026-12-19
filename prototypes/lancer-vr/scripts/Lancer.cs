@@ -109,8 +109,10 @@ public partial class Lancer : Node3D
         {
             // Le Quest 2 démarre à 90 Hz : le GPU n'y tenait pas (66 i/s relevées). On demande 72 Hz, cadence que le rendu
             // tient et à laquelle tournent les tests de la physique.
-            if (openXr.GetAvailableDisplayRefreshRates().Contains(72f)) openXr.DisplayRefreshRate = 72f;
-            float rate = openXr.DisplayRefreshRate;
+            bool to72 = openXr.GetAvailableDisplayRefreshRates().Contains(72f);
+            if (to72) openXr.DisplayRefreshRate = 72f;
+            // Le changement prend effet quelques ms plus tard (on relisait encore 90) : la physique suit la cadence demandée.
+            float rate = to72 ? 72f : openXr.DisplayRefreshRate;
             if (rate > 30f) Engine.PhysicsTicksPerSecond = Mathf.RoundToInt(rate);
             GD.Print($"[Lancer] Session OpenXR : {rate:0} Hz");
         }

@@ -743,7 +743,9 @@ public partial class VrHand : Node3D
         int newest = (head - 1 + size) % size;
         int ageK = (newest - k + size) % size;
         bool hasNewer = ageK >= 1, hasOlder = ageK + 1 < count;
-        int a = hasOlder ? (k - 1 + size) % size : k, b = hasNewer ? (k + 1) % size : k;
+        // Dernière image (pas de voisine plus récente) : écart sur deux images en arrière, une seule est trop bruitée
+        // (jusqu'à +14 km/h relevés au casque).
+        int a = hasOlder ? (k - (hasNewer || ageK + 2 >= count ? 1 : 2) + size) % size : k, b = hasNewer ? (k + 1) % size : k;
         double dt = t[b] - t[a];
         return dt > 1e-4 && dt < 0.15 ? (p[b] - p[a]) / (float)dt : Vector3.Zero; // creux à 20 i/s : 50 ms par image
     }
