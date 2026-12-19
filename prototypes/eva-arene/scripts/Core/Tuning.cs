@@ -23,6 +23,8 @@ public sealed class Tuning
     public ItemsT Items = new();
     public BotsT Bots = new();
     public FeelT Feel = new();
+    /// <summary>Lot arène : géométrie de secours, bouches à balle, recalage (champs ajoutés par le lot arène).</summary>
+    public MapT Map = new();
 
     public sealed class RemapT
     {
@@ -109,6 +111,29 @@ public sealed class Tuning
     {
         public float HitstopMs = 80f;
         public bool ReduceFlashes = false;
+    }
+
+    /// <summary>Réglages du lot arène (GDD § 1, § 5, § 6). Ajoutés par le lot « arène, verticalité, sécurité ».</summary>
+    public sealed class MapT
+    {
+        /// <summary>Rayon du cylindre du lanceur central (m), non listé dans le JSON.</summary>
+        public float LauncherRadius = 0.4f;
+        /// <summary>Hauteur des garde-corps (m) : sous la main de lancer, ils ne coupent pas la visée.</summary>
+        public float RailHeight = 0.9f;
+        /// <summary>Tolérance verticale du test de colonne : un bloc dont le dessus est à moins de ce seuil du sol virtuel n'est pas « dans le corps ».</summary>
+        public float ColumnEpsilon = 0.05f;
+        /// <summary>Marge autour de la niche du tuyau (m) pour qu'on puisse s'y tenir sans être hors jeu (niche 0,6 m, colonne 0,6 m).</summary>
+        public float NicheSlack = 0.1f;
+        /// <summary>Rayon de capture d'une bouche à balle (m) et hauteur de son ouverture (m).</summary>
+        public float MouthRadius = 0.4f, MouthHeight = 2.2f, MouthExitDistance = 0.5f;
+        /// <summary>Recalage : durée des 2 gâchettes tenues (s), immobilité exigée de la tête (m) ; mur « de face » (repère carte, défaut +X comme PlayArea.Default).</summary>
+        public float CalibHold = 2f, CalibHeadMove = 0.3f, CalibFacingX = 1f, CalibFacingZ = 0f;
+        /// <summary>Grille de bord : hauteur (m) et distance supplémentaire au-delà de WarnSoft où elle commence à apparaître (m).</summary>
+        public float GridHeight = 3f, GridFadeExtra = 0.5f;
+        /// <summary>Hystérésis de l'alerte de bord (m).</summary>
+        public float WarnHysteresis = 0.05f;
+        /// <summary>Saut de tête (m/s) au-delà duquel un déplacement est une téléportation (ignoré par le détecteur de course).</summary>
+        public float TeleportSpeed = 12f;
     }
 
     static JsonSerializerOptions Options => new() { IncludeFields = true, PropertyNameCaseInsensitive = true, ReadCommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };

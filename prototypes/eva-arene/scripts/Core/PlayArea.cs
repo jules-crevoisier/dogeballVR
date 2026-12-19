@@ -17,6 +17,12 @@ public static class PlayArea
     /// <summary>Lacet du « nord » réel dans le repère local au calibrage (pour le dessin du quart et l'alerte de bord).</summary>
     public static float CalibratedYaw;
 
+    /// <summary>Vrai une fois qu'un recalage a eu lieu (ajout du lot arène).</summary>
+    public static bool Calibrated;
+
+    /// <summary>Remet le remap par défaut (tests, nouvelle partie). Ajout du lot arène.</summary>
+    public static void Reset() { LocalToMap = Default(); CalibratedYaw = 0f; Calibrated = false; }
+
     public static Transform3D Default(Vector3? mark = null)
     {
         // local −Z (devant au démarrage) → +X carte : rotation de −90° autour de Y.
@@ -36,6 +42,7 @@ public static class PlayArea
         var flat = new Vector3(headLocal.X, 0, headLocal.Z);
         LocalToMap = new Transform3D(basis, new Vector3(markMap.X, 0, markMap.Z) - basis * flat);
         CalibratedYaw = yLocal;
+        Calibrated = true;
     }
 
     /// <summary>Mode salon : déplace le joueur de <paramref name="mapDelta"/> sur la carte (horizontal).</summary>

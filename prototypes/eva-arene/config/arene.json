@@ -144,5 +144,22 @@
   "Feel": {
     "HitstopMs": 80,
     "ReduceFlashes": false
+  },
+  "Map": {
+    "LauncherRadius": 0.4,
+    "RailHeight": 0.9,
+    "ColumnEpsilon": 0.05,
+    "NicheSlack": 0.1,
+    "MouthRadius": 0.4,
+    "MouthHeight": 2.2,
+    "MouthExitDistance": 0.5,
+    "CalibHold": 2,
+    "CalibHeadMove": 0.3,
+    "CalibFacingX": 1,
+    "CalibFacingZ": 0,
+    "GridHeight": 3,
+    "GridFadeExtra": 0.5,
+    "WarnHysteresis": 0.05,
+    "TeleportSpeed": 12
   }
 }
