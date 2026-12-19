@@ -53,6 +53,8 @@ public sealed class FxVerrouEtMenace : IAreneTest
         var a = t.AddPlayer(Team.Orange, new Vector3(-3, 0, 0)); a.IsHuman = true;
         var b = t.AddPlayer(Team.Bleu, new Vector3(3, 0, 0), null, 1);
         yield return null;
+        // Le Player réel (lot combat) fait retomber un verrou non armé : on fige sa logique pour ne tester que le rendu du FxDirector.
+        a.SetProcess(false); a.SetPhysicsProcess(false);
         t.Check(!d.LockCircleVisible(a), "cercle visible sans cible");
         a.LockTarget = b; a.LockBlocked = false;
         yield return null; yield return null;

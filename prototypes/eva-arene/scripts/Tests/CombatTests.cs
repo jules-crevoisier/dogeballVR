@@ -273,11 +273,12 @@ public sealed class CombatLockBlockedTest : IAreneTest
     public string Name => "verrou_coupe_par_pan_de_bois";
     public IEnumerable Run(TestContext t)
     {
+        // z = 3,4 : entre la terrasse sud (z ≤ 3,0 + rayon du corps 0,3) et la limite de zone (4,0 - marge 0,5) de la vraie carte.
         var log = new CT.Log();
         t.BuildArena();
-        var (th, td) = CT.Mk(t, Team.Orange, new Vector3(-6, 2.05f, 3.2f), Vector3.Right);
-        var (df, _) = CT.Mk(t, Team.Bleu, new Vector3(-1, 2.05f, 3.2f), Vector3.Left);
-        var panel = CT.Panel(t, new Vector3(-3.5f, 1.5f, 3.2f), new Vector3(0.35f, 3f, 2f));
+        var (th, td) = CT.Mk(t, Team.Orange, new Vector3(-6, 2.05f, 3.4f), Vector3.Right);
+        var (df, _) = CT.Mk(t, Team.Bleu, new Vector3(-1, 2.05f, 3.4f), Vector3.Left);
+        var panel = CT.Panel(t, new Vector3(-3.5f, 1.5f, 3.4f), new Vector3(0.35f, 3f, 2f));
         var b = CT.Hold(t, th);
         yield return null; yield return null;
         CT.ArmRight(td);
