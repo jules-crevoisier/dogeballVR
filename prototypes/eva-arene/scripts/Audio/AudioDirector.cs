@@ -50,7 +50,7 @@ public partial class AudioDirector : Node
         int m = AudioServer.GetBusIndex("Master");
         bool has = false;
         for (int e = 0; e < AudioServer.GetBusEffectCount(m); e++) if (AudioServer.GetBusEffect(m, e) is AudioEffectHardLimiter) has = true;
-        if (!has) AudioServer.AddBusEffect(m, new AudioEffectHardLimiter { Ceiling = -1.0f, PreGainDb = 0f });
+        if (!has) AudioServer.AddBusEffect(m, new AudioEffectHardLimiter { CeilingDb = -1.0f, PreGainDb = 0f });
     }
 
     public override void _EnterTree()
