@@ -1,0 +1,40 @@
+; Dogeball VR EVA « Les Pans de Bois » : le mode arène partagée (GDD design/gdd/eva-vr-arene-partagee.md).
+; Projet Godot à part (dossier prototypes/, hors du jeu PC) : le geste de lancer vient de prototypes/lancer-vr.
+
+config_version=5
+
+[application]
+
+config/name="Dogeball EVA Arène"
+config/description="Dodgeball VR free-roam à 4 sur une carte partagée, façon Knockout City."
+run/main_scene="res://scenes/Main.tscn"
+config/features=PackedStringArray("4.3", "C#", "Mobile")
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+
+[dotnet]
+
+project/assembly_name="EvaArene"
+
+[physics]
+
+common/physics_ticks_per_second=72
+3d/default_linear_damp=0.0
+3d/default_angular_damp=0.2
+
+[rendering]
+
+renderer/rendering_method="mobile"
+textures/vram_compression/import_etc2_astc=true
+lights_and_shadows/directional_shadow/size=2048
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=1
+
+[xr]
+
+openxr/enabled=true
+openxr/foveation_level=2
+openxr/foveation_dynamic=true
+shaders/enabled=true
