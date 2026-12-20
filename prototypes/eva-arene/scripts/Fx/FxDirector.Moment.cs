@@ -75,6 +75,14 @@ public partial class FxDirector
         PerfectMomentCount++;
         var at = IsInstanceValid(b) ? p.HandPos(b.HolderHand) : p.Torso;
         var gold = new Color(1f, 0.82f, 0.2f);
+        if (p.IsHuman)
+        {
+            // Vu de l'intérieur du casque : l'effet naît dans les mains, à 40 cm des yeux. Petit et bref, sinon il bouche toute la vue
+            // (le bandeau « PARFAIT ! » posé plus loin suffit au joueur).
+            Wave(at, Colors.White, 0.05f, 0.45f, 0.25f);
+            Burst(at, gold, 14, 0.5f, 0.05f, 1.2f, 3f, 0.6f);
+            return;
+        }
         Wave(at, Colors.White, 0.2f, 2.2f, 0.35f);
         Wave(at, gold, 0.1f, 1.4f, 0.5f);
         Burst(at, gold, 40, 0.8f, 0.14f, 1.5f, 5f, 1f);

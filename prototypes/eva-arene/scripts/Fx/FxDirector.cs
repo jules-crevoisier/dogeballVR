@@ -215,7 +215,7 @@ public partial class FxDirector : Node3D
 
     void OnCaught(Player p, Player? from, Ball b, bool perfect, bool pass)
     {
-        if (perfect) { Banner("PARFAIT !", FxKit.Lime, 1.2f, 1f); PerfectMoment(p, b); }
+        if (perfect) { if (p.IsHuman) Banner("PARFAIT !", FxKit.Lime, 1.2f, 1f); PerfectMoment(p, b); }   // un seul « PARFAIT ! » à l'image : bandeau pour soi, texte monde pour les autres
     }
 
     void OnAnnounce(string key)
