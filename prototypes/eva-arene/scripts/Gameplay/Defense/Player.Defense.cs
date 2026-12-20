@@ -36,6 +36,9 @@ public partial class Player
 
     public bool GuardOpen => windowOpen;
 
+    /// <summary>Branchée par le lot objets : le grip de cette main prend une caisse (GDD : « prendre une caisse n'ouvre aucune fenêtre d'attrape et ne désarme jamais »).</summary>
+    public static System.Func<Player, HandSide, bool>? GripTakesCrate;
+
     void TickHandsTimers(double now)
     {
         if (windowOpen && now > windowEnd) { windowOpen = false; StartDisarm(now); }
@@ -109,6 +112,7 @@ public partial class Player
                 GameEvents.RaiseBallPicked(free, this);
                 continue;
             }
+            if (GripTakesCrate != null && GripTakesCrate(this, (HandSide)h)) continue;   // caisse à portée : ni fenêtre, ni désarmement
             if (PassInbound()) continue;                      // un grip trop tôt devant une passe ne désarme pas
             windowOpen = true; windowTwo = false; windowFirst = (HandSide)h;
             windowStart = now; windowEnd = now + D.Window;

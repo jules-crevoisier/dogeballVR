@@ -313,10 +313,11 @@ public sealed class MatchTestBalleAuSol : IAreneTest
         var s = MT.Make(t);
         yield return 3.2f;
         var low = Ball.Spawn(s.Dir, new Vector3(0, 0.2f, 1f));
-        var high = Ball.Spawn(s.Dir, new Vector3(0, 0.8f, -1f));
         var terrace = Ball.Spawn(s.Dir, new Vector3(2f, 1.3f, -2.3f));   // 0,1 m au-dessus de la terrasse nord (1,2 m)
         yield return 1.2f;
         t.Check(low.State == BallState.Loose, "pas avant 1,5 s");
+        // Avec le vrai vol, une balle lâchée à 0,8 m tombe : on la lâche 0,6 s avant le contrôle, elle n'a pas pu rester 1,5 s sous 0,6 m.
+        var high = Ball.Spawn(s.Dir, new Vector3(0, 0.8f, -1f));
         yield return 0.6f;
         t.Check(low.State == BallState.Floating, "après 1,5 s sous 0,6 m : flotte");
         t.Check(high.State == BallState.Loose, "à 0,8 m elle reste libre");
@@ -340,9 +341,10 @@ public sealed class MatchTestImmobile : IAreneTest
         yield return 3.2f;
         s.P[2].HeldBall!.Despawn();   // Bleu : aucune balle
         var perched = Ball.Spawn(s.Dir, new Vector3(-3.5f, 3.4f, -1.8f));   // en haut de la tour, hors sol
+        // Avec le vrai vol elle tombe sur la tour (flotte 1 m au-dessus), puis reste immobile : le compte des 5 s repart de là.
         yield return 4.5f;
-        t.Check(perched.State == BallState.Loose, "toujours là à 4,5 s");
-        yield return 1f;
+        t.Check(perched.State != BallState.OnPad, "toujours là à 4,5 s");
+        yield return 4f;
         t.Check(perched.State == BallState.OnPad, "5 s immobile : retournée sur un plot");
         t.Check(perched.GlobalPosition.DistanceTo(s.Arena.PadBallPosition(Team.Bleu)) < 0.5f, "au plot de l'équipe qui a le moins de balles (Bleu)");
     }
@@ -490,6 +492,7 @@ public sealed class MatchTestCaisse : IAreneTest
         MT.Hand(me, 1, crate.Pos + new Vector3(2f, 0, 0));
         yield return 0.2f;
         t.Check(me.WatchItem == ItemKind.None, "trop loin : rien");
+        yield return 1.2f;   // le grip refusé plus haut a ouvert une fenêtre d'attrape : on attend la fin du désarmement (0,45 + 0,6 s)
         MT.Hand(me, 1, crate.Pos);
         yield return 0.2f;
         t.Check(me.WatchItem != ItemKind.None && granted == me.WatchItem && !crate.Present, "monté par le bon monte-charge : objet sur la montre");
@@ -630,6 +633,7 @@ public sealed class MatchTestBombeExplosion : IAreneTest
     {
         MT.NoHoldRules();
         var s = MT.Make(t);
+        float stuckY = Tuning.C.Throw.BallRadius;
         int booms = 0;
         GameEvents.BombExploded += (at, team) => booms++;
         yield return 3.5f;
@@ -645,9 +649,11 @@ public sealed class MatchTestBombeExplosion : IAreneTest
         t.Check(s.P[1].Hearts == 2, "allié à 0,5 m : épargné");
         t.Check(s.P[3].Hearts == 2, "adversaire à 5 m : épargné");
 
-        var stuck = Ball.Spawn(s.Dir, new Vector3(-3f, 1.2f, 3f), BallKind.Bomb);
+        // Posée au sol (le vol réel la ferait rebondir avant qu'elle ne se colle) : le compte des 1,5 s part de l'immobilité.
+        var stuck = Ball.Spawn(s.Dir, new Vector3(-3f, stuckY, 3f), BallKind.Bomb);
         stuck.State = BallState.Loose; stuck.LastThrower = s.P[0];
-        yield return 1.2f;
+        yield return 0.3f;
+        yield return 0.9f;
         t.Check(booms == 1, "pas avant 1,5 s collée");
         yield return 0.6f;
         t.Check(booms == 2, "explose 1,5 s après s'être collée");
