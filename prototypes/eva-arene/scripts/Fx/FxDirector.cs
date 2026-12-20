@@ -150,7 +150,9 @@ public partial class FxDirector : Node3D
         if (IsInstanceValid(ball)) BallFx.Of(ball)?.Freeze(Tuning.C.Feel.HitstopMs / 1000f);
         var c = FxKit.TeamColor(by?.Team);
         Burst(at, c, 24, 0.5f, 0.16f, 2f, 6.5f);
-        Wave(at, Colors.White.Lerp(c, 0.4f), 0.25f, 1.5f, 0.3f);
+        Wave(at, Colors.White.Lerp(c, 0.4f), 0.25f, 1.8f, Tuning.C.Feel.ImpactRingSeconds);
+        ImpactStar(at, c);
+        HitFlash(victim, ball);
     }
 
     void OnKnockedOut(Player victim, Player? by)
@@ -168,6 +170,7 @@ public partial class FxDirector : Node3D
         Paints.Add(mi);
         while (Paints.Count > MaxPaints) { if (IsInstanceValid(Paints[0])) Paints[0].QueueFree(); Paints.RemoveAt(0); }
         Burst(victim.Torso, color, 30, 0.7f, 0.18f, 2f, 5f);
+        KoMoment(victim, color);
     }
 
     void ClearPaint()
@@ -183,12 +186,12 @@ public partial class FxDirector : Node3D
     {
         StarCount++;
         var n = Spawn(p.HeadPos, Mathf.Max(0.3f, seconds));
-        var mat = FxKit.Additive(FxKit.Lime);
-        const int count = 5;
+        var mat = FxKit.Additive(new Color(1f, 0.85f, 0.25f));
+        const int count = 6;
         var stars = new MeshInstance3D[count];
         for (int i = 0; i < count; i++)
         {
-            stars[i] = new MeshInstance3D { Mesh = FxKit.Star(), MaterialOverride = mat, Scale = Vector3.One * 0.06f, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+            stars[i] = new MeshInstance3D { Mesh = FxKit.Star(), MaterialOverride = mat, Scale = Vector3.One * Tuning.C.Feel.StunStarScale, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
             n.AddChild(stars[i]);
         }
         double born = GameClock.Now;
@@ -200,7 +203,7 @@ public partial class FxDirector : Node3D
             for (int i = 0; i < count; i++)
             {
                 float a = t * 5f + i * Mathf.Tau / count;
-                stars[i].Position = new Vector3(Mathf.Cos(a) * 0.24f, Mathf.Sin(a * 2f) * 0.03f, Mathf.Sin(a) * 0.24f);
+                stars[i].Position = new Vector3(Mathf.Cos(a) * 0.3f, Mathf.Sin(a * 2f) * 0.05f, Mathf.Sin(a) * 0.3f);
                 stars[i].RotateY(0.2f);
             }
         };
@@ -208,11 +211,11 @@ public partial class FxDirector : Node3D
 
     // ---------- Bandeaux ----------
 
-    void OnCounterHit(Player by, Player victim) => Banner("CONTRE !", FxKit.TeamColor(by.Team), 1.4f, 1.2f);
+    void OnCounterHit(Player by, Player victim) { Banner("CONTRE !", FxKit.TeamColor(by.Team), 1.4f, 1.2f); CounterMoment(by, victim); }
 
     void OnCaught(Player p, Player? from, Ball b, bool perfect, bool pass)
     {
-        if (perfect) Banner("PARFAIT !", FxKit.Lime, 1.2f, 1f);
+        if (perfect) { Banner("PARFAIT !", FxKit.Lime, 1.2f, 1f); PerfectMoment(p, b); }
     }
 
     void OnAnnounce(string key)

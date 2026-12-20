@@ -210,6 +210,9 @@ public sealed class Tuning
     {
         public float HitstopMs = 80f;
         public bool ReduceFlashes = false;
+        /// <summary>Éclat d'impact : durée de l'anneau (s) et taille de l'étoile (m). Confettis du KO (< 64), durée du fantôme (s), échelle des étoiles d'étourdi.</summary>
+        public float ImpactRingSeconds = 0.25f, ImpactStarSize = 0.9f, KoGhostSeconds = 1f, StunStarScale = 0.12f;
+        public int ConfettiCount = 48;
     }
 
     /// <summary>Réglages du lot arène (GDD § 1, § 5, § 6). Ajoutés par le lot « arène, verticalité, sécurité ».</summary>

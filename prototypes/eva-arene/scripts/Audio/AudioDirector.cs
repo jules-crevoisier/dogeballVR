@@ -261,7 +261,7 @@ public partial class AudioDirector : Node
     void OnCaught(Player p, Player? from, Ball b, bool perfect, bool pass)
     {
         Vector3 at = p.HandPos(b.HolderHand);
-        if (perfect) { Play3D("parfaite", at, 2f, 1f, 0.1f); Excite(0.25f); }
+        if (perfect) { Play3D("parfaite", at, 2f, 1f, 0.1f); Play3D("palier_3", at, -2f, 1.7f, 0.1f); Excite(0.25f); }
         else Play3D("attrape", at, 0f, 1f, 0.1f);
     }
     void OnDisarmed(Player p) => Play3D("desarme", p.HeadPos, p.IsHuman ? 0f : -4f);
@@ -283,6 +283,7 @@ public partial class AudioDirector : Node
     {
         Play3D("ko", v.HeadPos, 0f, 1f, 0.2f);
         Play2D("foule_ooh", -6f, 1f, 0.5f);
+        Play2D("foule_cri", -5f, 1.1f, 0.5f);
         Excite(0.4f);
     }
     void OnRegen(Player p) { if (p.IsHuman) Play2D("palier_1", -6f, 1.3f, 0.5f); }
