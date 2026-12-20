@@ -33,6 +33,7 @@ public partial class AvatarBody : Node3D
     public bool Ghosted { get; private set; }
 
     Node3D? model;
+    Node3D? gear;
     MeshInstance3D? mesh;
     StandardMaterial3D[] solidMats = new StandardMaterial3D[0];
     StandardMaterial3D[] ghostMats = new StandardMaterial3D[0];
@@ -92,6 +93,11 @@ public partial class AvatarBody : Node3D
 
         BuildMaterials();
         ApplyLayers();
+        if (Subject != null)
+        {
+            float unit = 1f / Mathf.Max(Skel.GlobalTransform.Basis.Scale.X, 1e-3f);
+            gear = AvatarGear.Build(Skel, Subject.Team, Subject.Slot, mesh?.Layers ?? 1u, unit);
+        }
         if (Subject != null) bodyYaw = YawOf(Subject.Head.Basis);
     }
 
@@ -115,7 +121,7 @@ public partial class AvatarBody : Node3D
                 AlbedoColor = isNeon ? neon : team,
                 Roughness = isNeon ? 0.35f : 0.55f, Metallic = 0f,
                 EmissionEnabled = true, Emission = isNeon ? neon : team,
-                EmissionEnergyMultiplier = isNeon ? 1.6f : 0.35f,
+                EmissionEnergyMultiplier = isNeon ? 1.3f : 0.15f,
                 RimEnabled = true, Rim = 0.35f, RimTint = 0.6f,
                 CullMode = BaseMaterial3D.CullModeEnum.Disabled,
                 // Fondu par distance caméra (dithering) : invisible sous 0,25 m, opaque dès Remap.AvatarFadeDistance (0,6 m).
@@ -123,7 +129,9 @@ public partial class AvatarBody : Node3D
                 DistanceFadeMinDistance = 0.25f,
                 DistanceFadeMaxDistance = Tuning.C.Remap.AvatarFadeDistance,
             };
+            solid.NextPass = AvatarGear.SilhouetteMaterial(team);   // silhouette d'équipe vue à travers les décors
             var ghost = (StandardMaterial3D)solid.Duplicate();
+            ghost.NextPass = null;
             ghost.DistanceFadeMode = BaseMaterial3D.DistanceFadeModeEnum.Disabled;
             ghost.Transparency = BaseMaterial3D.TransparencyEnum.Alpha;
             ghost.AlbedoColor = new Color(solid.AlbedoColor, GhostAlpha);
@@ -145,6 +153,7 @@ public partial class AvatarBody : Node3D
     {
         if (ghost == Ghosted || mesh == null) return;
         Ghosted = ghost;
+        if (gear != null) gear.Visible = !ghost;
         for (int i = 0; i < solidMats.Length; i++)
             if (solidMats[i] != null) mesh.SetSurfaceOverrideMaterial(i, ghost ? ghostMats[i] : solidMats[i]);
     }
