@@ -32,7 +32,14 @@ public partial class TvCamera : Node3D
 
     // Positions de plan large : au-dessus de la carte, à l'intérieur du décor de fond.
     // Réalisation (visuel, pas règle de jeu) : champ serré 25-40°, plans tenus 3-6 s, marge contre les modèles.
-    const float FovMin = 55f, FovMax = 65f, HoldMin = 3f, HoldMax = 6f, Margin = 1.0f, ForegroundClear = 3.2f;
+    const float HoldMin = 3f, HoldMax = 6f, Margin = 1.0f, ForegroundClear = 3.2f;
+    /// <summary>Champ des plans d'action (Tv.ActionFovMin/Max) : serré, façon retransmission.</summary>
+    static float FovMin => Tuning.C.Tv.ActionFovMin;
+    static float FovMax => Tuning.C.Tv.ActionFovMax;
+    float fovBase = 52f, hiddenFor;
+    double impactStart = -100, shakeStart = -100;
+    Player? impactVictim;
+    void SetFov(float f) { fovWanted = f; fovBase = f; Camera.Fov = f; }
     Vector3 focusNow;
     float fovWanted = 60f, occludedFor;
     double lastReframe;
@@ -55,6 +62,7 @@ public partial class TvCamera : Node3D
         GameEvents.Hit += OnHit;
         GameEvents.KnockedOut += OnKnockedOut;
         Camera.Fov = fovWanted;
+        fovBase = fovWanted;
         Cut(TvShot.Wide, null, GameClock.Now);
     }
 
@@ -67,20 +75,34 @@ public partial class TvCamera : Node3D
     MapQuery Map => map ??= BotDriver.Map;
 
     // ------------------------------------------------------------------ événements -> coupes
-    void OnCaught(Player p, Player? from, Ball b, bool perfect, bool pass) { if (!pass) CutTo(TvShot.Receiver, p, Tuning.C.Tv.ReceiverHold, 2, from); }
+    void OnCaught(Player p, Player? from, Ball b, bool perfect, bool pass) { if (!pass) CutTo(TvShot.Receiver, p, Tuning.C.Tv.ReceiverHold, 2, from); if (perfect) Impact(p, false); }
     void OnCounterReady(Player p, Player thrower) => CutTo(TvShot.Receiver, p, Tuning.C.Tv.ReceiverHold, 3, thrower);
-    void OnCounterHit(Player by, Player victim) => CutTo(TvShot.Receiver, victim, 1.5f, 3, by);
+    void OnCounterHit(Player by, Player victim) { CutTo(TvShot.Receiver, victim, 1.5f, 3, by); Impact(victim, false); }
     void OnAnnounce(string key) { if (key == "contre" && Subject != null) lockUntil = 0; }
     void OnChargeTier(Player p, int tier) { if (tier >= 1 && GameClock.Now >= lockUntil) CutTo(TvShot.Thrower, p, 1.8f, 1, null); }
     void OnThrown(Ball b, Player by, Player? target, int tier, bool pass, bool counter)
     {
         if (tier >= 1 && !pass && GameClock.Now >= lockUntil) { followBall = b; CutTo(TvShot.FollowBall, by, 2.2f, 1, target); }
     }
-    void OnHit(Player v, Player? by, Ball b, Vector3 at) { if (Shot == TvShot.FollowBall) shotUntil = Math.Max(GameClock.Now, lastCutAt + Tuning.C.Tv.MinShot); }
-    void OnKnockedOut(Player victim, Player? by) { CutTo(TvShot.Receiver, victim, 2.5f, 3, by); punchUntil = GameClock.Now + Tuning.C.Tv.PunchSeconds; }
+    void OnHit(Player v, Player? by, Ball b, Vector3 at) { if (Shot == TvShot.FollowBall) shotUntil = Math.Max(GameClock.Now, lastCutAt + Tuning.C.Tv.MinShot); Impact(v, false); }
+    void OnKnockedOut(Player victim, Player? by) { CutTo(TvShot.Receiver, victim, 2.5f, 3, by); Impact(victim, true); }
+
+    /// <summary>Zoom d'impact (caméra seule) sur la victime ; KO : secousse en plus.</summary>
+    void Impact(Player victim, bool ko) { impactStart = GameClock.Now; impactVictim = victim; if (ko) shakeStart = impactStart; }
+
+    /// <summary>Intensité du zoom d'impact à l'instant donné : 0 → 1 en Tv.ImpactIn, retour à 0 en Tv.ImpactOut.</summary>
+    public float ImpactAmount(double now)
+    {
+        if (impactVictim == null) return 0f;
+        var t = Tuning.C.Tv; float x = (float)(now - impactStart);
+        if (x < 0f) return 0f;
+        if (x < t.ImpactIn) return x / Mathf.Max(0.001f, t.ImpactIn);
+        x -= t.ImpactIn;
+        return x < t.ImpactOut ? 1f - x / Mathf.Max(0.001f, t.ImpactOut) : 0f;
+    }
 
     /// <summary>Dernière coupe (temps de règle) : aucun plan ne dure moins de Tv.MinShot, sauf perte de vue du sujet.</summary>
-    double lastCutAt = -100, punchUntil;
+    double lastCutAt = -100;
     /// <summary>Point principal cadré (lecture : tests).</summary>
     public Vector3? FocusPoint => keysBuf.Count > 0 ? keysBuf[0] : null;
 
@@ -88,9 +110,8 @@ public partial class TvCamera : Node3D
     void CutTo(TvShot s, Player? subject, float hold, int priority, Player? other)
     {
         double now = GameClock.Now;
-        if (now - lastCutAt < Tuning.C.Tv.MinShot) { if (priority >= 3) punchUntil = now + Tuning.C.Tv.PunchSeconds; return; }
+        if (now - lastCutAt < Tuning.C.Tv.MinShot) return;
         if (now < lockUntil && priority < curPriority) return;
-        if (priority >= 3) punchUntil = now + Tuning.C.Tv.PunchSeconds;
         curPriority = priority;
         subject2 = other;
         Cut(s, subject, now);
@@ -109,7 +130,7 @@ public partial class TvCamera : Node3D
             Shot = TvShot.Wide; PlaceShot(TvShot.Wide, null);
             Subject = null;
         }
-        shotUntil = now + Mathf.Max(Tuning.C.Tv.MinShot, Mathf.Lerp(HoldMin, HoldMax, (float)rng.NextDouble()));
+        shotUntil = now + (s == TvShot.Overview ? Tuning.C.Tv.WideMaxSeconds : Mathf.Max(Tuning.C.Tv.MinShot, Mathf.Lerp(HoldMin, HoldMax, (float)rng.NextDouble())));
     }
 
     // ------------------------------------------------------------------ cadrage
@@ -185,17 +206,33 @@ public partial class TvCamera : Node3D
         switch (s)
         {
             case TvShot.Thrower: case TvShot.Receiver:
-                if (Subject != null) keys.Add(Subject.Torso + Vector3.Up * 0.15f);
-                if (subject2 != null && !subject2.IsGhost) keys.Add(subject2.Torso);
+                if (Subject != null) keys.Add(Subject.HeadPos);
+                if (subject2 != null && !subject2.IsGhost) keys.Add(subject2.HeadPos);
                 if (s == TvShot.Receiver) { var b = ActiveBall(); if (b != null && b.State == BallState.Flying) keys.Add(b.GlobalPosition); }
                 return;
             case TvShot.FollowBall:
                 if (followBall != null && IsInstanceValid(followBall)) keys.Add(followBall.GlobalPosition);
-                if (subject2 != null && !subject2.IsGhost) keys.Add(subject2.Torso);
+                if (subject2 != null && !subject2.IsGhost) keys.Add(subject2.HeadPos);
                 return;
         }
-        // Plan d'action : la balle et les trois joueurs en jeu les plus proches d'elle.
         var ball = ActiveBall();
+        if (s != TvShot.Overview)
+        {
+            // Plan d'action : la paire (porteur ou lanceur + cible), plus la balle quand elle vole. Têtes visées par les rayons anti-occlusion.
+            Player? a = null, t = null;
+            if (ball != null && ball.State == BallState.Flying) { a = ball.LastThrower; t = ball.Target; }
+            else if (ball != null && ball.Holder != null) { a = ball.Holder; t = a.LockTarget; }
+            if (a != null && !a.IsGhost && a.GetParent() != null)
+            {
+                if (t == null || t.IsGhost || t == a) t = NearestEnemy(a);
+                keys.Add(a.HeadPos);
+                if (t != null) keys.Add(t.HeadPos);
+                if (ball != null && ball.State == BallState.Flying) keys.Add(ball.GlobalPosition);
+                primary = a;
+                return;
+            }
+        }
+        // Plan d'ensemble (ou pas de paire) : la balle et les trois joueurs en jeu les plus proches d'elle.
         var c = ActionCenter();
         var anchor = ball != null ? ball.GlobalPosition : c;
         var near = new List<Player>();
@@ -205,6 +242,18 @@ public partial class TvCamera : Node3D
         if (ball != null) keys.Add(anchor);
         if (keys.Count == 0) keys.Add(c);
         primary = near.Count > 0 ? near[0] : null;
+    }
+
+    Player? NearestEnemy(Player a)
+    {
+        Player? best = null; float bd = 1e9f;
+        foreach (var p in Player.All)
+        {
+            if (p.Team == a.Team || p.IsGhost || p.GetParent() == null) continue;
+            float d = (p.Torso - a.Torso).LengthSquared();
+            if (d < bd) { bd = d; best = p; }
+        }
+        return best;
     }
 
     static Vector3 Centroid(List<Vector3> k)
@@ -236,6 +285,7 @@ public partial class TvCamera : Node3D
         float pitch = Mathf.RadToDeg(Mathf.Asin(Mathf.Clamp((pos.Y - focus.Y) / Mathf.Max(0.1f, (focus - pos).Length()), -1f, 1f)));
         score += pitch >= 30f && pitch <= 45f ? 8f : pitch >= 20f ? 4f : 0f;
         score += 4f * Mathf.Min(1f, 4f / Mathf.Max(0.5f, (focus - pos).Length()));
+        score += 3f * Mathf.Max(0f, 1f - (pos - GlobalPosition).Length() / 12f);   // à visibilité égale, on garde l'angle actuel
         return score;
     }
 
@@ -250,7 +300,7 @@ public partial class TvCamera : Node3D
             if (sc > best) { best = sc; bestPos = c; bestFov = f; }
         }
         if (best < 0f) return false;
-        fovWanted = bestFov; Camera.Fov = bestFov;
+        SetFov(bestFov);
         Apply(bestPos, Centroid(keys));
         return true;
     }
@@ -271,6 +321,15 @@ public partial class TvCamera : Node3D
         return l;
     }
 
+    /// <summary>Candidats du plan d'action autour de la paire : 5-7 m (plus si la paire est écartée), 3-4 m de haut, tous les angles.</summary>
+    List<Vector3> ActionRing(Vector3 focus, float extraHeight, float floorY)
+    {
+        var t = Tuning.C.Tv;
+        float sep = keysBuf.Count > 1 ? (keysBuf[0] - keysBuf[1]).Length() : 0f;
+        float d0 = Mathf.Min(t.ActionDistMax + 2f, Mathf.Max(t.ActionDistMin, t.ActionDistMin + 0.5f * sep));
+        return Ring(focus, Vector3.Right, Mathf.Pi, d0, d0 + (t.ActionDistMax - t.ActionDistMin), t.ActionHeightMin + extraHeight, t.ActionHeightMax + extraHeight, 36, floorY);
+    }
+
     readonly List<Vector3> keysBuf = new();
 
     bool PlaceShot(TvShot s, Player? subject)
@@ -284,43 +343,43 @@ public partial class TvCamera : Node3D
             case TvShot.Wide:   // hauteur d'homme à légère plongée, 4-8 m de l'action
             {
                 // Cap : autour de l'action, on évite le côté du décor de fond le plus proche (candidats sur tout le cercle).
-                var cands = Ring(focus, Vector3.Right, Mathf.Pi, 6f, 10f, 5.0f, 7.0f, 36, 0f);
-                if (Compose(cands, keysBuf) || Compose(cands, keysBuf, 1)) return true;
-                foreach (var spot in WideSpots) if (Free(spot) && Sees(spot, focus)) { fovWanted = FovMax; Camera.Fov = FovMax; Apply(spot, focus); return true; }
+                var cands = ActionRing(focus, 0f, 0f);
+                if (Compose(cands, keysBuf, keysBuf.Count) || Compose(cands, keysBuf) || Compose(cands, keysBuf, 1)) return true;
+                foreach (var spot in WideSpots) if (Free(spot) && Sees(spot, focus)) { SetFov(Tuning.C.Tv.Fov); Apply(spot, focus); return true; }
                 return false;
             }
             case TvShot.Catwalk:   // plongée plus haute (≈ 45°)
             {
-                var cands = Ring(focus, Vector3.Right, Mathf.Pi, 6f, 9f, 5.5f, 7.0f, 36, 0f);
-                return Compose(cands, keysBuf);
+                var cands = ActionRing(focus, 0.5f, 0f);
+                return Compose(cands, keysBuf, keysBuf.Count) || Compose(cands, keysBuf);
             }
             case TvShot.Overview:   // plan d'ensemble en trois quarts, toute la carte au cadre
             {
-                var cands = Ring(new Vector3(0, 0, 0), Vector3.Right, Mathf.Pi, 7f, 11f, 6f, 7.5f, 40, 0f);
-                foreach (var sp0 in WideSpots) cands.Add(sp0 + Vector3.Up * 1.0f);
-                if (Compose(cands, keysBuf, 1)) { fovWanted = FovMax; Camera.Fov = FovMax; return true; }
+                var cands = Ring(new Vector3(0, 0, 0), Vector3.Right, Mathf.Pi, 7f, 11f, Tuning.C.Tv.WideHeight - 0.8f, Tuning.C.Tv.WideHeight, 40, 0f);
+                foreach (var sp0 in WideSpots) cands.Add(sp0);
+                if (Compose(cands, keysBuf, 1)) { SetFov(Tuning.C.Tv.Fov); return true; }
                 return false;
             }
             case TvShot.Thrower:   // par-dessus l'épaule du lanceur, vers sa cible
             {
                 if (subject == null) return false;
                 var toward = subject2 != null ? subject2.Torso - subject.Torso : subject.Gaze;
-                var cands = Ring(subject.Torso, -toward, 1.2f, 4.0f, 6.0f, 3.2f, 4.6f, 32, subject.FloorY);
-                return Compose(cands, keysBuf);
+                var cands = Ring(subject.Torso, -toward, 1.2f, Tuning.C.Tv.ActionDistMin, Tuning.C.Tv.ActionDistMax, Tuning.C.Tv.ActionHeightMin, Tuning.C.Tv.ActionHeightMax, 32, subject.FloorY);
+                return Compose(cands, keysBuf, keysBuf.Count) || Compose(cands, keysBuf);
             }
             case TvShot.Receiver:   // de trois quarts face au receveur, côté lanceur : on voit le visage et la balle arriver
             {
                 if (subject == null) return false;
                 var toward = subject2 != null ? subject2.Torso - subject.Torso : Vector3.Right;
-                var cands = Ring(subject.Torso, toward, 1.0f, 4.5f, 6.5f, 3.2f, 4.8f, 32, subject.FloorY);
-                return Compose(cands, keysBuf);
+                var cands = Ring(subject.Torso, toward, 1.0f, Tuning.C.Tv.ActionDistMin, Tuning.C.Tv.ActionDistMax, Tuning.C.Tv.ActionHeightMin, Tuning.C.Tv.ActionHeightMax, 32, subject.FloorY);
+                return Compose(cands, keysBuf, keysBuf.Count) || Compose(cands, keysBuf);
             }
             case TvShot.FollowBall:   // derrière et au-dessus de la balle, balle et cible au cadre
             {
                 if (followBall == null || !IsInstanceValid(followBall)) return false;
                 var v = followBall.Velocity; v.Y = 0;
-                var cands = Ring(followBall.GlobalPosition, -v, 0.8f, 5f, 8f, 3.2f, 5.0f, 32, 0f);
-                for (int i = 0; i < cands.Count; i++) cands[i] = new Vector3(cands[i].X, Mathf.Max(cands[i].Y, 3.2f), cands[i].Z);
+                var cands = Ring(followBall.GlobalPosition, -v, 0.8f, Tuning.C.Tv.ActionDistMin, Tuning.C.Tv.ActionDistMax, Tuning.C.Tv.ActionHeightMin, Tuning.C.Tv.ActionHeightMax, 32, 0f);
+                for (int i = 0; i < cands.Count; i++) cands[i] = new Vector3(cands[i].X, Mathf.Max(cands[i].Y, Tuning.C.Tv.ActionHeightMin), cands[i].Z);
                 return Compose(cands, keysBuf);
             }
         }
@@ -348,7 +407,7 @@ public partial class TvCamera : Node3D
         Player? holder = null;
         foreach (var b in Ball.All) if (IsInstanceValid(b) && b.State == BallState.Held && b.Holder != null && !b.Holder.IsGhost) { holder = b.Holder; break; }
         double r = rng.NextDouble();
-        if (++shotCount % 4 == 0 && Shot != TvShot.Overview) return TvShot.Overview;   // plan d'ensemble régulier
+        if (++shotCount % Tuning.C.Tv.WideEvery == 0 && Shot != TvShot.Overview) return TvShot.Overview;   // plan d'ensemble rare (1 coupe sur Tv.WideEvery)
         TvShot next = r < 0.5 ? TvShot.Wide : r < 0.8 && holder != null ? TvShot.Thrower : TvShot.Catwalk;
         if (next == Shot) next = Shot == TvShot.Wide ? TvShot.Catwalk : TvShot.Wide;
         if (next == TvShot.Thrower && holder != null)
@@ -383,7 +442,10 @@ public partial class TvCamera : Node3D
         KeyPoints(Shot, keysBuf);
         if (keysBuf.Count > 0)
         {
-            focusNow = focusNow.Lerp(Centroid(keysBuf), 1f - Mathf.Exp(-dt * 6f));
+            float imp = ImpactAmount(now);
+            var look = Centroid(keysBuf);
+            if (imp > 0f && impactVictim != null && IsInstanceValid(impactVictim)) look = look.Lerp(impactVictim.Torso, 0.6f * imp);   // le zoom se resserre sur la victime
+            focusNow = focusNow.Lerp(look, 1f - Mathf.Exp(-dt * 6f));
             Camera.LookAt(focusNow, Vector3.Up);
             if (!Sees(GlobalPosition, keysBuf[0]))
             {
@@ -391,12 +453,22 @@ public partial class TvCamera : Node3D
                 if (!Unblock(keysBuf[0])) occludedFor += dt;
             }
             else occludedFor = 0f;
+            // Anti-occlusion de la paire et de la balle : un décor coupe un rayon → on cherche un autre angle (6-8 candidats et plus), le plus proche de l'actuel.
+            bool anyHidden = false;
+            if (Shot != TvShot.Overview && Shot != TvShot.FollowBall)
+                for (int i = 1; i < keysBuf.Count; i++) if (!Sees(GlobalPosition, keysBuf[i])) anyHidden = true;
+            hiddenFor = anyHidden ? hiddenFor + dt : 0f;
+            if (hiddenFor > 0.2f && now - lastReframe > 0.5) { lastReframe = now; hiddenFor = 0f; PlaceShot(Shot, Subject); }
             float ang = 0.05f; var axis = (focusNow - GlobalPosition).Normalized();
             foreach (var k in keysBuf) ang = Mathf.Max(ang, axis.AngleTo((k - GlobalPosition).Normalized()));
-            fovWanted = Mathf.Clamp(Mathf.RadToDeg(ang) * 2.4f, FovMin, FovMax);
-            float punch = now < punchUntil ? Tuning.C.Tv.PunchZoom : 1f;   // zoom bref sur contre / KO
-            Camera.Fov = Mathf.Lerp(Camera.Fov, fovWanted * punch, 1f - Mathf.Exp(-dt * (punch < 1f ? 9f : 3f)));
+            fovWanted = Shot == TvShot.Overview ? Tuning.C.Tv.Fov : Mathf.Clamp(Mathf.RadToDeg(ang) * 2.4f, FovMin, FovMax);
+            fovBase = Mathf.Lerp(fovBase, fovWanted, 1f - Mathf.Exp(-dt * 3f));
+            Camera.Fov = fovBase * (1f - Tuning.C.Tv.ImpactZoom * imp);   // zoom d'impact : -25 % en 0,15 s, retour en 0,6 s
         }
+        float sk = (float)(now - shakeStart);
+        Camera.Position = sk >= 0f && sk < Tuning.C.Tv.KoShakeSeconds
+            ? new Vector3(Mathf.Sin(sk * 97f), Mathf.Sin(sk * 73f + 1.3f), 0f) * (Tuning.C.Tv.KoShakeAmp * 0.7f * (1f - sk / Tuning.C.Tv.KoShakeSeconds))
+            : Vector3.Zero;
         bool lost = occludedFor > 0.08f;
         if (Shot == TvShot.FollowBall && (followBall == null || !IsInstanceValid(followBall))) lost = true;
         if (Shot == TvShot.FollowBall && followBall != null && IsInstanceValid(followBall) && now - lastReframe > 1.0

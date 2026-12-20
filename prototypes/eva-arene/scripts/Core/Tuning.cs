@@ -204,6 +204,11 @@ public sealed class Tuning
         public float CloseDistance = 1.8f, ReceiverHold = 1.8f, CatwalkHeight = 3.6f;
         /// <summary>Durée minimale d'un plan (s), zoom bref sur contre/KO (facteur de champ, durée), caméra casque simulée (champ, raideur du lissage en 1/s).</summary>
         public float MinShot = 2.5f, PunchZoom = 0.7f, PunchSeconds = 0.8f, HeadFov = 90f, HeadSmooth = 9f;
+        /// <summary>Plan d'action serré : champ (°), distance à la paire (m), hauteur de l'objectif au-dessus du sol (m). Plan d'ensemble : un plan sur WideEvery, WideMaxSeconds au plus.</summary>
+        public float ActionFovMin = 50f, ActionFovMax = 55f, ActionDistMin = 5f, ActionDistMax = 7f, ActionHeightMin = 3f, ActionHeightMax = 4f, WideMaxSeconds = 3f;
+        public int WideEvery = 6;
+        /// <summary>Zoom d'impact (fraction de champ retirée, montée s, retour s) et secousse du KO (amplitude m, durée s).</summary>
+        public float ImpactZoom = 0.25f, ImpactIn = 0.15f, ImpactOut = 0.6f, KoShakeAmp = 0.08f, KoShakeSeconds = 0.25f;
     }
 
     public sealed class FeelT

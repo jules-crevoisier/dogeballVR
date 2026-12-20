@@ -225,7 +225,7 @@
   "Tv": {
     "CutMin": 2.2,
     "CutMax": 5.5,
-    "WideHeight": 5.5,
+    "WideHeight": 5.0,
     "Fov": 62,
     "ClearRadius": 0.35,
     "CloseDistance": 1.8,
@@ -235,7 +235,20 @@
     "PunchZoom": 0.7,
     "PunchSeconds": 0.8,
     "HeadFov": 90,
-    "HeadSmooth": 9
+    "HeadSmooth": 9,
+    "ActionFovMin": 50,
+    "ActionFovMax": 55,
+    "ActionDistMin": 5,
+    "ActionDistMax": 7,
+    "ActionHeightMin": 3,
+    "ActionHeightMax": 4,
+    "WideMaxSeconds": 3,
+    "WideEvery": 6,
+    "ImpactZoom": 0.25,
+    "ImpactIn": 0.15,
+    "ImpactOut": 0.6,
+    "KoShakeAmp": 0.08,
+    "KoShakeSeconds": 0.25
   },
   "Feel": {
     "HitstopMs": 80,
