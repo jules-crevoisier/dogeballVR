@@ -16,7 +16,7 @@ public static partial class Lots
         else
             sky.SkyMaterial = new ProceduralSkyMaterial
             {
-                SkyTopColor = new Color("3b78c9"), SkyHorizonColor = new Color("ffcf9c"),
+                SkyTopColor = new Color("2d7fe0"), SkyHorizonColor = new Color("ffcf9c"),
                 GroundHorizonColor = new Color("d9b48f"), GroundBottomColor = new Color("6b5a4a"),
                 SkyCurve = 0.16f, SunAngleMax = 30f, SunCurve = 0.12f,
             };
@@ -24,27 +24,36 @@ public static partial class Lots
         env.Sky = sky;
         env.AmbientLightSource = Godot.Environment.AmbientSource.Sky;
         env.AmbientLightSkyContribution = 1f;
-        env.AmbientLightEnergy = 0.95f;
+        env.AmbientLightEnergy = 0.55f;
         // Mobile / Quest : tonemap filmic léger, couleurs vives ; ni SSAO, ni SSR, ni glow, ni brouillard.
         env.TonemapMode = Godot.Environment.ToneMapper.Filmic;
-        env.TonemapExposure = 1.0f;
+        env.TonemapExposure = 1.05f;
         env.TonemapWhite = 6.0f;
         env.AdjustmentEnabled = true;
-        env.AdjustmentSaturation = 1.12f;
-        env.AdjustmentContrast = 1.05f;
-        env.SsaoEnabled = false; env.SsrEnabled = false; env.GlowEnabled = false; env.FogEnabled = false; env.SdfgiEnabled = false;
+        env.AdjustmentSaturation = 1.18f;
+        env.AdjustmentContrast = 1.12f;
+        env.SsaoEnabled = false; env.SsrEnabled = false; env.GlowEnabled = false; env.SdfgiEnabled = false;
+        // Brouillard de profondeur léger, bleu-pêche (fond de place qui s'estompe ; le terrain de 15 m reste net).
+        env.FogEnabled = true;
+        env.FogLightColor = new Color("f3c9a4");
+        env.FogLightEnergy = 1f;
+        env.FogDensity = 0.007f;
+        env.FogSkyAffect = 0.15f;
+        env.FogSunScatter = 0.35f;
         m.AddChild(new WorldEnvironment { Name = "Environnement", Environment = env });
 
         // Une seule lumière directionnelle, soleil bas et chaud ; ombres seulement hors casque.
         var sun = new DirectionalLight3D
         {
             Name = "Soleil",
-            LightColor = new Color("ffd8a6"),
-            LightEnergy = 1.15f,
-            RotationDegrees = new Vector3(-42f, -38f, 0f),
+            LightColor = new Color("ffc27d"),
+            LightEnergy = 1.85f,
+            RotationDegrees = new Vector3(-27f, -52f, 0f),
             ShadowEnabled = !Main.VrActive,
             DirectionalShadowMode = DirectionalLight3D.ShadowMode.Orthogonal,
             DirectionalShadowMaxDistance = 30f,
+            ShadowBias = 0.04f,
+            ShadowBlur = 1.6f,
         };
         m.AddChild(sun);
         // Le décor de fond (place_troyes.glb ou secours) est posé par Arena.BuildVisuals.

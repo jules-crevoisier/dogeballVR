@@ -69,13 +69,14 @@ def terrasse():
         b.box((x, H + rh + 0.015, z), (pw + 0.01, 0.03, pw + 0.01), C('laiton'))
     for z in (-hz, hz):                                # lisses hautes + panneaux le long de X
         b.box((0, H + rh, z), (2 * hx, 0.04, 0.04), C('bois2'), bevel=0.008)
-        xs = [-hx, -hx / 3, hx / 3, hx]
-        for i in range(3):
-            b.box(((xs[i] + xs[i + 1]) / 2, H + 0.47, z), (xs[i + 1] - xs[i] - pw, 0.78, 0.012), C('cyan'), mat=1)
+        b.box((0, H + 0.12, z), (2 * hx, 0.025, 0.025), C('jaune'))
+        for i in range(1, 16):                         # barreaux fins colorés (plus de verre)
+            b.box((-hx + i * 2 * hx / 16, H + 0.45, z), (0.016, 0.78, 0.016), C('jaune'))
     for x in (-hx, hx):                                # petits côtés
         b.box((x, H + rh, 0), (0.04, 0.04, 2 * hz), C('bois2'), bevel=0.008)
-        for z0, z1 in ((-hz, 0.0), (0.0, hz)):
-            b.box((x, H + 0.47, (z0 + z1) / 2), (0.012, 0.78, z1 - z0 - pw), C('cyan'), mat=1)
+        b.box((x, H + 0.12, 0), (0.025, 0.025, 2 * hz), C('jaune'))
+        for i in range(1, 8):
+            b.box((x, H + 0.45, -hz + i * 2 * hz / 8), (0.016, 0.78, 0.016), C('jaune'))
     return [b.finish()]
 
 
@@ -129,10 +130,10 @@ def bouche_balle():
 
 def tuyaux_deco():
     """Gros tuyaux le long des bordures de la place (ils « passent sous la place » et ressortent dans le décor).
-    Origine au centre de la place ; hors terrain (|z| in [4,5], pose sur le débord de 1 m)."""
+    Origine au centre de la place ; hors terrain (|z| = 5,7 m : hors de la zone jouable 15 x 8 m et de son débord)."""
     b = Builder('tuyaux_deco', mats=('Decor_Brillant', 'Neon_Cyan'), seed=61, ao=0)
     for sz in (-1, 1):
-        z = sz * 4.62
+        z = sz * 5.7
         r = 0.24
         xs = (-8.2, 8.2)
         b.cyl_between((xs[0], r * 0.75, z), (xs[1], r * 0.75, z), r, C('violet'), seg=14)

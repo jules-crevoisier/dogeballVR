@@ -160,7 +160,7 @@ void fragment() {
         });
     }
 
-    /// <summary>Bande hachurée au sol sur le pourtour (alerte de bord) : forte (0,5 m) puis douce (jusqu'à 1,0 m du bord).</summary>
+    /// <summary>Bande hachurée sobre (gris clair / blanc) au sol sur le pourtour (alerte de bord) : forte (0,5 m) puis douce (jusqu'à 1,0 m du bord).</summary>
     void BoundaryBand(Node3D root)
     {
         hatchShader ??= new Shader { Code = @"
@@ -170,12 +170,12 @@ varying vec3 wp;
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
     float s = step(0.5, fract((wp.x + wp.z) * 2.4));
-    ALBEDO = mix(COLOR.rgb, COLOR.rgb * 0.30, s);
+    ALBEDO = mix(COLOR.rgb, COLOR.rgb * 0.68, s);
 }" };
         var mb = new MeshBuilder();
         float hx = Layout.HalfX, hz = Layout.HalfZ, y = 0.012f;
         float hard = Tuning.C.Safety.WarnHard, soft = Tuning.C.Safety.WarnSoft;
-        var cHard = new Color("ff3b1f"); var cSoft = new Color("ffc21a");
+        var cHard = new Color("e9e6df"); var cSoft = new Color("c9c6c0");
         void Ring(float d0, float d1, Color c)
         {
             // quatre trapèzes d'un cadre rectangulaire entre les distances d0 et d1 du bord
