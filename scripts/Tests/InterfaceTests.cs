@@ -1,0 +1,239 @@
+using System.Collections;
+using System.Linq;
+using Godot;
+
+namespace EvaArene;
+
+public sealed class MenuLayersTest : IAreneTest
+{
+    public string Suite => "vr2";
+    public string Name => "menu_pages_exclusives";
+    public IEnumerable Run(TestContext t)
+    {
+        var menu = new MenuScreen();
+        t.Root.AddChild(menu);
+        yield return null;
+        bool Active(string id) => menu.Buttons[id].IsVisibleInTree() && menu.Buttons[id].CollisionLayer == VrPointer.PressLayer;
+        bool Hidden(string id) => !menu.Buttons[id].IsVisibleInTree() && menu.Buttons[id].CollisionLayer == 0;
+        t.Check(Active("match") && Active("options") && Hidden("salon"), "seul l'accueil capte le rayon");
+        menu.Buttons["options"].Press();
+        t.Check(Hidden("match") && Hidden("options") && Active("salon") && Active("retour"), "les réglages remplacent l'accueil");
+        if (menu.Salon) menu.Buttons["salon"].Press();
+        t.Check(menu.Buttons["turn"].Visible && !menu.Buttons["turn"].Enabled, "lancer imposé en arène");
+        menu.Buttons["salon"].Press();
+        t.Check(Active("turn"), "lancer sélectionnable chez soi");
+        menu.Buttons["retour"].Press();
+        t.Check(Active("match") && Hidden("turn") && Hidden("retour"), "retour sans cible invisible");
+    }
+}
+
+public sealed class CompactPossessionTest : IAreneTest
+{
+    public string Suite => "vr2";
+    public string Name => "prise_deux_mains_et_transfert";
+    public IEnumerable Run(TestContext t)
+    {
+        var p = t.AddPlayer(Team.Orange, Vector3.Zero);
+        p.IsHuman = p.Compact = true;
+        var right = p.Hands[0];
+        right.Origin += Vector3.Back * .2f;
+        p.SetPose(p.Head, p.Hands[0], right, GameClock.Dt);
+        var b = Ball.Spawn(t.Root, p.Hands[0].Origin);
+        p.SetButtons(true, false, false, false);
+        yield return .1f;
+        double since = b.HeldSince;
+        p.SetButtons(true, true, true, true);
+        yield return .11f;
+        t.Check(p.HeldBall == b && p.HeldHand == HandSide.Left, "la seconde pression ne déplace pas la balle");
+        p.SetButtons(true, false, true, false);
+        yield return .05f;
+        t.Check(p.HeldHand == HandSide.Left, "rien ne tombe à la réouverture de la main libre");
+        p.SetButtons(false, true, false, true);
+        t.Check(p.TryHandOff(HandSide.Right) && p.HeldHand == HandSide.Right && b.HeldSince == since, "transfert au relâchement du porteur");
+        int throws = 0;
+        GameEvents.BallThrown += (ball, by, target, tier, pass, counter) => throws++;
+        p.SetButtons(false, false, false, false);
+        p.Release(HandSide.Right, Vector3.Zero, Vector3.Zero);
+        t.Check(b.State == BallState.Loose && throws == 0, "une ouverture au repos ne crée pas de tir");
+    }
+}
+
+public sealed class CompactGuardTest : IAreneTest
+{
+    public string Suite => "vr2";
+    public string Name => "catch_avant_ramassage";
+    public IEnumerable Run(TestContext t)
+    {
+        var p = t.AddPlayer(Team.Orange, Vector3.Zero);
+        p.IsHuman = p.Compact = true;
+        var q = t.AddPlayer(Team.Bleu, Vector3.Right * 4);
+        p.SetButtons(true, false, false, false);
+        yield return .58f;
+        t.Check(!p.GuardOpen && p.HandsActive, "aucun blocage après une prise à vide en Test 2 m");
+        p.SetButtons(false, false, false, false);
+        yield return .05f;
+        var other = Ball.Spawn(t.Root, p.Hands[1].Origin);
+        var b = Ball.Spawn(t.Root, p.Torso + Vector3.Right * 3);
+        b.LastThrower = q;
+        b.State = BallState.Flying;
+        b.Target = p;
+        b.Velocity = Vector3.Left * 8;
+        b.ThrownAt = GameClock.Now;
+        b.ThrowOrigin = b.GlobalPosition;
+        b.BeginFlight(8, false, HandSide.Right);
+        p.SetButtons(false, true, false, false);
+        yield return .05f;
+        t.Check(p.GuardOpen && p.HeldBall == null && other.IsFree, "la balle au sol ne détourne pas le catch");
+        b.Tier = 2;
+        var at = p.Hands[1].Origin + Vector3.Up * .48f;
+        var hit = p.EvaluateDefense(b, at, at + Vector3.Right * .01f, GameClock.Now);
+        t.Check(hit.Kind == DefenseHit.Catch && hit.Hand == HandSide.Right, "prise à une main en petit espace");
+        b.Kind = BallKind.Bomb;
+        t.Check(p.EvaluateDefense(b, at, at + Vector3.Right * .01f, GameClock.Now).Kind != DefenseHit.Catch, "bombe toujours à deux mains");
+    }
+}
+
+public sealed class CompactQuickThrowTest : IAreneTest
+{
+    public string Suite => "vr2";
+    public string Name => "petit_lancer_sans_armement";
+    public IEnumerable Run(TestContext t)
+    {
+        var p = t.AddPlayer(Team.Orange, Vector3.Zero);
+        var q = t.AddPlayer(Team.Bleu, Vector3.Right * 5);
+        p.IsHuman = p.Compact = true;
+        var b = Ball.Spawn(t.Root, p.Hands[1].Origin);
+        p.GiveBall(b, HandSide.Right);
+        p.Release(HandSide.Right, p.Gaze * 1.35f, Vector3.Zero);
+        t.Check(b.State == BallState.Flying && b.Target == q && b.Velocity.Length() > 5, "petit geste en direction de la cible");
+        yield break;
+    }
+}
+
+public sealed class AutoTraceTest : IAreneTest
+{
+    public string Suite => "vr2";
+    public string Name => "trace_auto_reprise_rotation";
+    public IEnumerable Run(TestContext t)
+    {
+        var rig = VrTestData.NewRig(t);
+        var p = t.AddPlayer(Team.Orange, Vector3.Zero);
+        var recorder = new PlayTrace { Rig = rig, Human = p, AutoStart = true };
+        t.Root.AddChild(recorder);
+        var first = recorder.TracePath;
+        t.Check(recorder.Recording, "démarrage sans appui sur B");
+        yield return .12f;
+        recorder.Notification((int)Node.NotificationApplicationFocusOut);
+        t.Check(!recorder.Recording && FileAccess.GetFileAsString(first).Contains(",pose,"), "fichier écrit et fermé à la perte de focus");
+        recorder.Notification((int)Node.NotificationApplicationFocusIn);
+        var second = recorder.TracePath;
+        t.Check(recorder.Recording && second != first, "reprise vers un nouveau fichier");
+        yield return .12f;
+        recorder.SegmentMs = 0;
+        yield return null;
+        recorder.SegmentMs = 300000;
+        var third = recorder.TracePath;
+        t.Check(recorder.Recording && third != second, "rotation sans intervention");
+        recorder.Stop();
+        foreach (var path in new[] { first, second, third }) DirAccess.RemoveAbsolute(ProjectSettings.GlobalizePath(path));
+        var names = Enumerable.Range(1, 13).Select(i => $"trace-auto-20261220-1830{i:00}-000.csv");
+        var old = PlayTrace.Expired(names.Reverse().Append("trace-20261220-183000-000.csv").ToArray());
+        t.Check(old.Length == 1 && old[0] == names.First(), "seul le plus ancien segment automatique est retiré");
+    }
+}
+
+public sealed class TouchSequenceTest : IAreneTest
+{
+    public string Suite => "vr2";
+    public string Name => "prise_mixte_et_lacher_precoce";
+    public IEnumerable Run(TestContext t)
+    {
+        bool oldSalon = Main.Salon, oldGesture = ShowcaseSettings.Physical;
+        Main.Salon = ShowcaseSettings.Physical = true;
+        try
+        {
+            var rig = VrTestData.NewRig(t);
+            var p = t.AddPlayer(Team.Orange, Vector3.Zero, new VrDriver(rig));
+            p.IsHuman = true;
+            rig.Camera.Position = Vector3.Up * 1.65f;
+            rig.Controllers[0].Position = new(-.18f, 1.4f, -.3f);
+            rig.Controllers[1].Position = new(.18f, 1.4f, -.3f);
+            yield return .08f;
+            var ball = Ball.Spawn(t.Root, p.Hands[0].Origin);
+            rig.Hands[0].SimTrigger = 1;
+            yield return .04f;
+            rig.Hands[0].SimGrip = 1;
+            yield return .05f;
+            rig.Hands[1].SimTrigger = .7f;
+            yield return .1f;
+            rig.Hands[1].SimTrigger = .2f;
+            yield return .05f;
+            t.Check(p.HeldBall == ball && p.HeldHand == HandSide.Left, "la gâchette libre ne vole ni ne lâche la balle");
+            rig.Hands[0].SimTrigger = 0;
+            yield return .15f;
+            // Ouverture avant le pic de vitesse, petit geste vers l'avant au dernier instant.
+            rig.Hands[0].SimGrip = .8f;
+            rig.Controllers[0].Position += Vector3.Forward * .012f;
+            yield return null;
+            rig.Hands[0].SimGrip = .1f;
+            rig.Controllers[0].Position += Vector3.Forward * .032f;
+            yield return null;
+            t.Check(ball.State == BallState.Flying && ball.Velocity.Dot(p.Gaze) > 1, "le mouvement à l'ouverture a produit un vrai tir");
+        }
+        finally
+        {
+            Main.Salon = oldSalon;
+            ShowcaseSettings.Physical = oldGesture;
+        }
+    }
+}
+
+public sealed class PracticeCourtTest : IAreneTest
+{
+    public string Suite => "arene";
+    public string Name => "atelier_sans_obstacles_du_match";
+    public IEnumerable Run(TestContext t)
+    {
+        var a = new Arena();
+        t.Root.AddChild(a);
+        a.Build(MapLayout.Load("res://maps/halle10.json"));
+        var start = new Vector3(-5, 1.6f, 1.4f);
+        var end = new Vector3(0, 1.6f, 1.4f);
+        yield return null;
+        t.Check(!a.LineOfSight(start, end), "tour en place");
+        a.UsePracticeCourt(true);
+        var court = new PracticeCourt();
+        t.Root.AddChild(court);
+        yield return null;
+        t.Check(a.LineOfSight(start, end), "aucune tour invisible");
+        t.Check(!a.LineOfSight(start, start + Vector3.Back * 4), "paroi de l’atelier active");
+        court.QueueFree();
+        a.UsePracticeCourt(false);
+        yield return null;
+        t.Check(!a.LineOfSight(start, end) && a.Visible, "obstacles et décor rétablis");
+    }
+}
+
+public sealed class RoomPoseTest : IAreneTest
+{
+    public string Suite => "vr2";
+    public string Name => "salle_pose_et_adresses";
+    public IEnumerable Run(TestContext t)
+    {
+        var pose = new Transform3D(new Basis(Vector3.Up, .81f), new Vector3(-3.1f, 1.6f, 2.4f));
+        using var buffer = new System.IO.MemoryStream();
+        using var writer = new System.IO.BinaryWriter(buffer);
+        RoomWire.Pose(writer, pose);
+        RoomWire.Vector(writer, new Vector3(float.NaN, 0, 0));
+        buffer.Position = 0;
+        using var reader = new System.IO.BinaryReader(buffer);
+        t.Check(RoomWire.Pose(reader).IsEqualApprox(pose), "la pose survit à la transmission");
+        bool rejected = false;
+        try { RoomWire.Vector(reader); }
+        catch (System.IO.InvalidDataException) { rejected = true; }
+        t.Check(rejected, "une position non finie est refusée");
+        t.Check(RoomWire.Private(System.Net.IPAddress.Loopback) && RoomWire.Private(System.Net.IPAddress.Parse("192.168.3.2")) &&
+            !RoomWire.Private(System.Net.IPAddress.Parse("203.0.113.1")), "boucle locale et adresses privées seulement");
+        yield break;
+    }
+}

@@ -248,6 +248,7 @@ public partial class FxDirector : Node3D
         if (lastBanner.TryGetValue(text, out var t) && now - t < 0.6) return null;
         lastBanner[text] = now;
         BannerLog.Add(text);
+        if (RoomHost.Wanted) return null;
         Player? h = HeadsetCam.Viewer ?? Main.Instance?.Human;
         if (h == null) foreach (var p in Player.All) if (p.IsHuman) { h = p; break; }
         // Ancre = caméra active (casque XR, vue casque simulée, caméra TV) : le bandeau reste au centre de ce qu'on voit,
@@ -271,12 +272,13 @@ public partial class FxDirector : Node3D
         }
         Vector3 pos = Anchor() ?? new Vector3(0, 3.2f + up, 0);
         var n = Spawn(pos, seconds);
-        var l = FxKit.MakeLabel(text, color, 96, 0.0042f * size, 28);   // ~30° de large à 3,5 m : lisible sans boucher un champ de 90°
+        n.AddToGroup("BandeauxMatch");
+        var l = ArenaUi.Text(n, text, Vector3.Zero, .376f * size, color, true);
+        l.OutlineSize = 17;   // ~30° de large à 3,5 m : lisible sans boucher un champ de 90°
         l.Billboard = BaseMaterial3D.BillboardModeEnum.Enabled;
         l.NoDepthTest = true;
         l.RenderPriority = 50;
         l.OutlineRenderPriority = 49;
-        n.AddChild(l);
         n.Tick = (nd, k) =>
         {
             float pop = k < 0.15f ? Mathf.Lerp(0.3f, 1.12f, k / 0.15f) : k < 0.25f ? Mathf.Lerp(1.12f, 1f, (k - 0.15f) / 0.1f) : 1f;

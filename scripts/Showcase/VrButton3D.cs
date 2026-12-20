@@ -3,75 +3,99 @@ using Godot;
 
 namespace EvaArene;
 
-/// <summary>Couches du lot Bots/Vitrine.</summary>
 public static class BotLayers
 {
-    /// <summary>Couche de collision 7 (valeur 64) : boutons 3D cliquables (IVrPressable) visés par le pointeur VR ou la souris.</summary>
     public const uint Ui = 64;
 }
 
-/// <summary>
-/// Bouton 3D (panneau lumineux + texte) cliquable : Area3D couche 64 qui implémente <see cref="IVrPressable"/>.
-/// Le pointeur (lot VR : rayon de la main droite + gâchette, ou souris) appelle Hover puis Press.
-/// </summary>
+/// <summary>La surface de pointage reste fixe quand la face s'avance au survol.</summary>
 public partial class VrButton3D : Area3D, IVrPressable
 {
     public string Id = "";
     public string Text = "";
-    public Vector2 Size = new(0.56f, 0.2f);
-    public Color Tint = new("ff6a1a");
-    /// <summary>Appelé à l'appui.</summary>
+    public string Caption = "";
+    public Vector2 Size = new(.56f, .2f);
+    public Color Tint = ArenaUi.Soft;
     public Action? Pressed;
     public bool Hovered { get; private set; }
-    /// <summary>Texte affiché avec l'état d'une bascule (« Salon : non »).</summary>
-    public void SetText(string t) { Text = t; if (label != null) label.Text = t; }
-
-    MeshInstance3D? face;
-    Label3D? label;
-    ShaderMaterial? mat;
+    public bool Enabled { get; private set; } = true;
+    readonly Node3D art = new();
+    Label3D label = null!;
     Label3D? sub;
+    Sprite3D icon = null!;
+    Sprite3D? arrow;
+    ShaderMaterial mat = null!;
     double flashUntil;
+
+    public void SetText(string t)
+    {
+        Text = t;
+        if (label != null) label.Text = t;
+    }
 
     public override void _Ready()
     {
-        CollisionLayer = BotLayers.Ui; CollisionMask = 0;
-        Monitorable = true; Monitoring = false;
-        AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(Size.X, Size.Y, 0.08f) } });
-        face = Panel(this,Size,Vector3.Zero,Tint,Id=="match"?2:1);
-        mat=(ShaderMaterial)face.MaterialOverride;
-        string[] lines=Text.Split('\n');
-        label = Halle.Mark(this,lines[0],new(0,lines.Length>1?.028f:0,.009f),0,Id=="match"?.076f:lines.Length>1?.053f:.038f,Colors.White);
-        if(lines.Length>1)
+        CollisionLayer = BotLayers.Ui;
+        CollisionMask = 0;
+        Monitoring = false;
+        AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(Size.X, Size.Y, .064f) } });
+        AddChild(art);
+        bool play = Id == "match";
+        bool row = Id is "salon" or "turn" or "gaucher";
+        bool pill = Id is "options" or "retour" or "salle";
+        mat = (ShaderMaterial)ArenaUi.Plate(art, Size, Vector3.Zero, Tint, play ? 2 : pill ? 3 : 1).MaterialOverride;
+        if (Id == "pad")
         {
-            sub = new Label3D { Text=lines[1], FontSize=52, PixelSize=.00061f, OutlineSize=0, Position=new(0,-.055f,.01f) };
-            AddChild(sub);
+            icon = new Sprite3D();
+            art.AddChild(icon);
+            label = ArenaUi.Text(art, Text, new(0, 0, .009f), Text.Length > 3 ? .045f : .074f, Colors.White, Text.Length <= 3);
+        }
+        else if (row)
+        {
+            icon = ArenaUi.Icon(art, Id, new(-.62f, 0, .009f), .076f, Tint);
+            sub = ArenaUi.Text(art, Caption, new(-.54f, 0, .009f), .055f, Tint, false, 0, HorizontalAlignment.Left);
+            label = ArenaUi.Text(art, Text, new(.525f, 0, .009f), .065f, Colors.White, true, 0, HorizontalAlignment.Right);
+            arrow = ArenaUi.Icon(art, "suivant", new(.615f, 0, .009f), .05f, Tint);
+        }
+        else if (pill)
+        {
+            icon = ArenaUi.Icon(art, Id, new(-Size.X / 2 + .099f, 0, .009f), .068f, Tint);
+            label = ArenaUi.Text(art, Text, new(.046f, 0, .009f), .049f, Colors.White);
+        }
+        else if (play)
+        {
+            icon = ArenaUi.Icon(art, Id, new(-.193f, .036f, .009f), .13f, Tint);
+            label = ArenaUi.Text(art, Text, new(.042f, .036f, .009f), .134f, Colors.White, true);
+            sub = ArenaUi.Text(art, Caption, new(0, -.076f, .009f), .048f, Tint);
+        }
+        else
+        {
+            icon = ArenaUi.Icon(art, Id, new(0, .070f, .009f), .089f, Tint);
+            label = ArenaUi.Text(art, Text, new(0, -.016f, .009f), .068f, Colors.White, true);
+            sub = ArenaUi.Text(art, Caption, new(0, -.09f, .009f), .043f, Tint);
         }
         Refresh();
     }
 
-    public static MeshInstance3D Panel(Node3D root,Vector2 size,Vector3 pos,Color tint,int mode=0)
+    public void SetAvailable(bool show, bool enabled = true)
     {
-        var mat=new ShaderMaterial { Shader=GD.Load<Shader>("res://shaders/console.gdshader") };
-        mat.SetShaderParameter("ink",new Color(mode==0?"0a121f":"203348"));
-        mat.SetShaderParameter("accent",tint);
-        mat.SetShaderParameter("ratio",size.X/size.Y);
-        mat.SetShaderParameter("mode",(float)mode);
-        var face=new MeshInstance3D { Mesh=new QuadMesh { Size=size }, Position=pos, MaterialOverride=mat,
-            CastShadow=GeometryInstance3D.ShadowCastingSetting.Off };
-        root.AddChild(face);
-        return face;
+        Visible = show;
+        Enabled = show && enabled;
+        CollisionLayer = Enabled ? BotLayers.Ui : 0;
+        if (!Enabled) { Hovered = false; flashUntil = 0; }
+        Refresh();
     }
 
     public void Hover(bool on)
     {
-        Hovered = on;
+        Hovered = on && Enabled;
         Refresh();
     }
 
     public void Press()
     {
         if (Main.VrActive) Haptics.Sink?.Invoke(ShowcaseSettings.LeftHanded ? 0 : 1, .32f, .035f);
-        flashUntil = GameClock.Now + 0.25;
+        flashUntil = GameClock.Now + .16;
         Refresh();
         Pressed?.Invoke();
     }
@@ -83,13 +107,15 @@ public partial class VrButton3D : Area3D, IVrPressable
 
     void Refresh()
     {
-        if (mat == null) return;
-        bool flash = flashUntil > GameClock.Now;
-        bool focus=flash||Hovered;
-        mat.SetShaderParameter("active",focus?1f:0f);
-        var ink=new Color("071421");
-        if(label!=null) label.Modulate=focus||Id=="match"?ink:Colors.White;
-        if(sub!=null) sub.Modulate=focus||Id=="match"?ink:new Color("aeceed");
-        if(face!=null) face.Scale=focus?new Vector3(1.025f,1.05f,1):Vector3.One;
+        bool flash = Enabled && flashUntil > GameClock.Now;
+        bool focus = flash || Hovered;
+        mat.SetShaderParameter("active", focus ? 1f : 0f);
+        bool dark = focus || Id == "match";
+        label.Modulate = dark ? ArenaUi.Ink : Enabled ? Colors.White : ArenaUi.Soft;
+        if (sub != null) sub.Modulate = dark ? ArenaUi.Ink : ArenaUi.Soft;
+        icon.Modulate = dark ? ArenaUi.Ink : Tint;
+        if (arrow != null) { arrow.Visible = Enabled; arrow.Modulate = icon.Modulate; }
+        art.Position = Vector3.Back * (flash ? .004f : focus ? .018f : 0);
+        art.Scale = Vector3.One * (flash ? .978f : focus ? 1.035f : 1);
     }
 }

@@ -5,10 +5,10 @@ using Godot;
 namespace EvaArene;
 
 /// <summary>
-/// Chef d'orchestre de la vitrine : menu de départ, tuto de 30 s, match Vitrine (1 humain + 3 bots, format express, difficulté
+/// Chef d'orchestre de la vitrine : menu de départ, atelier de sept gestes, match Vitrine (1 humain + 3 bots, format express, difficulté
 /// adaptative), match Spectacle (4 bots) et caméra TV. Implémente <c>Lots.SetupShowcaseImpl</c> : il lance lui-même
 /// <c>Main.Match.StartMatch()</c> (startsMatch = vrai).
-/// Flux : Mode Tuto (défaut au casque) → menu (attente du choix) → tuto → match Vitrine.
+/// Flux : Mode Tuto (défaut au casque) → menu (attente du choix) → atelier → retour au menu.
 /// </summary>
 public partial class ShowcaseDirector : Node
 {
@@ -40,6 +40,18 @@ public partial class ShowcaseDirector : Node
         if (HeadsetCam.Wanted) m.AddChild(new HeadsetCam { Name = "CameraCasque" });
         GameEvents.MatchEnded += d.OnMatchEnded;
         startsMatch = true;      // c'est nous qui lançons le match (ou le tuto)
+        if (RoomHost.Wanted)
+        {
+            m.AddChild(new RoomHost { Name = "Serveur", Game = m });
+            return;
+        }
+        if (RoomClient.Pending is { } seat)
+        {
+            RoomClient.Pending = null;
+            d.Running = GameMode.Vitrine;
+            m.AddChild(new RoomClient { Name = "Salle", Game = m, Wire = seat.wire });
+            return;
+        }
         switch (Main.Mode)
         {
             case GameMode.Spectacle: d.BeginSpectacle(); break;
@@ -98,7 +110,7 @@ public partial class ShowcaseDirector : Node
         Running = GameMode.Spectacle;
         // Le joueur choisi « Spectacle » depuis le menu : son corps est confié à un bot (4 bots sur la carte).
         foreach (var p in Game.Players)
-            if (p.IsHuman && p.Driver is not BotDriver) { p.IsHuman = false; p.Driver = new BotDriver(p); }
+            if (!RoomHost.Wanted && p.IsHuman && p.Driver is not BotDriver) { p.IsHuman = false; p.Driver = new BotDriver(p); }
         ApplyExpressFormat();
         SetSkills(false);
         Adaptive = false;

@@ -68,7 +68,15 @@ public partial class VrGlue : Node3D
         else if ((next || prev) && l.GetHasTrackingData())
             station = NextStation(Arena.Current, station, next ? 1 : -1, Wearer.HeadPos.Y);
         else return;
-        Jump(Route(Arena.Current)[station]);
+        var dest = Route(Arena.Current)[station];
+        if (RoomClient.Current != null)
+        {
+            if (Wearer.Slot == 1) dest.Z = -dest.Z;
+            if (Wearer.Team == Team.Bleu) dest = -dest;
+            if (station == 0) dest = Calibration.MarkOf(Wearer);
+            if (Arena.Current.ColumnInSolid(dest, 0, Tuning.C.Safety.BodyColumnRadius)) return;
+        }
+        Jump(dest);
         MatchOverlay.Message($"POSTE   {station+1:00}",new Color("deff49"));
     }
     MeshInstance3D marker = null!;
@@ -79,7 +87,7 @@ public partial class VrGlue : Node3D
     public override void _Ready()
     {
         VrDriver.CalibrationHook = (p, both, head, facing) => Calibration.TryCalibrate(p, both, head, facing);
-        AddChild(new PlayTrace { Rig = Rig, Human = Wearer });
+        AddChild(new PlayTrace { Rig = Rig, Human = Wearer, AutoStart = Main.VrActive });
         pointer = new VrPointer { Name = "Pointeur" };
         AddChild(pointer);
         pointer.Init(Rig.Controllers[1], () => VrDriver.RightTrigger);

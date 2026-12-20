@@ -308,21 +308,39 @@ public partial class Player
         var T = Tuning.C.Throw; double now = GameClock.Now;
         var v = velocity;
         float gesture = v.Length();
+        if (IsHuman && !Arcade && gesture < .01f)
+        {
+            // Ouvrir la main au repos, même en charge, ne crée ni tir ni touche.
+            DropBall();
+            CounterTarget = null;
+            return;
+        }
         if (gesture < 0.01f) { v = Vector3.Down * 0.1f; gesture = 0.1f; }
         var dir = v / gesture;
         // Une ouverture tardive garde le verrou si le lancer était armé et pointé.
-        if (IsHuman && !Arcade && Armed && LockTarget != null && !LockBlocked && gesture < 1.2f &&
-            Gaze.Dot((LockTarget.Torso - HeadPos).Normalized()) > .9f)
+        bool shortThrow = Compact && IsHuman && !Arcade && gesture >= 1.2f && dir.Dot(Gaze) > .30f;
+        if (shortThrow && LockTarget == null && CounterTarget == null)
         {
-            dir = (LockTarget.Torso - ball.GlobalPosition).Normalized();
-            gesture = T.VMinLocked + .1f;
+            // Un petit geste à hauteur de poitrine n'a pas toujours le temps d'armer.
+            var quick = PickLock(T.AssistCone, false, out bool obscured);
+            if (quick != null && !obscured)
+            {
+                SetLock(quick, false);
+                throwGraceUntil = now + .05;
+            }
         }
-        if ((Compact || IsHuman) && !Arcade && gesture >= 1.5f && dir.Dot(Gaze) > .32f &&
+        if ((shortThrow || ((Compact || IsHuman) && !Arcade && gesture >= 1.5f && dir.Dot(Gaze) > .32f)) &&
             (CounterTarget != null || (LockTarget != null && !LockBlocked)))
         {
             gesture = Mathf.Max(gesture, T.VMinLocked + .1f);
             if (LockTarget != null)
-                dir = dir.Lerp((LockTarget.Torso-ball.GlobalPosition).Normalized(), .55f).Normalized();
+                dir = dir.Lerp((LockTarget.Torso - ball.GlobalPosition).Normalized(), .55f).Normalized();
+        }
+        else if (shortThrow && (Armed || now <= throwGraceUntil) && LockTarget == null)
+        {
+            // Sans cible, conserver le geste libre et donner de la portée aux petits tirs.
+            dir = dir.Lerp(Gaze, .42f).Normalized();
+            gesture = Mathf.Max(gesture, 5f);
         }
         var origin = ball.GlobalPosition;
 

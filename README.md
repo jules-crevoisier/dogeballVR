@@ -13,19 +13,30 @@ La **Halle 10** conserve les 15 × 8 m et la marge de 50 cm. Le couloir central 
 
 Les sources de modélisation, la reconstruction des fichiers Blender et les choix de rendu sont détaillés dans [la fiche Halle 10](tools/blender/halle/README.md).
 
-- **Pause** — clique le stick gauche ou appuie sur Menu. A reprend et Y revient au lobby en quittant la partie. Sur PC, P ouvre ou ferme la pause et L revient au lobby depuis la pause.
-- **Passe** — clique le stick droit avec une balle en main. Ton partenaire doit être libre et visible. Le trait vert signale une passe. Pour changer de main, serre la poignée libre à moins de 32 cm de l’autre main.
+- **Pause** — clique le stick gauche ou appuie sur Menu. Vise un choix et presse la gâchette, ou utilise A pour reprendre, X pour afficher ou masquer les commandes et Y pour revenir au lobby depuis la pause. Sur PC, P ouvre ou ferme la pause et L revient au lobby depuis la pause.
+- **Passe** — clique le stick droit avec une balle en main. Ton partenaire doit être libre et visible. Le trait vert signale une passe. Pour changer de main, rapproche les mains à moins de 32 cm, serre la poignée libre et relâche celle qui tenait la balle.
 - **Effet** — incline le stick droit à gauche ou à droite en lançant sur une cible verrouillée à plus de 3 m. La traînée violette indique un tir courbe.
 - **Défense** — serre et maintiens la poignée au contact pour garder la balle. Main ouverte, frappe vers la balle pour la dévier. Une flèche signale les tirs menaçants de côté ou de dos.
 
-Dans le lobby, pointe et valide à la gâchette. Le bouton central en bas alterne entre le geste et la gâchette en petit espace.
+Dans le lobby, pointe et valide à la gâchette. Ouvre **Réglages** pour choisir ton espace de jeu, le type de lancer et la main qui pointe. Sur PC, clique directement sur les boutons.
 
 - **Test 2 m** est le mode par défaut lorsque la zone est petite ou inconnue. Reste au centre de ton espace dégagé, limites du casque actives. En match, X avance d’un poste, Y revient au précédent et A revient au départ. Les postes correspondent à des emplacements virtuels vérifiés sur cette carte. Aucun glissement. Les manches ne demandent pas de rejoindre la marque à pied.
-- **Lancer au geste**. Serre la poignée pour prendre la balle, garde-la serrée, regarde la cible et amène la main près de l’épaule. Avance la main et relâche la poignée, sans lâcher la manette. En Test 2 m, le verrouillage accepte un geste plus court. Pour contrer, attrape puis renvoie immédiatement.
+- **Lancer au geste**. Serre la poignée pour prendre la balle, garde-la serrée, regarde la cible et amène la main près de l’épaule. Avance la main et relâche la poignée, sans lâcher la manette. En Test 2 m, un petit geste vers l’avant peut aussi verrouiller une cible visible à hauteur de poitrine. Une seule main suffit pour rattraper une balle normale, même chargée. Les bombes demandent les deux mains. Pour contrer, attrape puis renvoie immédiatement.
 - **Salon**. Choisis « Lancer gâchette » pour garder la balle en main, charger à la gâchette et tirer au relâchement. En match, maintiens X et vise le sol à gauche avec la manette, puis relâche sur le cercle vert.
 - **Arène EVA**. Marche et gestes physiques uniquement. Prévoir un espace adapté.
-- **Entraînement**. Quatre exercices à ton rythme. Y recommence l’exercice, A le passe. Retour au lobby après le dernier exercice.
-- **Diagnostic facultatif**. B sur la manette droite démarre ou arrête la trace. L’indication REC reste visible pendant la capture. Fin automatique après dix minutes ou à la perte de focus. Chaque CSV privé dans `user://trace-*.csv` contient des poses virtuelles, commandes, événements, état des balles et FPS. Aucun micro, vidéo ou envoi automatique. Les traces restent sur le casque tant qu’elles ne sont pas supprimées.
+- **Entraînement**. L’Atelier est une carte à part, avec sept exercices pour apprendre la prise, le tir, le catch, le contre, la parade, le transfert et la passe. Y recommence l’exercice, A le passe. Sur PC, Espace permet de parer, F sert au transfert puis à la passe dans les exercices 6 et 7. R recommence et Entrée passe une étape. Retour au lobby après le dernier exercice.
+- **Trace automatique sur Quest**. REC indique que le jeu enregistre localement les poses virtuelles, commandes, événements, balles et FPS. Aucune vidéo, aucun son ni envoi automatique. B arrête ou reprend l’enregistrement pour cette session. Au retour dans l’application après une perte de focus, la capture reprend si elle était active. Le jeu garde les 12 derniers fichiers privés `user://trace-auto-*.csv`, chacun limité à environ 5 minutes ou 4 Mio. Les anciennes traces manuelles restent intactes.
+
+## Salle PC et spectateurs
+
+Le PC arbitre une partie 2 contre 2 sur la Halle 10 et affiche la caméra TV. De un à quatre clients occupent les places orange et bleue en alternance. Des bots prennent les places restantes. Le PC reçoit les poses virtuelles et les commandes et renvoie le match aux casques. Chaque Quest calcule son image en OpenXR. Les traces de diagnostic restent sur le casque.
+
+1. Installe la même version sur le PC et les Quest. Les lanceurs Windows supposent Godot 4.3 .NET, le SDK .NET et ADB. Les chemins personnalisés se passent à `tools/Salle-PC.ps1` avec les options `-Godot` et `-Adb`.
+2. En USB, branche le Quest autorisé en mode développeur puis ouvre `Salle-USB.cmd`. Dans le lobby, pointe **Salle PC** puis **USB**. Le pont ADB local utilise le port TCP 39710. Pour un lancement groupé, le régisseur peut déposer le fichier vide `user://salle-usb.once` avant le démarrage du jeu. Le casque le consomme une seule fois.
+3. En Wi-Fi, ouvre `Salle-LAN.cmd` sur le même réseau privé de confiance. Dans **Salle PC**, saisis l’adresse IPv4 du PC, valide avec **OK**, puis saisis le code à quatre chiffres et valide. Maintiens **I** sur le PC pour revoir ces informations. Le protocole local est en clair. Ne publie pas le port sur Internet.
+4. La première connexion lance la rencontre après un court délai. **Espace** sur le PC alterne réalisation automatique et vue large. La pause du casque ouvre les commandes ou permet de quitter. Le match des autres joueurs continue. Un bot remplace le joueur parti.
+
+Cette première version réseau utilise le mode Test 2 m, le lancer physique et les balles normales. Utilise des zones physiques séparées pour chaque joueur. Le mode Arène EVA, le lancer à la gâchette et les objets spéciaux restent disponibles en autonome. Le réseau n’assure pas le suivi de plusieurs personnes dans un même espace physique.
 
 ## Lancer sur PC (sans casque)
 

@@ -337,6 +337,18 @@ public partial class VrHand : Node3D
         bool none = k < 0;
         if (none) k = (motionHead - 1 + MotionSize) % MotionSize;
         var v = none ? Vector3.Zero : CentralVelocity(motionT, motionP, motionHead, motionN, k);
+        // Une ouverture précoce peut précéder le pic. Récupérer la fin du geste
+        // seulement si elle est suivie, dirigée vers l'avant et plus nette.
+        if (v.Length() < 1.25f && motionN >= 3 && now - regainedAt > .08)
+        {
+            int end = (motionHead - 1 + MotionSize) % MotionSize;
+            var tail = CentralVelocity(motionT, motionP, motionHead, motionN, end);
+            if (tail.Dot(Gaze) > .48f && tail.Length() < 8f && tail.Length() > v.Length())
+            {
+                v = tail;
+                k = end;
+            }
+        }
         spin = motionW[k]; at = motionT[k]; pos = motionP[k];
         lastPlaneNormal = PlaneNormal(motionP, motionHead, motionN, k);
         return v;

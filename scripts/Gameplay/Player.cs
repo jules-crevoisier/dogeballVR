@@ -107,7 +107,12 @@ public partial class Player : Node3D
     /// Lâcher de la balle tenue dans <paramref name="hand"/> avec la vitesse et l'effet du geste (modèle du prototype Lancer).
     /// Le joueur applique verrou (F2), charge/paliers (F3), passe, contre. Sans balle : ignoré.
     /// </summary>
-    public void Release(HandSide hand, Vector3 velocity, Vector3 spin) => OnRelease(hand, velocity, spin);
+    public void Release(HandSide hand, Vector3 velocity, Vector3 spin)
+    {
+        if (RoomClient.Current is { } room && this == room.Game.Human)
+            room.Release(hand, velocity, spin, VrRig.Current?.Controllers[1].GetVector2("primary").X ?? 0);
+        else OnRelease(hand, velocity, spin);
+    }
 
     /// <summary>Implémenté par le lot « cœur de jeu » dans Player.Combat.cs.</summary>
     partial void OnRelease(HandSide hand, Vector3 velocity, Vector3 spin);
@@ -127,6 +132,6 @@ public partial class Player : Node3D
     {
         Driver?.Drive(this, delta);
         GlobalPosition = new Vector3(Head.Origin.X, FloorY, Head.Origin.Z);
-        OnTick(delta);
+        if (RoomClient.Current == null) OnTick(delta);
     }
 }

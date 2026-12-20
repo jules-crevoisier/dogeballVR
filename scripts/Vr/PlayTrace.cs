@@ -5,11 +5,18 @@ using System.Text;
 
 namespace EvaArene;
 
-/// <summary>Trace privée sur demande. Positions dans le jeu, sans coordonnées de pièce ni flux audio/vidéo.</summary>
+/// <summary>Trace locale automatique sur Quest, facultative sur les rigs simulés. Positions dans le jeu, sans coordonnées de pièce ni flux audio/vidéo.</summary>
 public partial class PlayTrace : Node
 {
     public VrRig Rig = null!;
     public Player Human = null!;
+    // Le choix B survit au retour au lobby, mais pas à la fermeture de l'application.
+    static bool optedOut;
+    public bool AutoStart;
+    public const int Segments = 12;
+    internal const ulong SegmentBytes = 4 * 1024 * 1024;
+    internal ulong SegmentMs = 300000;
+    bool background, unfocused, wasPaused;
     FileAccess? file;
     Label3D badge = null!;
     bool previous;
@@ -21,9 +28,15 @@ public partial class PlayTrace : Node
 
     public override void _Ready()
     {
-        badge = new Label3D { Text = "", Position = new(-.31f,-.27f,-.9f), FontSize = 34, PixelSize = .00086f,
-            NoDepthTest = true, OutlineSize = 8, Visible = false, Modulate = new Color("ff9955") };
-        Rig.Camera.AddChild(badge);
+        ProcessMode = ProcessModeEnum.Always;
+        badge = ArenaUi.Text(Rig.Camera, "", new(-.59f, .49f, -1.32f), .04f, new Color("ffa979"), false, 114);
+        badge.OutlineSize = 14;
+        badge.OutlineModulate = ArenaUi.Ink;
+        badge.OutlineRenderPriority = 113;
+        badge.Visible = false;
+        foreach (var hand in Rig.Hands) hand.Released += Release;
+        GameEvents.BallPicked += Pick;
+        if (AutoStart && !optedOut && !background && !unfocused) Start();
         GameEvents.BallThrown += Throw;
         GameEvents.Hit += Hit;
         GameEvents.Parried += Parry;
@@ -31,6 +44,11 @@ public partial class PlayTrace : Node
         GameEvents.Disarmed += Miss;
     }
 
+    void Release(HandSide side, Vector3 velocity, Vector3 spin)
+    {
+        if (Recording) Sample($"release:{side}:{V(velocity)}");
+    }
+    void Pick(Ball ball, Player by) { if (by == Human) Sample("pickup"); }
     void Throw(Ball ball, Player by, Player? target, int tier, bool pass, bool counter)
         => Sample($"throw:{by.Id}:{target?.Id}:{tier}:{(pass ? "pass" : counter ? "counter" : "shot")}:{V(ball.Velocity)}");
     void Hit(Player victim, Player? by, Ball b, Vector3 pos) => Sample($"hit:{victim.Id}:{by?.Id}");
@@ -40,6 +58,9 @@ public partial class PlayTrace : Node
 
     public override void _ExitTree()
     {
+        foreach (var hand in Rig.Hands)
+            if (IsInstanceValid(hand)) hand.Released -= Release;
+        GameEvents.BallPicked -= Pick;
         GameEvents.BallThrown -= Throw;
         GameEvents.Hit -= Hit;
         GameEvents.Parried -= Parry;
@@ -50,21 +71,51 @@ public partial class PlayTrace : Node
     }
     public override void _Notification(int what)
     {
-        if (what == NotificationApplicationPaused || what == NotificationApplicationFocusOut) Stop();
+        switch ((long)what)
+        {
+            case NotificationApplicationPaused: background = true; break;
+            case NotificationApplicationResumed: background = false; break;
+            case NotificationApplicationFocusOut: unfocused = true; break;
+            case NotificationApplicationFocusIn: unfocused = false; break;
+            default: return;
+        }
+        if (!IsNodeReady()) return;
+        if (background || unfocused) Stop();
+        else if (AutoStart && !optedOut && !background && !unfocused) Start();
+    }
+
+    // Les captures manuelles antérieures sont conservées. Seuls nos segments automatiques tournent.
+    internal static string[] Expired(string[] names)
+    {
+        var segments = Array.FindAll(names, n => n.StartsWith("trace-auto-", StringComparison.Ordinal) &&
+            n.EndsWith(".csv", StringComparison.Ordinal) && n.Length == 34 &&
+            DateTime.TryParseExact(n[11..^4], "yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture, DateTimeStyles.None, out _));
+        Array.Sort(segments, StringComparer.Ordinal);
+        return segments[..Math.Max(0, segments.Length - Segments)];
+    }
+
+    void Trim()
+    {
+        using var dir = DirAccess.Open("user://");
+        if (dir == null) return;
+        foreach (var name in Expired(dir.GetFiles())) dir.Remove(name);
     }
 
     internal string TracePath { get; private set; } = "";
     public void Start()
     {
         if (Recording) return;
-        var path = "user://trace-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture) + ".csv";
+        var path = (AutoStart ? "user://trace-auto-" : "user://trace-") + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture) + ".csv";
         TracePath = path;
         file = FileAccess.Open(path, FileAccess.ModeFlags.Write);
         badge.Visible = true;
         if (file == null) { badge.Text = "Trace impossible"; clearAt = Time.GetTicksMsec()+3000; return; }
         file.StoreLine(Header);
+        if (AutoStart && !Rig.Simulated) Trim();
         started = nextSample = nextFlush = Time.GetTicksMsec();
-        badge.Text = "● REC   B arrêt";
+        previous = Rig.Controllers[1].IsButtonPressed("by_button");
+        wasPaused = GetTree().Paused;
+        badge.Text = "● REC";
         Sample("start");
     }
 
@@ -88,15 +139,28 @@ public partial class PlayTrace : Node
     {
         ulong now = Time.GetTicksMsec();
         var right = Rig.Controllers[1];
+        if (background || unfocused) return;
         bool pressed = right.IsButtonPressed("by_button");
         if (pressed && !previous && right.GetHasTrackingData())
         {
+            if (AutoStart) optedOut = Recording;
             if (Recording) Stop(); else Start();
             Haptics.Sink?.Invoke(1,.32f,.08f);
         }
         previous = pressed;
         if (file == null) { if (now >= clearAt) badge.Visible = false; return; }
-        if (now-started >= 600000) { Stop(); return; }
+        if (now - started >= SegmentMs || file.GetPosition() >= SegmentBytes)
+        {
+            Stop();
+            Start();
+            if (file == null) return;
+        }
+        if (wasPaused != GetTree().Paused)
+        {
+            wasPaused = GetTree().Paused;
+            Sample(wasPaused ? "pause" : "resume");
+        }
+        if (wasPaused) return;
         string buttons = Buttons();
         if (buttons != lastButtons || now >= nextSample)
         {
@@ -112,6 +176,7 @@ public partial class PlayTrace : Node
         }
     }
 
+    void VectorField(Vector3 v) => row.Append(CultureInfo.InvariantCulture, $"{v.X:F3} {v.Y:F3} {v.Z:F3},");
     static string V(Vector3 v) => FormattableString.Invariant($"{v.X:F3} {v.Y:F3} {v.Z:F3}");
     void Sample(string kind)
     {
@@ -120,10 +185,16 @@ public partial class PlayTrace : Node
         var show = ShowcaseDirector.Instance;
         var l = Rig.Hands[0]; var r = Rig.Hands[1];
         row.Clear();
-        row.Append(FormattableString.Invariant($"{Time.GetTicksMsec()-started},{kind},{(p.Compact ? "2m" : p.Arcade ? "salon" : "eva")},{MatchDirector.Current?.Phase},{show?.Tuto?.Step ?? -1},{Engine.GetFramesPerSecond():F0},{p.Position},{p.HandsState},{l.Tracked},{r.Tracked},{Buttons()},{l.GripValue:F2},{r.GripValue:F2},{l.TriggerValue:F2},{r.TriggerValue:F2},"));
-        row.Append($"{V(p.HeadPos)},{V(p.Gaze)},{V(p.HandPos(HandSide.Left))},{V(p.HandPos(HandSide.Right))},{V(l.HandVelocity)},{V(r.HandVelocity)},{p.HeldBall?.GetInstanceId()},{p.HeldHand},{p.Armed},{p.ChargeTier},{p.LockTarget?.Id},{p.LockBlocked},{p.GuardOpen},{p.HandsActive},");
+        row.Append(CultureInfo.InvariantCulture, $"{Time.GetTicksMsec()-started},{kind},{(p.Compact ? "2m" : p.Arcade ? "salon" : "eva")},{(show?.Menu != null ? "Lobby" : MatchDirector.Current?.Phase.ToString())},{show?.Tuto?.Step ?? -1},{Engine.GetFramesPerSecond():F0},{p.Position},{p.HandsState},{l.Tracked},{r.Tracked},{Buttons()},{l.GripValue:F2},{r.GripValue:F2},{l.TriggerValue:F2},{r.TriggerValue:F2},");
+        VectorField(p.HeadPos); VectorField(p.Gaze);
+        VectorField(p.HandPos(HandSide.Left)); VectorField(p.HandPos(HandSide.Right));
+        VectorField(l.HandVelocity); VectorField(r.HandVelocity);
+        row.Append(CultureInfo.InvariantCulture, $"{p.HeldBall?.GetInstanceId()},{p.HeldHand},{p.Armed},{p.ChargeTier},{p.LockTarget?.Id},{p.LockBlocked},{p.GuardOpen},{p.HandsActive},");
         foreach (var b in Ball.All)
-            row.Append($"{b.GetInstanceId()}:{b.State}:{V(b.GlobalPosition)}:{b.Holder?.Id}:{b.Target?.Id}|");
+        {
+            var v = b.GlobalPosition;
+            row.Append(CultureInfo.InvariantCulture, $"{b.GetInstanceId()}:{b.State}:{v.X:F3} {v.Y:F3} {v.Z:F3}:{b.Holder?.Id}:{b.Target?.Id}|");
+        }
         file.StoreLine(row.ToString());
     }
 }

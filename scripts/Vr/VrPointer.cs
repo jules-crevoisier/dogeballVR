@@ -16,7 +16,7 @@ public partial class VrPointer : Node3D
     Func<bool>? _trigger;
     bool _prevTrigger;
     IVrPressable? _hover;
-    MeshInstance3D? _beam;
+    MeshInstance3D? _beam, _cursor;
 
     /// <summary>Élément survolé (null si aucun).</summary>
     public IVrPressable? Hovered => _hover;
@@ -40,11 +40,19 @@ public partial class VrPointer : Node3D
         _beam = new MeshInstance3D
         {
             Name = "Rayon", CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            Mesh = new CylinderMesh { TopRadius = 0.004f, BottomRadius = 0.004f, Height = 1f, RadialSegments = 6, Rings = 1 },
-            MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(1f, 0.85f, 0.3f) },
+            Mesh = new CylinderMesh { TopRadius = .00135f, BottomRadius = .0022f, Height = 1f, RadialSegments = 6, Rings = 1 },
+            MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = ArenaUi.Lime },
             Visible = false,
         };
         AddChild(_beam);
+        _cursor = new MeshInstance3D
+        {
+            Name = "Point", CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            Mesh = new SphereMesh { Radius = .012f, Height = .024f, RadialSegments = 12, Rings = 6 },
+            MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color("1485ff") },
+            Visible = false
+        };
+        AddChild(_cursor);
     }
 
     public override void _PhysicsProcess(double delta)
@@ -96,12 +104,18 @@ public partial class VrPointer : Node3D
     void ShowBeam(bool on, Vector3 a, Vector3 b)
     {
         if (_beam == null) return;
+        on &= _cam == null;
         _beam.Visible = on;
+        if (_cursor != null)
+        {
+            _cursor.Visible = on && _hover != null;
+            if (_cursor.Visible) _cursor.GlobalPosition = b;
+        }
         if (!on || !_beam.IsInsideTree()) return;
         float l = Mathf.Max(a.DistanceTo(b), 0.01f);
         var dir = (b - a) / l;
         var up = Mathf.Abs(dir.Y) > 0.99f ? Vector3.Right : Vector3.Up;
         var basis = Basis.LookingAt(dir, up) * new Basis(Vector3.Right, Mathf.Pi / 2f); // le cylindre est orienté selon Y
-        _beam.GlobalTransform = new Transform3D(basis.Scaled(new Vector3(1, l, 1)), (a + b) / 2f);
+        _beam.GlobalTransform = new Transform3D(basis * Basis.FromScale(new Vector3(1, l, 1)), (a + b) / 2f);
     }
 }

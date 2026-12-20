@@ -41,7 +41,13 @@ public partial class Player
 
     void TickHandsTimers(double now)
     {
-        if (windowOpen && now > windowEnd) { windowOpen = false; StartDisarm(now); }
+        if (Compact && windowOpen && !Grip[0] && !Grip[1]) windowOpen = false;
+        if (windowOpen && now > windowEnd)
+        {
+            windowOpen = false;
+            // Une prise à vide en petit espace ne doit pas neutraliser les deux mains.
+            if (!Compact) StartDisarm(now);
+        }
         if (HandVelocity[0].Length() >= Tuning.C.Items.ShieldRaiseSpeed) shieldMovedAt = now;
     }
 
@@ -85,6 +91,34 @@ public partial class Player
 
     bool HandCounts(int h) => !(h == (int)HandSide.Left && ActiveItem == ItemKind.Shield);
 
+    internal bool TryHandOff(HandSide receiving)
+    {
+        int to = (int)receiving, from = (int)HeldHand;
+        if (!IsHuman || HeldBall == null || from == to || !Grip[to] || !HandCounts(to) ||
+            !HandTracked[from] || !HandTracked[to] || !HandsActive ||
+            Hands[to].Origin.DistanceTo(Hands[from].Origin) > .32f) return false;
+        // Attraper à deux mains ne doit jamais voler la balle à la première main.
+        if (!Arcade && Grip[from]) return false;
+        var since = HeldBall.HeldSince;
+        GiveBall(HeldBall, receiving);
+        HeldBall.HeldSince = since;
+        return true;
+    }
+
+    internal float CatchWindow => Tuning.C.Defense.Window * (Compact ? 1.15f : IsHuman && !Arcade ? .78f : 1f);
+
+    bool IncomingSoon()
+    {
+        foreach (var b in Ball.All)
+        {
+            if (b.State != BallState.Flying || b.IsPass || b.LastThrower == null || b.LastThrower.Team == Team) continue;
+            var rel = b.GlobalPosition - Torso;
+            float t = -rel.Dot(b.Velocity) / Mathf.Max(1f, b.Velocity.LengthSquared());
+            if (t >= 0 && t <= CatchWindow && (b.Target == this || (rel + b.Velocity * t).Length() < .85f)) return true;
+        }
+        return false;
+    }
+
     void TickGrips(double now)
     {
         var D = Tuning.C.Defense;
@@ -96,13 +130,7 @@ public partial class Player
             if (IsGhost || !HandsActive || !HandCounts(h)) continue;
             if (HeldBall != null)
             {
-                if (IsHuman && h != (int)HeldHand && HandTracked[h] && HandTracked[(int)HeldHand] &&
-                    Hands[h].Origin.DistanceTo(Hands[(int)HeldHand].Origin) < .32f)
-                {
-                    var since = HeldBall.HeldSince;
-                    GiveBall(HeldBall, (HandSide)h);
-                    HeldBall.HeldSince = since;
-                }
+                TryHandOff((HandSide)h);
                 continue;
             }
             gripAt[h] = now;
@@ -114,7 +142,8 @@ public partial class Player
                 }
                 continue;
             }
-            var free = FindFreeBallNear((HandSide)h);
+            // La grande portée du ramassage 2 m ne doit pas prendre une balle au sol à la place du catch.
+            var free = Compact && IncomingSoon() ? null : FindFreeBallNear((HandSide)h);
             if (free != null)
             {
                 // ramassage d'une balle libre : pas de recharge
@@ -125,7 +154,7 @@ public partial class Player
             if (GripTakesCrate != null && GripTakesCrate(this, (HandSide)h)) continue;   // caisse à portée : ni fenêtre, ni désarmement
             if (PassInbound()) continue;                      // un grip trop tôt devant une passe ne désarme pas
             windowOpen = true; windowTwo = false; windowFirst = (HandSide)h;
-            windowStart = now; windowEnd = now + (IsHuman && !Arcade ? D.Window * .78f : D.Window);
+            windowStart = now; windowEnd = now + CatchWindow;
             GameEvents.RaiseGuardOpened(this, false);
         }
     }
@@ -204,20 +233,20 @@ public partial class Player
         }
         if (!HandsActive) return none;
 
-        if (windowOpen)
+        if (windowOpen && HeldBall == null)
         {
             int bestH = -1; float bestD = float.MaxValue, bestS = 0;
             for (int h = 0; h < 2; h++)
             {
                 if (!HandCounts(h)) continue;
                 // En prise à une main, ne pas transférer la balle à la paume ouverte la plus proche.
-                if (IsHuman && (!HandTracked[h] || !Grip[h] || (!windowTwo && h != (int)windowFirst))) continue;
+                if (IsHuman && (!HandTracked[h] || !Grip[h] || (!Compact && !windowTwo && h != (int)windowFirst))) continue;
                 float d = ThrowMath.SegmentPointDist(a, b, Hands[h].Origin, out float s);
-                if (d <= D.CatchMagnet + (Arcade ? .15f : IsHuman ? -.1f : 0f) && d < bestD) { bestD = d; bestH = h; bestS = s; }
+                if (d <= D.CatchMagnet + (Arcade ? .15f : Compact ? .035f : IsHuman ? -.1f : 0f) && d < bestD) { bestD = d; bestH = h; bestS = s; }
             }
             if (bestH < 0) return none;
-            bool needTwo = ball.Kind == BallKind.Bomb || (!Arcade && ball.Tier >= 2);
-            bool two = windowTwo && Hands[0].Origin.DistanceTo(Hands[1].Origin) <= D.TwoHandMaxDist;
+            bool needTwo = ball.Kind == BallKind.Bomb || (!Arcade && !Compact && ball.Tier >= 2);
+            bool two = windowTwo && (!IsHuman || Grip[0] && Grip[1] && HandTracked[0] && HandTracked[1]) && Hands[0].Origin.DistanceTo(Hands[1].Origin) <= D.TwoHandMaxDist;
             if (needTwo && !two)
                 return new DefenseHit { Kind = ball.Kind == BallKind.Bomb ? DefenseHit.BombBlow : DefenseHit.HandHit, Who = this, Hand = (HandSide)bestH, S = bestS, IsTarget = isTarget };
             bool perfect = ball.Kind != BallKind.Bomb && !(two && !needTwo) && now - windowStart <= D.Perfect + 1e-4;
@@ -313,6 +342,7 @@ public partial class Player
         for (int h = 0; h < 2; h++)
         {
             if (HeldBall != null && (int)HeldHand == h) continue;
+            if (IsHuman && (Grip[h] || !HandTracked[h])) continue;
             if (!HandCounts(h) || HandVelocity[h].Length() < D.ParryMinSpeed) continue;
             foreach (var b in Ball.All)
             {

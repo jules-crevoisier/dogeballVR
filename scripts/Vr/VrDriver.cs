@@ -56,7 +56,9 @@ public sealed class VrDriver : IPlayerDriver
         {
             var hand = Rig.Hands[i];
             hand.Gaze = p.Gaze;
-            hand.Holding = p.HeldBall != null && (int)p.HeldHand == i;
+            bool holding = p.HeldBall != null && (int)p.HeldHand == i;
+            if (holding && !hand.Holding) hand.ResetMotion();
+            hand.Holding = holding;
             hand.SetGreyed(!active);
             hand.Tick(now, dt);
             var gt = hand.GlobalTransform;
@@ -83,7 +85,10 @@ public sealed class VrDriver : IPlayerDriver
         p.SetButtons(playing && grips[0], playing && grips[1], playing && trig[0], playing && trig[1]);
         bool pass = Rig.Controllers[1].IsButtonPressed("primary_click");
         if (playing && pass && !wasPass && p.HeldBall != null)
-            MatchOverlay.Message(p.PassToMate() ? "PASSE  ››" : "PARTENAIRE INDISPONIBLE", new Color("5effdf"));
+        {
+            if (RoomClient.Current != null) RoomClient.Current.Pass();
+            else MatchOverlay.Message(p.PassToMate() ? "PASSE  ››" : "PARTENAIRE INDISPONIBLE", new Color("5effdf"));
+        }
         wasPass = pass;
         arcade.Update(p, playing, trig[0], trig[1]);
         RightTrigger = trig[1];
@@ -94,6 +99,8 @@ public sealed class VrDriver : IPlayerDriver
             release[i].pending = false;
             if (playing && !p.Arcade && p.HeldBall is Ball ball)
             {
+                if ((int)p.HeldHand != i) continue;
+                if (RoomClient.Current == null && p.TryHandOff((HandSide)(1-i))) continue;
                 p.Release((HandSide)i, r.v, r.spin);
                 if (ball.State == BallState.Flying) ball.Curve(Rig.Controllers[1].GetVector2("primary").X);
             }

@@ -21,10 +21,12 @@ public partial class PcDriver : Node, IPlayerDriver
     /// <summary>Regard : lacet et tangage (rad).</summary>
     public float Yaw, Pitch;
 
-    bool _init;
+    bool _init, joined;
     Vector3 _pos;
     bool _prevAim;
     float _swing = -1f;
+    float parryTime;
+    bool previousParry;
     Vector3 _swingFrom;
     Vector3 _throwDir;
 
@@ -37,7 +39,7 @@ public partial class PcDriver : Node, IPlayerDriver
 
     public override void _Input(InputEvent e)
     {
-        if (Manual) return;
+        if (Manual || ShowcaseDirector.Instance?.Menu != null) return;
         if (e is InputEventMouseMotion mm && Input.MouseMode == Input.MouseModeEnum.Captured)
             AddLook(-mm.Relative.X * Tuning.C.Pc.MouseSens, -mm.Relative.Y * Tuning.C.Pc.MouseSens);
         else if (e is InputEventKey { Pressed: true, Keycode: Key.Escape })
@@ -56,6 +58,12 @@ public partial class PcDriver : Node, IPlayerDriver
 
     void ReadReal()
     {
+        if (ShowcaseDirector.Instance?.Menu != null)
+        {
+            MoveInput = Vector2.Zero;
+            AimHeld = GripHeld = false;
+            return;
+        }
         float x = (Input.IsKeyPressed(Key.D) ? 1 : 0) - (Input.IsKeyPressed(Key.Q) || Input.IsKeyPressed(Key.A) ? 1 : 0);
         float y = (Input.IsKeyPressed(Key.Z) || Input.IsKeyPressed(Key.W) ? 1 : 0) - (Input.IsKeyPressed(Key.S) ? 1 : 0);
         MoveInput = new Vector2(x, y);
@@ -70,6 +78,11 @@ public partial class PcDriver : Node, IPlayerDriver
         if (!Manual) ReadReal();
         if (!_init) { _pos = new Vector3(p.Head.Origin.X, 0, p.Head.Origin.Z); _init = true; Yaw = Mathf.Atan2(-p.Gaze.X, -p.Gaze.Z); }
 
+        if (RoomClient.Current != null && !joined)
+        {
+            Yaw = p.Team == Team.Bleu ? Mathf.Pi / 2 : -Mathf.Pi / 2;
+            joined = true;
+        }
         // Déplacement à plat, relatif au regard, borné.
         var basisYaw = new Basis(Vector3.Up, Yaw);
         var wish = basisYaw * new Vector3(MoveInput.X, 0, -MoveInput.Y);
@@ -90,6 +103,16 @@ public partial class PcDriver : Node, IPlayerDriver
         var rh = Rest(c.HandSide);
         var gaze = -headBasis.Z;
         if (GripHeld) { rh = headPos + gaze * c.CatchReach + new Vector3(0, -0.2f, 0) + right * 0.1f; left = headPos + gaze * c.CatchReach + new Vector3(0, -0.2f, 0) - right * 0.1f; }
+
+        bool parry = Input.IsKeyPressed(Key.Space);
+        if (!previousParry && parry && !GripHeld && p.HeldBall == null) parryTime = .32f;
+        previousParry = parry;
+        if (parryTime > 0 && !GripHeld)
+        {
+            parryTime -= dt;
+            float phase = Mathf.Clamp((.32f - parryTime) / .2f, 0, 1);
+            rh = headPos - Vector3.Up * .34f + right * .085f + gaze * (.185f + phase * .56f);
+        }
 
         var behind = headPos - fwd * c.ArmBehind + new Vector3(0, -c.ArmDrop, 0) + right * c.ArmSide;
         if (AimHeld && _swing < 0) { rh = behind; }

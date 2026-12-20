@@ -239,6 +239,7 @@ public partial class Arena
 
     partial void OnColumnInSolid(Vector3 head, float floorY, float radius, ref bool inside)
     {
+        if (Training) return;
         var p = new Vector2(head.X, head.Z);
         float eps = Tuning.C.Map.ColumnEpsilon;
         foreach (var s in solids)
@@ -252,6 +253,7 @@ public partial class Arena
 
     partial void OnDistanceToSolid(Vector3 p, ref float distance)
     {
+        if (Training) { distance = Mathf.Min(7.35f - Mathf.Abs(p.X), 3.775f - Mathf.Abs(p.Z)); return; }
         float best = distance;
         foreach (var s in solids)
         {
@@ -274,6 +276,7 @@ public partial class Arena
     /// </summary>
     public Vector3 ExitVector(Vector3 head, float floorY, float radius)
     {
+        if (Training) return Vector3.Zero;
         var p = new Vector2(head.X, head.Z);
         float eps = Tuning.C.Map.ColumnEpsilon;
         var cands = new List<Vector2>();
