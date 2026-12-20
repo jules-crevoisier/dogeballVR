@@ -227,7 +227,12 @@
     "ClearRadius": 0.35,
     "CloseDistance": 1.8,
     "ReceiverHold": 1.8,
-    "CatwalkHeight": 3.6
+    "CatwalkHeight": 3.6,
+    "MinShot": 2.5,
+    "PunchZoom": 0.7,
+    "PunchSeconds": 0.8,
+    "HeadFov": 90,
+    "HeadSmooth": 22
   },
   "Feel": {
     "HitstopMs": 80,

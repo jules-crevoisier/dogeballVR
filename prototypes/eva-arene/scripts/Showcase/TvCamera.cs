@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Godot;
 
@@ -44,7 +45,7 @@ public partial class TvCamera : Node3D
         Camera = new Camera3D { Name = "CameraTV", Fov = Tuning.C.Tv.Fov, Near = 0.1f, Far = 60f };
         AddChild(Camera);
         bool tvIsMain = Main.Mode == GameMode.Spectacle && !Main.VrActive || Main.Flags.Contains("tv");
-        if (tvIsMain) Camera.Current = true;
+        if (tvIsMain && !HeadsetCam.Wanted) Camera.Current = true;
         GameEvents.Caught += OnCaught;
         GameEvents.CounterReady += OnCounterReady;
         GameEvents.CounterHit += OnCounterHit;
@@ -52,6 +53,7 @@ public partial class TvCamera : Node3D
         GameEvents.BallThrown += OnThrown;
         GameEvents.Announce += OnAnnounce;
         GameEvents.Hit += OnHit;
+        GameEvents.KnockedOut += OnKnockedOut;
         Camera.Fov = fovWanted;
         Cut(TvShot.Wide, null, GameClock.Now);
     }
@@ -59,7 +61,7 @@ public partial class TvCamera : Node3D
     public override void _ExitTree()
     {
         GameEvents.Caught -= OnCaught; GameEvents.CounterReady -= OnCounterReady; GameEvents.CounterHit -= OnCounterHit;
-        GameEvents.ChargeTier -= OnChargeTier; GameEvents.BallThrown -= OnThrown; GameEvents.Announce -= OnAnnounce; GameEvents.Hit -= OnHit;
+        GameEvents.ChargeTier -= OnChargeTier; GameEvents.BallThrown -= OnThrown; GameEvents.Announce -= OnAnnounce; GameEvents.Hit -= OnHit; GameEvents.KnockedOut -= OnKnockedOut;
     }
 
     MapQuery Map => map ??= BotDriver.Map;
@@ -74,13 +76,21 @@ public partial class TvCamera : Node3D
     {
         if (tier >= 1 && !pass && GameClock.Now >= lockUntil) { followBall = b; CutTo(TvShot.FollowBall, by, 2.2f, 1, target); }
     }
-    void OnHit(Player v, Player? by, Ball b, Vector3 at) { if (Shot == TvShot.FollowBall) shotUntil = GameClock.Now; }
+    void OnHit(Player v, Player? by, Ball b, Vector3 at) { if (Shot == TvShot.FollowBall) shotUntil = Math.Max(GameClock.Now, lastCutAt + Tuning.C.Tv.MinShot); }
+    void OnKnockedOut(Player victim, Player? by) { CutTo(TvShot.Receiver, victim, 2.5f, 3, by); punchUntil = GameClock.Now + Tuning.C.Tv.PunchSeconds; }
+
+    /// <summary>Dernière coupe (temps de règle) : aucun plan ne dure moins de Tv.MinShot, sauf perte de vue du sujet.</summary>
+    double lastCutAt = -100, punchUntil;
+    /// <summary>Point principal cadré (lecture : tests).</summary>
+    public Vector3? FocusPoint => keysBuf.Count > 0 ? keysBuf[0] : null;
 
     /// <summary>Coupe vers un plan ; priority : un plan de priorité plus basse ne coupe pas un plan verrouillé.</summary>
     void CutTo(TvShot s, Player? subject, float hold, int priority, Player? other)
     {
         double now = GameClock.Now;
+        if (now - lastCutAt < Tuning.C.Tv.MinShot) { if (priority >= 3) punchUntil = now + Tuning.C.Tv.PunchSeconds; return; }
         if (now < lockUntil && priority < curPriority) return;
+        if (priority >= 3) punchUntil = now + Tuning.C.Tv.PunchSeconds;
         curPriority = priority;
         subject2 = other;
         Cut(s, subject, now);
@@ -92,14 +102,14 @@ public partial class TvCamera : Node3D
 
     void Cut(TvShot s, Player? subject, double now)
     {
-        Shot = s; Subject = subject; Cuts++;
+        Shot = s; Subject = subject; Cuts++; lastCutAt = now;
         if (!PlaceShot(s, subject))
         {
             // Plan impossible (décor devant) : repli sur un plan large dégagé.
             Shot = TvShot.Wide; PlaceShot(TvShot.Wide, null);
             Subject = null;
         }
-        shotUntil = now + Mathf.Lerp(HoldMin, HoldMax, (float)rng.NextDouble());
+        shotUntil = now + Mathf.Max(Tuning.C.Tv.MinShot, Mathf.Lerp(HoldMin, HoldMax, (float)rng.NextDouble()));
     }
 
     // ------------------------------------------------------------------ cadrage
@@ -322,6 +332,21 @@ public partial class TvCamera : Node3D
         return next;
     }
 
+    /// <summary>Déplace l'objectif vers une position libre qui voit la cible (plus haut, puis plus près). Faux si rien ne convient.</summary>
+    bool Unblock(Vector3 target)
+    {
+        var pos = GlobalPosition;
+        float[] ups = { 0.8f, 1.6f, 2.6f };
+        float[] ins = { 1f, 0.8f, 0.6f };
+        foreach (var k in ins)
+            foreach (var up in ups)
+            {
+                var c = target + (pos - target) * k; c.Y = Mathf.Max(pos.Y, target.Y + 0.5f) + up;
+                if (Free(c) && Sees(c, target) && (c - target).Length() > 2.0f) { GlobalPosition = c; camPos = c; return true; }
+            }
+        return false;
+    }
+
     public override void _PhysicsProcess(double delta)
     {
         double now = GameClock.Now;
@@ -332,13 +357,19 @@ public partial class TvCamera : Node3D
         {
             focusNow = focusNow.Lerp(Centroid(keysBuf), 1f - Mathf.Exp(-dt * 6f));
             Camera.LookAt(focusNow, Vector3.Up);
-            if (!Sees(GlobalPosition, keysBuf[0])) occludedFor += dt; else occludedFor = 0f;
+            if (!Sees(GlobalPosition, keysBuf[0]))
+            {
+                // Sujet masqué : on tente d'abord de monter ou de se rapprocher (jamais à travers le décor) avant de couper.
+                if (!Unblock(keysBuf[0])) occludedFor += dt;
+            }
+            else occludedFor = 0f;
             float ang = 0.05f; var axis = (focusNow - GlobalPosition).Normalized();
             foreach (var k in keysBuf) ang = Mathf.Max(ang, axis.AngleTo((k - GlobalPosition).Normalized()));
             fovWanted = Mathf.Clamp(Mathf.RadToDeg(ang) * 3.4f, FovMin, FovMax);
-            Camera.Fov = Mathf.Lerp(Camera.Fov, fovWanted, 1f - Mathf.Exp(-dt * 3f));
+            float punch = now < punchUntil ? Tuning.C.Tv.PunchZoom : 1f;   // zoom bref sur contre / KO
+            Camera.Fov = Mathf.Lerp(Camera.Fov, fovWanted * punch, 1f - Mathf.Exp(-dt * (punch < 1f ? 9f : 3f)));
         }
-        bool lost = occludedFor > 0.6f;
+        bool lost = occludedFor > 0.08f;
         if (Shot == TvShot.FollowBall && (followBall == null || !IsInstanceValid(followBall))) lost = true;
         if (Shot == TvShot.FollowBall && followBall != null && IsInstanceValid(followBall) && now - lastReframe > 1.0
             && ((followBall.GlobalPosition - GlobalPosition).Length() > 12f || occludedFor > 0.2f))
