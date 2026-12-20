@@ -75,7 +75,8 @@ public partial class PauseMenu : Node3D
         mode.Text = Main.VrActive ? "B   ·   Activer ou couper la trace locale" : "Choisis avec la souris ou le clavier";
         if (RoomClient.Current != null) mode.Text = "Le match continue dans la salle.";
         launch.Text = !Main.VrActive ? "Maintiens puis relâche le clic gauche." :
-            Main.Salon && !ShowcaseSettings.Physical ? "Maintiens puis relâche la gâchette." : "Vise, avance la main et relâche la poignée.";
+            ShowcaseSettings.Compact ? "Lance au geste ou presse la gâchette côté balle." :
+            Main.Salon ? "Maintiens puis relâche la gâchette." : "Vise, avance la main et relâche la poignée.";
         pass.Text = Main.VrActive ? "Balle en main, appuie sur A." : "Vise ton partenaire et lance.";
         move.Text = !Main.VrActive ? "ZQSD ou WASD et souris" :
             tutorial ? "Y pour refaire. A pour sauter, sauf à la passe." :

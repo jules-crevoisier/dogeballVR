@@ -96,10 +96,13 @@ public partial class AimDisplay : Node3D
         if (status.Text != text) status.Text = text;
         status.Modulate = color;
         help.Visible = !lesson && mate != null;
+        bool quick = p.Compact && p.HeldBall?.Kind == BallKind.Normal && p.Driver is VrDriver { TriggerReady: true };
         if (help.Visible)
         {
             string hint = !p.HandTracked[(int)p.HeldHand] ? "MAIN HORS CHAMP" :
-                Main.VrActive && p.Compact && !p.Grip[(int)p.HeldHand] ? "SERRE LA POIGNÉE" :
+                quick ? (p.HeldHand == HandSide.Right ? "GÂCHETTE D.   /   TIR" : "GÂCHETTE G.   /   TIR") +
+                    (p.PassPossible(mate!) ? "      A   /   PASSE" : "") :
+                Main.VrActive && p.Compact && p.HeldBall?.Kind == BallKind.Normal ? "RELÂCHE LA POIGNÉE POUR TIRER" :
                 mate!.IsGhost ? "ALLIÉ K.O." : mate.HeldBall != null ? "ALLIÉ AVEC BALLE" :
                 !p.PassPossible(mate) ? "PASSE BLOQUÉE" : Main.VrActive ? "A   /   PASSE À L’ALLIÉ" : "F   /   PASSE À L’ALLIÉ";
             if (help.Text != hint) help.Text = hint;

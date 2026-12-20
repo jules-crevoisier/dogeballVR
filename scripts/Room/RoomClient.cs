@@ -140,6 +140,11 @@ public partial class RoomClient : Node
             byte type = r.ReadByte();
             var who = ReadPlayer(r); var from = ReadPlayer(r);
             ulong id = r.ReadUInt64();
+            if (type == 7 && who != null && who == Game.Human)
+            {
+                MatchOverlay.Message("TIR BLOQUÉ", ArenaUi.Orange);
+                PlayTrace.Intent(who, "refus-pc");
+            }
             if (type == 6 && who == Game.Human) MatchOverlay.Message("PASSE IMPOSSIBLE", ArenaUi.Orange);
             if (who == null || !balls.TryGetValue(id, out var b)) continue;
             if (type <= 2) GameEvents.RaiseCaught(who, from, b, type == 1, type == 2);

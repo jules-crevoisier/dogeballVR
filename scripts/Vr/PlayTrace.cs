@@ -12,6 +12,12 @@ public partial class PlayTrace : Node
     public Player Human = null!;
     // Le choix B survit au retour au lobby, mais pas à la fermeture de l'application.
     static bool optedOut;
+    static PlayTrace? current;
+    internal static void Intent(Player p, string cause)
+    {
+        if (current != null && current.Human == p && current.Recording)
+            current.Sample("tir_demande:" + cause);
+    }
     public bool AutoStart;
     public const int Segments = 12;
     internal const ulong SegmentBytes = 4 * 1024 * 1024;
@@ -28,6 +34,7 @@ public partial class PlayTrace : Node
 
     public override void _Ready()
     {
+        current = this;
         ProcessMode = ProcessModeEnum.Always;
         badge = ArenaUi.Text(Rig.Camera, "", new(-.59f, .49f, -1.32f), .04f, new Color("ffa979"), false, 114);
         badge.OutlineSize = 14;
@@ -58,6 +65,7 @@ public partial class PlayTrace : Node
 
     public override void _ExitTree()
     {
+        if (current == this) current = null;
         foreach (var hand in Rig.Hands)
             if (IsInstanceValid(hand)) hand.Released -= Release;
         GameEvents.BallPicked -= Pick;

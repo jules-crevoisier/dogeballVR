@@ -316,11 +316,11 @@ public partial class TutorialRunner : Node3D
             else if (human.HeldBall == null) hint.Text = "Reprends la balle avec la poignée.";
             else if (!human.HandTracked[(int)human.HeldHand]) hint.Text = "Ramène la main devant toi.";
             else if (!Main.VrActive) hint.Text = human.Armed ? "Relâche le clic gauche." : "Vise et tiens le clic gauche.";
-            else if (human.Compact && !human.Grip[(int)human.HeldHand]) hint.Text = "Serre la poignée de la main qui tient la balle.";
+            else if (human.Compact && !human.Grip[(int)human.HeldHand]) hint.Text = "Vise et presse la gâchette de la main porteuse.";
             else if (!human.Armed) hint.Text = Arcade ? "Regarde la cible et tiens la gâchette." : "Vise et amène la main à l’épaule.";
             else if (human.LockTarget != dummy || human.LockBlocked) hint.Text = "Vise le torse jusqu’au verrouillage.";
             else if (human.Compact && human.ChargeTier < 2) hint.Text = "Cible verrouillée. Garde la poignée serrée pour charger.";
-            else hint.Text = Arcade ? "Relâche la gâchette." : "Avance la main et relâche la poignée.";
+            else hint.Text = Arcade ? "Relâche la gâchette." : human.Compact ? "Relâche la poignée ou presse la gâchette." : "Avance la main et relâche la poignée.";
             return;
         }
         if (caught)

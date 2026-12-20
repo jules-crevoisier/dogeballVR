@@ -329,3 +329,93 @@ public sealed class HomeMotionTest : IAreneTest
         yield break;
     }
 }
+
+public sealed class HeldBallControls : IAreneTest
+{
+    public string Suite => "vr2";
+    public string Name => "tir_direct_sans_serrer_au_service";
+    public IEnumerable Run(TestContext t)
+    {
+        bool old = Main.Salon, physical = ShowcaseSettings.Physical;
+        Main.Salon = ShowcaseSettings.Physical = true;
+        try
+        {
+            var rig = VrTestData.NewRig(t);
+            var driver = new VrDriver(rig);
+            var p = t.AddPlayer(Team.Orange,Vector3.Zero,driver);
+            p.IsHuman = true;
+            rig.Camera.Position = new(0,1.66f,0);
+            rig.Controllers[0].Position = new(-.25f,1.32f,-.2f);
+            rig.Controllers[1].Position = new(.25f,1.32f,-.2f);
+            int count = 0;
+            GameEvents.BallThrown += (b,who,target,tier,pass,counter) => { if (who == p) count++; };
+            yield return .05f;
+            var q = t.AddPlayer(Team.Bleu,p.HeadPos + p.Gaze*6f - Vector3.Up*1.66f);
+            var first = CT.Hold(t,p);
+            yield return .15f;
+            t.Check(p.LockTarget == q && driver.TriggerReady, "service en main ouverte et visée disponible");
+            rig.Hands[1].SimTrigger = 1;
+            yield return .05f;
+            t.Check(first.State == BallState.Flying && first.Target == q && count == 1, "une pression tire sans geste");
+            rig.Hands[1].SimTrigger = 0;
+            yield return .05f;
+            t.Check(count == 1, "pas de deuxième tir au relâchement");
+            var second = CT.Hold(t,p,HandSide.Left);
+            yield return .14f;
+            rig.Hands[1].SimTrigger = 1;
+            yield return .04f;
+            t.Check(p.HeldBall == second, "la gâchette libre ne tire pas");
+            rig.Hands[0].SimTrigger = 1;
+            yield return .04f;
+            t.Check(p.HeldBall == null && count == 2, "le tir direct fonctionne à gauche");
+        }
+        finally { Main.Salon = old; ShowcaseSettings.Physical = physical; }
+    }
+}
+
+public sealed class IndependentHandsTest : IAreneTest
+{
+    public string Suite => "vr2";
+    public string Name => "main_libre_maintenue_et_reprise";
+    public IEnumerable Run(TestContext t)
+    {
+        bool old = Main.Salon, physical = ShowcaseSettings.Physical;
+        Main.Salon = ShowcaseSettings.Physical = true;
+        try
+        {
+            var rig = VrTestData.NewRig(t);
+            var driver = new VrDriver(rig);
+            var p = t.AddPlayer(Team.Orange,Vector3.Zero,driver);
+            p.IsHuman = true;
+            rig.Camera.Position = new(0,1.65f,0);
+            rig.Controllers[0].Position = new(-.3f,1.28f,-.3f);
+            rig.Controllers[1].Position = new(.3f,1.28f,-.3f);
+            rig.Hands[0].SimTrigger = 1;
+            rig.Hands[1].SimTrigger = 1;
+            rig.Hands[1].SimGrip = 1;
+            yield return .04f;
+            var target = t.AddPlayer(Team.Bleu,p.HeadPos+p.Gaze*6f-Vector3.Up*1.65f);
+            var b = CT.Hold(t,p);
+            driver.Resume();
+            yield return .22f;
+            t.Check(p.HeldBall == b && !driver.TriggerReady, "aucun tir spontané après une reprise doigts fermés");
+            rig.Hands[1].SimTrigger = 0;
+            yield return .06f;
+            t.Check(p.HeldBall == b && driver.TriggerReady, "ouvrir l'index en gardant la poignée conserve la balle");
+            rig.Hands[1].SimGrip = 0;
+            yield return .06f;
+            t.Check(b.State == BallState.Flying && b.Target == target, "l'ouverture avec verrou suffit même si l'autre main reste serrée");
+            rig.Hands[1].SimGrip = 1;
+            rig.Hands[1].SimTrigger = 1;
+            var next = CT.Hold(t,p);
+            yield return .24f;
+            t.Check(p.HeldBall == next && !driver.TriggerReady, "prise à deux doigts sans relâcher immédiatement");
+            rig.Hands[1].SimTrigger = 0;
+            yield return .04f;
+            rig.Hands[1].SimTrigger = 1;
+            yield return .04f;
+            t.Check(next.State == BallState.Flying, "nouvelle pression après le catch");
+        }
+        finally { Main.Salon = old; ShowcaseSettings.Physical = physical; }
+    }
+}

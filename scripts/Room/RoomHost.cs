@@ -32,6 +32,24 @@ public partial class RoomHost : Node
     int previousCount = -1;
     public static bool Wanted => Main.Flags.Contains("host") && !Main.VrActive;
 
+    // Plusieurs positions peuvent arriver dans le même pas de physique. Le lâcher doit
+    // être jugé avec la position et les boutons de SA trame, même si la suivante est déjà là.
+    internal readonly record struct PoseFrame(Transform3D Head, Transform3D Left, Transform3D Right, byte Buttons)
+    {
+        internal static PoseFrame Read(BinaryReader r)
+        {
+            var head = RoomWire.Pose(r);
+            var left = RoomWire.Pose(r);
+            var right = RoomWire.Pose(r);
+            byte buttons = r.ReadByte();
+            if (Mathf.Abs(head.Origin.X) > 10 || Mathf.Abs(head.Origin.Z) > 7 ||
+                head.Origin.Y is < -.4f or > 3.8f) throw new InvalidDataException();
+            return new(head, left, right, buttons);
+        }
+        internal bool Tracked(int hand) => (Buttons & (16 << hand)) != 0 &&
+            (hand == 0 ? Left : Right).Origin.DistanceTo(Head.Origin) < 1.65f;
+    }
+
     sealed class Seat : IPlayerDriver
     {
         internal readonly RoomWire Wire;
@@ -39,8 +57,7 @@ public partial class RoomHost : Node
         internal bool Ready;
         readonly RoomHost host;
         internal Seat(RoomHost owner, RoomWire wire) { host = owner; Wire = wire; }
-        Transform3D head, left, right;
-        byte buttons;
+        PoseFrame latest, atRelease;
         bool pass;
         int release = -1;
         float curve;
@@ -48,38 +65,38 @@ public partial class RoomHost : Node
 
         internal void Input(BinaryReader r)
         {
-            head = RoomWire.Pose(r);
-            left = RoomWire.Pose(r);
-            right = RoomWire.Pose(r);
-            buttons = r.ReadByte();
+            latest = PoseFrame.Read(r);
             pass |= r.ReadBoolean();
             int h = r.ReadSByte();
             if (h != -1)
             {
                 if (h != 0 && h != 1) throw new InvalidDataException();
+                atRelease = latest;
                 release = h;
                 velocity = RoomWire.Vector(r, 41);
                 spin = RoomWire.Vector(r, 400);
                 curve = r.ReadSByte() / 100f;
             }
-            if (Mathf.Abs(head.Origin.X) > 10 || Mathf.Abs(head.Origin.Z) > 7 ||
-                head.Origin.Y is < -.4f or > 3.8f) throw new InvalidDataException();
             Ready = true;
         }
 
         public void Drive(Player p, double delta)
         {
             if (!Ready) return;
+            var input = release >= 0 ? atRelease : latest;
+            var (head, left, right, buttons) = input;
             if (p.HeadPos.DistanceSquaredTo(head.Origin) > .49f) p.Teleport(head.Origin);
             p.SetPose(head, left, right, delta);
-            p.HandTracked[0] = (buttons & 16) != 0 && left.Origin.DistanceTo(head.Origin) < 1.65f;
-            p.HandTracked[1] = (buttons & 32) != 0 && right.Origin.DistanceTo(head.Origin) < 1.65f;
+            p.HandTracked[0] = input.Tracked(0);
+            p.HandTracked[1] = input.Tracked(1);
             var phase = MatchDirector.Current?.Phase;
             bool active = (phase is MatchPhase.Playing or MatchPhase.Overtime) && p.HandsActive &&
                 Time.GetTicksMsec() - Wire.LastRx < 350;
             p.SetButtons(active && p.HandTracked[0] && (buttons & 1) != 0, active && p.HandTracked[1] && (buttons & 2) != 0,
                 active && (buttons & 4) != 0, active && (buttons & 8) != 0);
             if (active && pass && !p.PassToMate()) host.events.Add((6,p,null,0));
+            if (release >= 0 && p.HeldBall != null && (!active || !p.HandTracked[release] || (int)p.HeldHand != release))
+                host.events.Add((7,p,null,0));
             if (active && release >= 0 && p.HandTracked[release] && p.HeldBall is { } ball &&
                 (int)p.HeldHand == release && !p.TryHandOff((HandSide)(1 - release)))
             {
