@@ -290,7 +290,7 @@ public partial class MatchDirector
     void OnKnockedOutEvent(Player victim, Player? by)
     {
         if (Phase is not (MatchPhase.Playing or MatchPhase.Overtime)) return;
-        if (!players.Contains(victim) || victim.IsGhost) return;
+        if (!players.Contains(victim) || ghostSince.ContainsKey(victim)) return;   // Player.Defense passe en Ghost AVANT l'événement : on teste le registre, pas IsGhost
         RoundKo[(int)TeamColors.Other(victim.Team)]++;
         victim.Position = PositionState.Ghost;
         victim.Invulnerable = false;

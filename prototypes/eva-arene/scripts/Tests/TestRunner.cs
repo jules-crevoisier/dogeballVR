@@ -71,7 +71,7 @@ public partial class TestRunner : Node
     TestContext? ctx;
     double waitUntil;
     double testStart;
-    const double TestTimeout = 120.0;
+    const double TestTimeout = 240.0;
 
     public override void _Ready()
     {

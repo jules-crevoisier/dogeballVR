@@ -35,7 +35,7 @@ public sealed class SpectacleMatchTest : IAreneTest
 
         var last = new Vector3[4]; var still = new double[4];
         for (int i = 0; i < 4; i++) { last[i] = players[i].HeadPos; }
-        double next = GameClock.Now + 0.5, end = GameClock.Now + 150.0;
+        double dump = GameClock.Now + 20, next = GameClock.Now + 0.5, end = GameClock.Now + 150.0;
         int lost = 0; string lostWhere = ""; double stuckMax = 0; string stuckWho = "";
         var phaseTime = new Dictionary<MatchPhase, double>(); var phaseEnter = GameClock.Now; var phase = match.Phase;
         float hx = arena.Layout.Size[0] * 0.5f + 3f, hz = arena.Layout.Size[1] * 0.5f + 3f;
@@ -51,6 +51,12 @@ public sealed class SpectacleMatchTest : IAreneTest
             {
                 var q = b.GlobalPosition;
                 if (Mathf.Abs(q.X) > hx || Mathf.Abs(q.Z) > hz || q.Y < -2f || q.Y > 30f) { lost++; lostWhere = $"{q}"; }
+            }
+            if (GameClock.Now >= dump)
+            {
+                dump += 20;
+                foreach (var b in Ball.All) GD.Print($"[Dbg] balle {b.Kind} {b.GlobalPosition} v={b.Velocity.Length():0.0} owner={b.OwnerTeam} state={b.State}");
+                foreach (var d in bots) GD.Print($"[Dbg] {d.Describe()} hp={d.P.Hearts} ghost={d.P.IsGhost} pos={d.P.HeadPos} held={d.P.HeldBall != null} lvl={d.P.Level}");
             }
             if (GameClock.Now >= next)
             {
