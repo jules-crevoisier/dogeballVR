@@ -58,7 +58,7 @@ def terrasse():
     _planches_pont(b, H, rows, C('planche'), C('planche2'))
     # bandes de bord sur les petits côtés (x=1,4 ; x=-1,4 / -0,8) : joints sombres
     # --- garde-corps translucides sur tout le pourtour du dessus (le couvercle du tuyau est au niveau du plancher)
-    rh, pw = 0.90, 0.045
+    rh, pw = 1.0, 0.055
     hx, hz = 1.4 - 0.03, 0.7 - 0.03
     posts = []
     for x in (-hx, -hx / 3, hx / 3, hx):
@@ -68,15 +68,11 @@ def terrasse():
         b.box((x, H + rh / 2, z), (pw, rh, pw), C('bois'), bevel=0.008)
         b.box((x, H + rh + 0.015, z), (pw + 0.01, 0.03, pw + 0.01), C('laiton'))
     for z in (-hz, hz):                                # lisses hautes + panneaux le long de X
-        b.box((0, H + rh, z), (2 * hx, 0.04, 0.04), C('bois2'), bevel=0.008)
-        b.box((0, H + 0.12, z), (2 * hx, 0.025, 0.025), C('jaune'))
-        for i in range(1, 16):                         # barreaux fins colorés (plus de verre)
-            b.box((-hx + i * 2 * hx / 16, H + 0.45, z), (0.016, 0.78, 0.016), C('jaune'))
+        b.box((0, H + rh, z), (2 * hx, 0.06, 0.07), C('bois2'), bevel=0.012)   # main courante
+        b.box((0, H + rh * 0.5, z), (2 * hx, 0.04, 0.03), C('bois2'), bevel=0.006)  # lisse intermédiaire
     for x in (-hx, hx):                                # petits côtés
-        b.box((x, H + rh, 0), (0.04, 0.04, 2 * hz), C('bois2'), bevel=0.008)
-        b.box((x, H + 0.12, 0), (0.025, 0.025, 2 * hz), C('jaune'))
-        for i in range(1, 8):
-            b.box((x, H + 0.45, -hz + i * 2 * hz / 8), (0.016, 0.78, 0.016), C('jaune'))
+        b.box((x, H + rh, 0), (0.07, 0.06, 2 * hz), C('bois2'), bevel=0.012)
+        b.box((x, H + rh * 0.5, 0), (0.03, 0.04, 2 * hz), C('bois2'), bevel=0.006)
     return [b.finish()]
 
 

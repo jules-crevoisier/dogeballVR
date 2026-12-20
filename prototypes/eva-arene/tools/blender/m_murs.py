@@ -98,12 +98,7 @@ def _etal(W, D, name, seed, kind):
         for k in range(ncr):
             cx = -W / 2 + 0.04 + (k + 0.5) * cw
             b.box((cx, 1.2 - 0.02, 0), (cw - 0.04, 0.05, D - 0.1), C('planche2'), bevel=0.01, jitter=0.03)
-            col = fr[k % 4]
-            for ix in range(3):
-                for iz in range(2):
-                    fx = cx + (ix - 1) * (cw - 0.12) / 2.6
-                    fz = (iz - 0.5) * 0.17
-                    b.sphere((fx, 1.215, fz), 0.052, col if (ix + iz) % 3 else fr[(k + 1) % 4], u=6, v=4, jitter=0.1)
+            b.sphere((cx, 1.25, 0), 0.11, fr[k % 4], u=8, v=5, jitter=0.0)   # un seul gros tas
         # cageots et cageots empilés devant
     else:
         # fromages (meules) et andouillettes (clin d'œil à Troyes)
@@ -111,13 +106,10 @@ def _etal(W, D, name, seed, kind):
             for lv in range(2):
                 b.cyl((x, 1.2 + 0.025 + lv * 0.055, 0), 0.14 - lv * 0.01, 0.05, C('jaune'), seg=12, smooth=False, bevel=0.006)
             b.cyl((x, 1.2 + 0.03, 0), 0.141, 0.035, C('ocre2'), seg=12)
-        # part de fromage entamée
-        b.box((0.28, 1.235, 0.0), (0.2, 0.07, 0.17), C('jaune'), bevel=0.01)
-        b.box((0.28, 1.235, -0.06), (0.2, 0.071, 0.04), C('creme'), bevel=0.005)
-        b.box((0.62, 1.24, 0.0), (0.18, 0.08, 0.2), C('rose'), bevel=0.01)    # jambon/pâté
+        b.box((0.4, 1.235, 0.0), (0.3, 0.07, 0.2), C('jaune'), bevel=0.012)
         # andouillettes suspendues à la barre
-        for i in range(9):
-            x = -W / 2 + 0.12 + i * (W - 0.24) / 8
+        for i in range(5):
+            x = -W / 2 + 0.2 + i * (W - 0.4) / 4
             L = 0.20 + 0.04 * (i % 3)
             b.cyl((x, ye - 0.12 - 0.012 - L / 2, 0.0), 0.022, L, C('brique2') if i % 2 else C('bois_clair'), seg=6, smooth=True)
             b.sphere((x, ye - 0.14 - L, 0.0), 0.024, C('bois2'), u=6, v=4)

@@ -22,24 +22,20 @@ def _side_diag(b, side, u0, y0, u1, y1, off, w, th, col, **kw):
 
 
 def _barreaux(b, p0, p1, y, h, along_x, col=None):
-    """Barreaux fins colorés (remplacent le verre) : lisse basse + barreaux verticaux tous les ~0,17 m."""
-    col = col or C('jaune')
+    """Lisse intermédiaire (plus de barreaux serrés) : une planche à mi-hauteur, lisible comme une balustrade."""
+    col = col or C('bois2')
     (x0, z0), (x1, z1) = p0, p1
     L = math.hypot(x1 - x0, z1 - z0)
-    n = max(2, int(round(L / 0.17)))
-    for i in range(1, n):
-        t = i / n
-        b.box((x0 + (x1 - x0) * t, y + 0.42, z0 + (z1 - z0) * t), (0.016, 0.78, 0.016), col)
     mx, mz = (x0 + x1) / 2, (z0 + z1) / 2
-    b.box((mx, y + 0.12, mz), (L, 0.025, 0.025) if along_x else (0.025, 0.025, L), col)
+    b.box((mx, y + h * 0.5, mz), (L, 0.04, 0.03) if along_x else (0.03, 0.04, L), col, bevel=0.006)
 
 
-def _garde_corps(b, p0, p1, y, h=0.9):
+def _garde_corps(b, p0, p1, y, h=1.0):
     """Garde-corps entre deux points (x,z) : poteaux, lisse, panneau translucide (matériau 1)."""
     x0, z0 = p0
     x1, z1 = p1
     L = math.hypot(x1 - x0, z1 - z0)
-    n = max(1, int(round(L / 0.62)))
+    n = max(1, int(round(L / 1.1)))
     for i in range(n + 1):
         t = i / n
         x, z = x0 + (x1 - x0) * t, z0 + (z1 - z0) * t
@@ -47,10 +43,10 @@ def _garde_corps(b, p0, p1, y, h=0.9):
         b.box((x, y + h + 0.015, z), (0.06, 0.03, 0.06), C('laiton'))
     mx, mz = (x0 + x1) / 2, (z0 + z1) / 2
     if abs(x1 - x0) >= abs(z1 - z0):
-        b.box((mx, y + h, mz), (L, 0.04, 0.04), C('bois2'), bevel=0.008)
+        b.box((mx, y + h, mz), (L, 0.06, 0.07), C('bois2'), bevel=0.012)
         _barreaux(b, (x0, z0), (x1, z1), y, h, True)
     else:
-        b.box((mx, y + h, mz), (0.04, 0.04, L), C('bois2'), bevel=0.008)
+        b.box((mx, y + h, mz), (0.07, 0.06, L), C('bois2'), bevel=0.012)
         _barreaux(b, (x0, z0), (x1, z1), y, h, False)
 
 
@@ -200,13 +196,11 @@ def passerelle():
         # montants d'extrémité + poteaux de garde-corps + lisse
         for x in (-2.45, 2.45):
             b.box_between((x, 2.4, z), (x, arc(x), z), 0.10, 0.10, C('bleu2'), bevel=0.01)
-        for i in range(11):
+        for i in range(0, 11, 2):                          # poteaux tous les ~1 m
             x = -2.45 + i * 0.49
-            b.box((x, 2.4 + 0.45, z), (0.04, 0.9, 0.04), C('jaune'), bevel=0.006)
-        b.box((0, 3.30, z), (4.9, 0.04, 0.04), C('jaune'), bevel=0.006)
-        for i in range(1, 29):                             # barreaux fins (plus de verre)
-            b.box((-2.45 + i * 4.9 / 29, 2.4 + 0.42, z), (0.014, 0.78, 0.014), C('jaune'))
-        b.box((0, 2.52, z), (4.9, 0.025, 0.025), C('jaune'))
+            b.box((x, 2.4 + 0.5, z), (0.06, 1.0, 0.06), C('bois'), bevel=0.008)
+        b.box((0, 3.40, z), (4.9, 0.06, 0.08), C('bois2'), bevel=0.012)   # main courante
+        b.box((0, 2.90, z), (4.9, 0.04, 0.03), C('bois2'), bevel=0.006)   # lisse intermédiaire
     # entretoises hautes entre les deux arcs
     for i in (2, 4, 6, 8):
         x = -2.45 + i * 0.49

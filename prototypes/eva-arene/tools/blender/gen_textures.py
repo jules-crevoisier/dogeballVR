@@ -37,12 +37,9 @@ def grain():
     # fibres légèrement verticales (bois / enduit brossé)
     fib = tileable_noise(n, 8, 120, rng)
     fib = (fib + np.roll(fib, 3, 0) + np.roll(fib, -3, 0)) / 3
-    v = 0.86 + 0.045 * big + 0.04 * mid + 0.03 * fine + 0.02 * fib
-    # quelques éraflures sombres
-    sc = tileable_noise(n, 30, 90, rng)
-    v -= 0.07 * np.clip(sc - 1.8, 0, 2)
-    v = np.clip(v, 0.55, 1.0)
-    v = np.round(v * 48) / 48   # quantifié : PNG plus léger
+    v = 0.97 + 0.012 * big + 0.006 * mid   # presque aplat : dégradé très doux (variation < 4 %), pas de taches
+    v = np.clip(v, 0.94, 1.0)
+    v = np.round(v * 255) / 255   # quantifié : PNG plus léger
     rgb = np.stack([v, v * 0.995, v * 0.985], axis=-1)
     save('grain', rgb.astype(np.float32), GRAIN_PATH)
 
