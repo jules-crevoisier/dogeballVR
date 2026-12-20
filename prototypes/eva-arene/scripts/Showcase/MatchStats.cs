@@ -12,6 +12,9 @@ public partial class MatchStats : Node
 {
     public double PrintEvery = 30.0;
     public bool Print = true;
+    /// <summary>--log-evts : imprime « [Evt] image=N … » à chaque moment fort (sert à extraire les images d'une vidéo rendue).</summary>
+    public static readonly bool LogEvents = System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--log-evts") >= 0;
+    static void Evt(string what) { if (LogEvents) GD.Print($"[Evt] image={Engine.GetFramesDrawn()} {what}"); }
     public int Throws, Locks, Catches, Perfects, Counters, Hits, Kos, Rounds, Passes, ChargeUps, Specials;
     public int ThrowsLocked;
     double startedAt, nextPrint, lastThrowAt = -1, maxGap;
@@ -54,10 +57,10 @@ public partial class MatchStats : Node
         lastThrowAt = now;
     }
     void OnLock(Player p, Player? t) { if (t != null) Locks++; }
-    void OnCaught(Player p, Player? from, Ball b, bool perfect, bool pass) { Catches++; if (perfect) Perfects++; }
-    void OnCounter(Player by, Player victim) => Counters++;
-    void OnHit(Player v, Player? by, Ball b, Vector3 at) => Hits++;
-    void OnKo(Player v, Player? by) => Kos++;
+    void OnCaught(Player p, Player? from, Ball b, bool perfect, bool pass) { Catches++; if (perfect) Perfects++; Evt(perfect ? "PARFAIT" : pass ? "PASSE" : "ATTRAPE"); }
+    void OnCounter(Player by, Player victim) { Counters++; Evt("CONTRE"); }
+    void OnHit(Player v, Player? by, Ball b, Vector3 at) { Hits++; Evt("TOUCHE"); }
+    void OnKo(Player v, Player? by) { Kos++; Evt("KO"); }
     // La pause entre manches n'est pas un « trou » de jeu : on repart de zéro à la manche suivante.
     void OnRoundEnded(int n, Team? w) { Rounds++; lastThrowAt = -1; }
     void OnTier(Player p, int tier) { if (tier > 0) ChargeUps++; }
