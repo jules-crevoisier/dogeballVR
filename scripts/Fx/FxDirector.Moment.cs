@@ -126,8 +126,8 @@ public partial class FxDirector
         {
             var n = Spawn(ball.GlobalPosition, 1.2f);
             var p = FxKit.Particles(48, 0.5f, Colors.White, c, 0.45f, false, 0f, 0.4f);
-            p.Emitting = true;
             n.AddChild(p);
+            p.Emitting = true;
             var target = ball;
             n.Tick = (nd, k) => { if (IsInstanceValid(target)) nd.GlobalPosition = target.GlobalPosition; else p.Emitting = false; };
         }
