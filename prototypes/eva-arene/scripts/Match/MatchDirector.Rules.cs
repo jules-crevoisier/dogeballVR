@@ -56,6 +56,7 @@ public partial class MatchDirector
         // Objets : le vol de balle (lot combat) appelle les règles du lot match.
         Ball.BombDetonate = BombRules.Detonate;
         Ball.ShieldHit = ShieldRules.OnHit;
+        Player.GripTakesCrate = (p, h) => Items != null && Items.GripOnCrate(p, h);
         if (!subscribed)
         {
             subscribed = true;

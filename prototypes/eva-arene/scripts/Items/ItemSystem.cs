@@ -121,6 +121,14 @@ public sealed class ItemSystem
         GameEvents.RaiseCrateSpawned(c.Pos, c.TowerId);
     }
 
+    /// <summary>Vrai si la main <paramref name="h"/> de <paramref name="p"/> est sur une caisse qu'il peut prendre (le grip n'ouvre alors pas de fenêtre d'attrape).</summary>
+    public bool GripOnCrate(Player p, HandSide h)
+    {
+        foreach (var c in crates)
+            if (c.Present && CanTake(p, c) && p.HandPos(h).DistanceTo(c.Pos) <= Tuning.C.Items.CrateGrabRadius) return true;
+        return false;
+    }
+
     /// <summary>Caisse prenable seulement par un joueur monté par le monte-charge de CETTE tour, sans objet déjà pris.</summary>
     bool CanTake(Player p, Crate c) =>
         p.ArrivedViaLift == c.TowerId && !p.IsGhost && p.HandsActive && p.WatchItem == ItemKind.None && p.ActiveItem == ItemKind.None;
