@@ -192,7 +192,7 @@
     "EnemyCloserPenalty": 3,
     "MateBallPenalty": 8,
     "ReactionScale": 0.6,
-      "CatchBonus": 0.35,
+      "CatchBonus": 0.55,
       "CounterChance": 0.85,
       "CounterDelay": 0.25
   },

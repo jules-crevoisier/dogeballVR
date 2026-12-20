@@ -162,7 +162,7 @@ public sealed class Tuning
         /// <summary>Lot live : facteur sur le temps de réaction à une balle lancée (le bot suit le verrou adverse, il anticipe).</summary>
         public float ReactionScale = 0.6f;
         /// <summary>Lot live2 : bonus de probabilité d'attrape (ajouté à Skill x CatchSuccessAtSkill1) : l'attrape est le moment signature.</summary>
-        public float CatchBonus = 0.35f;
+        public float CatchBonus = 0.55f;
         /// <summary>Lot live2 : probabilité de tenter le contre dès qu'une attrape ouvre la fenêtre, et délai de réaction (s) avant le geste.</summary>
         public float CounterChance = 0.85f, CounterDelay = 0.25f;
     }
