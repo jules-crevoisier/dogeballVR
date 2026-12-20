@@ -94,7 +94,17 @@ public partial class Player
             prevGrip[h] = Grip[h];
             if (!edge) continue;
             if (IsGhost || !HandsActive || !HandCounts(h)) continue;
-            if (HeldBall != null) continue;                   // on tient une balle : la main libre ne fait que parer
+            if (HeldBall != null)
+            {
+                if (IsHuman && h != (int)HeldHand && HandTracked[h] && HandTracked[(int)HeldHand] &&
+                    Hands[h].Origin.DistanceTo(Hands[(int)HeldHand].Origin) < .32f)
+                {
+                    var since = HeldBall.HeldSince;
+                    GiveBall(HeldBall, (HandSide)h);
+                    HeldBall.HeldSince = since;
+                }
+                continue;
+            }
             gripAt[h] = now;
             if (windowOpen)
             {
@@ -115,7 +125,7 @@ public partial class Player
             if (GripTakesCrate != null && GripTakesCrate(this, (HandSide)h)) continue;   // caisse à portée : ni fenêtre, ni désarmement
             if (PassInbound()) continue;                      // un grip trop tôt devant une passe ne désarme pas
             windowOpen = true; windowTwo = false; windowFirst = (HandSide)h;
-            windowStart = now; windowEnd = now + D.Window;
+            windowStart = now; windowEnd = now + (IsHuman && !Arcade ? D.Window * .78f : D.Window);
             GameEvents.RaiseGuardOpened(this, false);
         }
     }
@@ -150,7 +160,8 @@ public partial class Player
             if (b.State != BallState.Flying || !b.IsPass || b.LastThrower == null || b.LastThrower.Team != Team || b.LastThrower == this) continue;
             for (int h = 0; h < 2; h++)
             {
-                if (!Grip[h] || !HandCounts(h)) continue;
+                if (!HandCounts(h) || (IsHuman && !HandTracked[h])) continue;
+                if (!Grip[h] && (b.Target != this || Hands[h].Origin.DistanceTo(b.GlobalPosition) > .19f)) continue;
                 if (Hands[h].Origin.DistanceTo(b.GlobalPosition) > D.PassCatchDist) continue;
                 ReceivePass(b, (HandSide)h);
                 return;
@@ -200,9 +211,9 @@ public partial class Player
             {
                 if (!HandCounts(h)) continue;
                 // En prise à une main, ne pas transférer la balle à la paume ouverte la plus proche.
-                if (IsHuman && (!HandTracked[h] || (!windowTwo && h != (int)windowFirst))) continue;
+                if (IsHuman && (!HandTracked[h] || !Grip[h] || (!windowTwo && h != (int)windowFirst))) continue;
                 float d = ThrowMath.SegmentPointDist(a, b, Hands[h].Origin, out float s);
-                if (d <= D.CatchMagnet + (Arcade ? .15f : 0f) && d < bestD) { bestD = d; bestH = h; bestS = s; }
+                if (d <= D.CatchMagnet + (Arcade ? .15f : IsHuman ? -.1f : 0f) && d < bestD) { bestD = d; bestH = h; bestS = s; }
             }
             if (bestH < 0) return none;
             bool needTwo = ball.Kind == BallKind.Bomb || (!Arcade && ball.Tier >= 2);
@@ -219,6 +230,7 @@ public partial class Player
             if (HeldBall != null && (int)HeldHand == h) continue;
             if (!HandCounts(h)) continue;
             float d = ThrowMath.SegmentPointDist(a, b, Hands[h].Origin, out float s);
+            if (IsHuman && (Grip[h] || !HandTracked[h])) continue;
             if (d > D.CatchRadius) continue;
             if (ball.Kind == BallKind.Bomb) return new DefenseHit { Kind = DefenseHit.BombBlow, Who = this, Hand = (HandSide)h, S = s, IsTarget = isTarget };
             if (ball.Tier > D.ParryMaxTier) return new DefenseHit { Kind = DefenseHit.HandHit, Who = this, Hand = (HandSide)h, S = s, IsTarget = isTarget };
@@ -263,10 +275,10 @@ public partial class Player
         }
         float speed = ball.Velocity.Length();
         dir = dir.LengthSquared() > 1e-6f ? dir.Normalized() : -ball.Velocity.Normalized();
-        dir = (dir + Vector3.Up * 0.3f).Normalized();
+        dir = (-ball.Velocity.Normalized() + dir * .4f + Vector3.Up * .38f).Normalized();
         ball.EndThreat();
         ball.Target = null; ball.IsPass = false; ball.IsCounter = false;
-        ball.Velocity = dir * Mathf.Max(3f, speed * 0.4f);
+        ball.Velocity = dir * Mathf.Max(4f, speed * .74f);
         ball.State = BallState.Loose;
         sweepBall = null;
         GameEvents.RaiseParried(this, ball);

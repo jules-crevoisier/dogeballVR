@@ -283,6 +283,24 @@ public partial class Player
         return best;
     }
 
+    internal bool PassToMate()
+    {
+        if (HeldBall == null || !HandsActive || IsGhost || !HandTracked[(int)HeldHand]) return false;
+        foreach (var mate in All)
+        {
+            if (!IsMateLockable(mate) || mate.HeldBall != null || !HasLos(mate)) continue;
+            var dir = (mate.Torso - HeldBall.GlobalPosition).Normalized();
+            if (dir == Vector3.Zero) continue;
+            CounterTarget = null;
+            SetLock(mate, false);
+            throwGraceUntil = GameClock.Now + .1;
+            var b = HeldBall;
+            Release(HeldHand, dir * Tuning.C.Throw.PassVMax, Vector3.Zero);
+            return b.IsPass;
+        }
+        return false;
+    }
+
     partial void OnRelease(HandSide hand, Vector3 velocity, Vector3 spin)
     {
         var ball = HeldBall;
@@ -292,10 +310,20 @@ public partial class Player
         float gesture = v.Length();
         if (gesture < 0.01f) { v = Vector3.Down * 0.1f; gesture = 0.1f; }
         var dir = v / gesture;
-        // Un geste court vers la cible suffit dans le mode de test. L’arène garde la vitesse mesurée.
-        if (Compact && gesture >= 2f && dir.Dot(Gaze) > .35f &&
+        // Une ouverture tardive garde le verrou si le lancer était armé et pointé.
+        if (IsHuman && !Arcade && Armed && LockTarget != null && !LockBlocked && gesture < 1.2f &&
+            Gaze.Dot((LockTarget.Torso - HeadPos).Normalized()) > .9f)
+        {
+            dir = (LockTarget.Torso - ball.GlobalPosition).Normalized();
+            gesture = T.VMinLocked + .1f;
+        }
+        if ((Compact || IsHuman) && !Arcade && gesture >= 1.5f && dir.Dot(Gaze) > .32f &&
             (CounterTarget != null || (LockTarget != null && !LockBlocked)))
+        {
             gesture = Mathf.Max(gesture, T.VMinLocked + .1f);
+            if (LockTarget != null)
+                dir = dir.Lerp((LockTarget.Torso-ball.GlobalPosition).Normalized(), .55f).Normalized();
+        }
         var origin = ball.GlobalPosition;
 
         bool armedNow = Armed || now <= throwGraceUntil;

@@ -1,0 +1,137 @@
+{
+  "name": "Les Toits de Troyes",
+  "size": [
+    15.0,
+    8.0
+  ],
+  "playMargin": 0.5,
+  "levels": [
+    0.0,
+    1.2,
+    2.4
+  ],
+  "starts": [
+    {
+      "team": "Orange",
+      "band": [
+        -7.0,
+        -5.6
+      ],
+      "marks": [
+        [
+          -5.9,
+          -2.2
+        ],
+        [
+          -5.9,
+          2.2
+        ]
+      ]
+    },
+    {
+      "team": "Bleu",
+      "band": [
+        5.6,
+        7.0
+      ],
+      "marks": [
+        [
+          5.9,
+          2.2
+        ],
+        [
+          5.9,
+          -2.2
+        ]
+      ]
+    }
+  ],
+  "blocks": [
+    {
+      "id": "borne_-1_-1",
+      "kind": "bumper",
+      "min": [
+        -3.55,
+        -3.39
+      ],
+      "max": [
+        -2.65,
+        -2.31
+      ],
+      "height": 1.28
+    },
+    {
+      "id": "borne_-1_1",
+      "kind": "bumper",
+      "min": [
+        -3.55,
+        2.31
+      ],
+      "max": [
+        -2.65,
+        3.39
+      ],
+      "height": 0.89
+    },
+    {
+      "id": "borne_1_-1",
+      "kind": "bumper",
+      "min": [
+        2.65,
+        -3.39
+      ],
+      "max": [
+        3.55,
+        -2.31
+      ],
+      "height": 0.89
+    },
+    {
+      "id": "borne_1_1",
+      "kind": "bumper",
+      "min": [
+        2.65,
+        2.31
+      ],
+      "max": [
+        3.55,
+        3.39
+      ],
+      "height": 1.28
+    }
+  ],
+  "terraces": [],
+  "towers": [],
+  "lifts": [],
+  "catwalk": {},
+  "launcher": {
+    "id": "lanceur",
+    "model": "lanceur",
+    "pos": [
+      0.0,
+      0.0
+    ],
+    "height": 0
+  },
+  "pads": [
+    {
+      "team": "Orange",
+      "model": "plot",
+      "pos": [
+        -4.2,
+        2.5
+      ],
+      "height": 1.1
+    },
+    {
+      "team": "Bleu",
+      "model": "plot",
+      "pos": [
+        4.2,
+        -2.5
+      ],
+      "height": 1.1
+    }
+  ],
+  "backdrop": {}
+}

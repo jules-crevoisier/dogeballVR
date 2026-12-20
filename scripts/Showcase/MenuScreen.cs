@@ -30,7 +30,7 @@ public partial class MenuScreen : Node3D
         title = new Label3D { Text = "DOGEBALL   /   VR", Font = GD.Load<Font>("res://assets/fonts/Anton-Regular.ttf"),
             FontSize = 112, PixelSize = .00135f, OutlineSize = 0, Position = new(0,.47f,-1.34f) };
         AddChild(title);
-        AddChild(new Label3D { Text = "T R O Y E S     /     LES PANS DE BOIS     •     02   ×   02",
+        AddChild(new Label3D { Text = "T R O Y E S     /     LES TOITS     •     PAUSE = CLIC STICK GAUCHE",
             FontSize = 42, PixelSize = .001f, Modulate = new Color("85e8ff"), Position = new(0,.303f,-1.32f) });
         hint = new Label3D { FontSize = 36, PixelSize = .001f, OutlineSize = 0, Position = new(0,-.34f,-1.29f) };
         AddChild(hint);

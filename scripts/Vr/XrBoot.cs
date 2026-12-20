@@ -12,6 +12,7 @@ public static class XrBoot
     {
         var xr = XRServer.FindInterface("OpenXR");
         if (xr == null || !xr.IsInitialized()) return false;
+        if (OpenXr != null && OpenXr == xr && viewport.UseXR) return true;
         DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
         // Réduire la charge par œil avant la première image du viewport XR.
         if (xr is OpenXRInterface device && OS.HasFeature("android"))

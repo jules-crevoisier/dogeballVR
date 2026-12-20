@@ -18,11 +18,17 @@ public sealed class VrDriver : IPlayerDriver
     public readonly VrRig Rig;
     readonly bool[] trig = new bool[2];
     readonly (bool pending, Vector3 v, Vector3 spin)[] release = new (bool, Vector3, Vector3)[2];
-    bool wired, gate;
+    bool wired, gate, wasPass;
     readonly bool[] grips = new bool[2];
     readonly ArcadeTrigger arcade = new();
 
     public VrDriver(VrRig rig) { Rig = rig; }
+
+    internal void Resume()
+    {
+        gate = true;
+        foreach (var hand in Rig.Hands) hand.ResetMotion();
+    }
 
     public void Drive(Player p, double delta)
     {
@@ -62,7 +68,9 @@ public sealed class VrDriver : IPlayerDriver
         p.SetPose(head, hands[0], hands[1], delta);
         p.Compact = ShowcaseSettings.Compact && p.IsHuman;
         p.Arcade = Main.Salon && !p.Compact && p.IsHuman;
-        bool playing = active && ShowcaseDirector.Instance?.Menu == null;
+        var show = ShowcaseDirector.Instance;
+        bool playing = active && (show == null || show.Menu == null &&
+            (show.Tuto != null || show.Game.Match?.Phase is MatchPhase.Playing or MatchPhase.Overtime));
         if (!playing) gate = true;
         if (gate && !Rig.Hands[0].Closed && !Rig.Hands[1].Closed && !trig[0] && !trig[1]) gate = false;
         playing &= !gate;
@@ -73,6 +81,10 @@ public sealed class VrDriver : IPlayerDriver
                                 : Rig.Hands[i].Closed;
         }
         p.SetButtons(playing && grips[0], playing && grips[1], playing && trig[0], playing && trig[1]);
+        bool pass = Rig.Controllers[1].IsButtonPressed("primary_click");
+        if (playing && pass && !wasPass && p.HeldBall != null)
+            MatchOverlay.Message(p.PassToMate() ? "PASSE  ››" : "PARTENAIRE INDISPONIBLE", new Color("5effdf"));
+        wasPass = pass;
         arcade.Update(p, playing, trig[0], trig[1]);
         RightTrigger = trig[1];
         for (int i = 0; i < 2; i++)
@@ -80,7 +92,11 @@ public sealed class VrDriver : IPlayerDriver
             if (!release[i].pending) continue;
             var r = release[i];
             release[i].pending = false;
-            if (playing && !p.Arcade) p.Release((HandSide)i, r.v, r.spin);
+            if (playing && !p.Arcade && p.HeldBall is Ball ball)
+            {
+                p.Release((HandSide)i, r.v, r.spin);
+                if (ball.State == BallState.Flying) ball.Curve(Rig.Controllers[1].GetVector2("primary").X);
+            }
         }
         var hl = Rig.Camera.Transform;
         CalibrationHook?.Invoke(p, trig[0] && trig[1], hl.Origin, -hl.Basis.Z);

@@ -64,6 +64,15 @@ public sealed class ItemSystem
         foreach (var p in dir.Players) { p.WatchItem = ItemKind.None; p.ActiveItem = ItemKind.None; if (p.HandsState is HandsState.BombCarrier or HandsState.Defusing) p.HandsState = HandsState.Free; }
         var arena = dir.ArenaRef;
         if (arena == null) return;
+        if (arena.Rooftop)
+            foreach (var s in arena.Solids)
+            {
+                var center = (s.Min + s.Max) * .5f;
+                if (center.X * center.Y > 0) continue;
+                crates.Add(new Crate { TowerId = s.Id, Team = center.X < 0 ? Team.Orange : Team.Bleu,
+                    Pos = new Vector3(center.X + Mathf.Sign(center.X)*.25f, s.Height + Tuning.C.Items.CrateSize * .5f, center.Y),
+                    NextAt = Tuning.C.Match.CrateFirstAt });
+            }
         foreach (var t in arena.Layout.Towers)
         {
             crates.Add(new Crate
@@ -129,9 +138,9 @@ public sealed class ItemSystem
         return false;
     }
 
-    /// <summary>Caisse prenable seulement par un joueur monté par le monte-charge de CETTE tour, sans objet déjà pris.</summary>
+    /// <summary>Les caisses des toits sont au sol. Sur une tour, il faut son monte-charge.</summary>
     bool CanTake(Player p, Crate c) =>
-        p.ArrivedViaLift == c.TowerId && !p.IsGhost && p.HandsActive && p.WatchItem == ItemKind.None && p.ActiveItem == ItemKind.None;
+        (dir.ArenaRef?.Rooftop == true || p.ArrivedViaLift == c.TowerId) && !p.IsGhost && p.HandsActive && p.WatchItem == ItemKind.None && p.ActiveItem == ItemKind.None;
 
     bool TryGrab(Player p, Crate c)
     {

@@ -85,35 +85,46 @@ public partial class Arena
                 AddBox(decorBody, post.min, post.max);
 
         // Passerelle : plaque en diagonale (sol niveau 2) et garde-corps.
-        var c = Catwalk;
-        floorBody.AddChild(new CollisionShape3D
+        if (Rooftop)
         {
-            Name = "Passerelle",
-            Shape = new BoxShape3D { Size = new Vector3(c.Length, slab, c.Width) },
-            Transform = new Transform3D(new Basis(Vector3.Up, c.Angle), new Vector3(c.Center.X, c.Height - slab * 0.5f, c.Center.Z)),
-        });
-        foreach (int side in new[] { -1, 1 })
-        {
-            var off = c.Perp * (c.Width * 0.5f * side);
-            decorBody.AddChild(new CollisionShape3D
+            foreach (int i in new[] {-1,1})
             {
-                Name = "GardeCorpsPasserelle",
-                Shape = new BoxShape3D { Size = new Vector3(c.Length, Tuning.C.Map.RailHeight, 0.05f) },
-                Transform = new Transform3D(new Basis(Vector3.Up, c.Angle), new Vector3(c.Center.X + off.X, c.Height + Tuning.C.Map.RailHeight * 0.5f, c.Center.Z + off.Z)),
+                AddBox(decorBody, new Vector3(i*7.42f-.08f,0,-4), new Vector3(i*7.42f+.08f,1,4));
+                AddBox(decorBody, new Vector3(-7.5f,0,i*3.92f-.08f), new Vector3(7.5f,1,i*3.92f+.08f));
+            }
+        }
+        else
+        {
+            var c = Catwalk;
+            floorBody.AddChild(new CollisionShape3D
+            {
+                Name = "Passerelle",
+                Shape = new BoxShape3D { Size = new Vector3(c.Length, slab, c.Width) },
+                Transform = new Transform3D(new Basis(Vector3.Up, c.Angle), new Vector3(c.Center.X, c.Height - slab * 0.5f, c.Center.Z)),
             });
+            foreach (int side in new[] { -1, 1 })
+            {
+                var off = c.Perp * (c.Width * 0.5f * side);
+                decorBody.AddChild(new CollisionShape3D
+                {
+                    Name = "GardeCorpsPasserelle",
+                    Shape = new BoxShape3D { Size = new Vector3(c.Length, Tuning.C.Map.RailHeight, 0.05f) },
+                    Transform = new Transform3D(new Basis(Vector3.Up, c.Angle), new Vector3(c.Center.X + off.X, c.Height + Tuning.C.Map.RailHeight * 0.5f, c.Center.Z + off.Z)),
+                });
+            }
         }
 
         // Lanceur central : cylindre (non listé comme bloc dans le JSON).
         launcherPos = new Vector2(Layout.Launcher.Pos[0], Layout.Launcher.Pos[1]);
         launcherRadius = Tuning.C.Map.LauncherRadius; launcherHeight = Layout.Launcher.Height;
-        decorBody.AddChild(new CollisionShape3D
+        if (launcherHeight > 0) decorBody.AddChild(new CollisionShape3D
         {
             Name = "Lanceur",
             Shape = new CylinderShape3D { Radius = launcherRadius, Height = launcherHeight },
             Position = new Vector3(launcherPos.X, launcherHeight * 0.5f, launcherPos.Y),
         });
 
-        BuildVisuals();
+        if (Rooftop) BuildRoof(); else BuildVisuals();
 
         Vertical = new VerticalSystem { Name = "Vertical" };
         AddChild(Vertical);

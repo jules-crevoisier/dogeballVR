@@ -55,7 +55,7 @@ public partial class Main : Node3D
     {
         Arena = new Arena { Name = "Arena" };
         AddChild(Arena);
-        Arena.Build(MapLayout.Load());
+        Arena.Build(Flags.Contains("classic") ? MapLayout.Load() : MapLayout.Load("res://maps/toits.json"));
         Lots.SetupEnvironment(this);
 
         string[] names = { "Toi", "Léa", "Max", "Inès" };
@@ -88,6 +88,7 @@ public partial class Main : Node3D
         Lots.SetupPresentation(this);
         bool showcaseStartsMatch = false;
         Lots.SetupShowcase(this, ref showcaseStartsMatch);
+        if (Human != null) AddChild(new MatchOverlay { Name = "Pause", Viewer = Human });
         if (!showcaseStartsMatch) Match.StartMatch();
     }
 

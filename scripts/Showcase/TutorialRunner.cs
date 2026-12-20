@@ -195,7 +195,7 @@ public partial class TutorialRunner : Node3D
             else hint.Text = $"Charge {human.ChargeTier}   /   " + (Arcade ? "Relâche la gâchette." : "Avance la main et relâche la poignée.");
             return;
         }
-        title.Text = Step == 2 ? "3 / 4    Attrape la balle" : "4 / 4    Attrape et renvoie vite";
+        title.Text = Step == 2 ? "3 / 4    Catch  •  serre et garde" : "4 / 4    Attrape et renvoie vite";
         if (caught)
         {
             if (released || human.CounterTarget == null || now > human.CounterUntil)
@@ -218,8 +218,8 @@ public partial class TutorialRunner : Node3D
         if (ball.State == BallState.Flying && ball.Target == human)
         {
             float eta = (ball.GlobalPosition.DistanceTo(human.Torso) - .45f) / 4.5f;
-            hint.Text = human.GuardOpen ? "Garde la main devant toi" :
-                eta <= Tuning.C.Defense.Window ? "SERRE LA POIGNÉE !" : "Attends…";
+            hint.Text = human.GuardOpen ? "Garde la poignée serrée !" :
+                eta <= Tuning.C.Defense.Window * (Arcade ? 1f : .78f) ? "SERRE LA POIGNÉE !" : "Attends… Frappe main ouverte pour parer";
         }
         else if (human.HandsState == HandsState.Disarmed) hint.Text = "Trop tôt. Attends le signal.";
     }

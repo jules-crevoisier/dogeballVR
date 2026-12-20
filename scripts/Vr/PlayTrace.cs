@@ -26,6 +26,7 @@ public partial class PlayTrace : Node
         Rig.Camera.AddChild(badge);
         GameEvents.BallThrown += Throw;
         GameEvents.Hit += Hit;
+        GameEvents.Parried += Parry;
         GameEvents.Caught += Catch;
         GameEvents.Disarmed += Miss;
     }
@@ -33,13 +34,15 @@ public partial class PlayTrace : Node
     void Throw(Ball ball, Player by, Player? target, int tier, bool pass, bool counter)
         => Sample($"throw:{by.Id}:{target?.Id}:{tier}:{(pass ? "pass" : counter ? "counter" : "shot")}:{V(ball.Velocity)}");
     void Hit(Player victim, Player? by, Ball b, Vector3 pos) => Sample($"hit:{victim.Id}:{by?.Id}");
-    void Catch(Player p, Player? by, Ball b, bool perfect, bool pass) => Sample($"catch:{p.Id}:{by?.Id}:{perfect}");
+    void Parry(Player p, Ball b) => Sample($"parry:{p.Id}");
+    void Catch(Player p, Player? by, Ball b, bool perfect, bool pass) => Sample(pass ? $"receive:{p.Id}:{by?.Id}" : $"catch:{p.Id}:{by?.Id}:{perfect}");
     void Miss(Player p) { if (p == Human) Sample("miss"); }
 
     public override void _ExitTree()
     {
         GameEvents.BallThrown -= Throw;
         GameEvents.Hit -= Hit;
+        GameEvents.Parried -= Parry;
         GameEvents.Caught -= Catch;
         GameEvents.Disarmed -= Miss;
         Stop();

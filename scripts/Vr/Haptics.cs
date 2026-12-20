@@ -61,7 +61,7 @@ public static class Haptics
     static void OnBlocked(Player p, bool b) { if (p == local && b) Pulse(-1, 0.15f, 0.05f); }
     static void OnTier(Player p, int tier) { if (p == local) Pulse((int)p.HeldHand, 0.25f + 0.2f * tier, 0.05f + 0.03f * tier); }
     static void OnOverheat(Player p) { if (p == local) Pulse(-1, 0.9f, 0.25f); }
-    static void OnCaught(Player p, Player? from, Ball b, bool perfect, bool pass) { if (p == local) Pulse(-1, perfect ? 1f : 0.6f, perfect ? 0.22f : 0.08f); }
+    static void OnCaught(Player p, Player? from, Ball b, bool perfect, bool pass) { if (p == local) Pulse((int)b.HolderHand, perfect ? .74f : .5f, .045f); }
     static void OnDisarmed(Player p) { if (p == local) Pulse(-1, 0.7f, 0.2f); }
     static void OnStunned(Player p, float s) { if (p == local) Pulse(-1, 0.8f, Mathf.Clamp(s * 0.2f, 0.2f, 0.6f)); }
     static void OnHit(Player v, Player? by, Ball b, Vector3 at) { if (v == local) Pulse(-1, 1f, 0.3f); }

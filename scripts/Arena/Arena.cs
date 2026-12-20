@@ -36,7 +36,7 @@ public partial class Arena : Node3D
         return Vector3.Zero;
     }
 
-    public Vector3 LauncherMuzzle => MapLayout.V(Layout.Launcher.Pos, Layout.Launcher.Height);
+    public Vector3 LauncherMuzzle => MapLayout.V(Layout.Launcher.Pos, Rooftop ? .2f : Layout.Launcher.Height);
 
     public Vector3 StartMark(Team t, int slot)
     {

@@ -46,6 +46,7 @@ public partial class VrGlue : Node3D
         bool next = x && !lastX, prev = y && !lastY, home = a && !lastA;
         lastX = x; lastY = y; lastA = a;
         var show = ShowcaseDirector.Instance;
+        if (MatchOverlay.BlockShortcuts) return;
         if (show == null || show.Menu != null) { station = 0; return; }
         if (show.Tuto != null)
         {

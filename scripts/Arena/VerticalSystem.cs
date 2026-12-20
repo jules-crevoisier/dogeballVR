@@ -484,6 +484,7 @@ public partial class VerticalSystem : Node
         b.GlobalPosition = spawn;
         b.Velocity = dir * e.Speed;
         b.State = BallState.Flying;
+        b.IgnoreClashesUntil = now + .06; // laisser sortir les balles superposées à la bouche
         b.Visible = true;
         mouthGrace[b] = now + 0.5;
         ArenaEvents.RaiseBallMouth(e.Exit.Id, b, false);

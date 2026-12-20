@@ -143,6 +143,8 @@ public partial class BallFx : Node3D
         bool owned = Ball.State is BallState.Held or BallState.Flying;
         Color col = FxKit.TeamColor(owned ? team : null);
         bool flying = Ball.State == BallState.Flying;
+        if (flying && Ball.IsPass) col = new Color("39ffbf");
+        else if (flying && Ball.Bend != 0) col = new Color("d976ff");
         float speed = flying ? Ball.Velocity.Length() : 0f;
         float flash = FxKit.Flash;
 
@@ -187,9 +189,9 @@ public partial class BallFx : Node3D
         // Traînée : plus longue par palier et par vitesse
         Trail.Color = col;
         Trail.Heat = Tier >= 2 ? (Tier >= 3 ? 1f : 0.55f) : 0f;
-        Trail.Width = 0.05f + 0.022f * Tier;
+        Trail.Width = 0.085f + 0.022f * Tier;
         float speedK = Mathf.Clamp(speed / 12f, 0.55f, 1.4f);
-        Trail.Lifetime = (0.10f + 0.085f * Tier) * speedK;
+        Trail.Lifetime = (0.17f + 0.085f * Tier) * speedK;
         if (flying && speed > 3.5f) Trail.Push(Ball.GlobalPosition);
 
         // Sifflement de vol : plus aigu avec le palier et la vitesse

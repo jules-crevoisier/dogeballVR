@@ -48,6 +48,7 @@ public partial class FxDirector : Node3D
         GameEvents.KnockedOut += OnKnockedOut;
         GameEvents.Stunned += OnStunned;
         GameEvents.CounterHit += OnCounterHit;
+        GameEvents.BallBounced += Bounce;
         GameEvents.Caught += OnCaught;
         GameEvents.Announce += OnAnnounce;
         GameEvents.BombExploded += OnBomb;
@@ -66,6 +67,7 @@ public partial class FxDirector : Node3D
         GameEvents.KnockedOut -= OnKnockedOut;
         GameEvents.Stunned -= OnStunned;
         GameEvents.CounterHit -= OnCounterHit;
+        GameEvents.BallBounced -= Bounce;
         GameEvents.Caught -= OnCaught;
         GameEvents.Announce -= OnAnnounce;
         GameEvents.BombExploded -= OnBomb;
@@ -213,8 +215,15 @@ public partial class FxDirector : Node3D
 
     void OnCounterHit(Player by, Player victim) { Banner("CONTRE !", FxKit.TeamColor(by.Team), 1.4f, 1.2f); CounterMoment(by, victim); }
 
+    void Bounce(Ball ball, Vector3 at, Vector3 normal, float speed)
+    {
+        if (speed < 3 || NearViewer(at)) return;
+        Wave(at + normal * .03f, new Color("ffcb44"), .07f, .52f, .24f, normal.Y > .9f);
+    }
+
     void OnCaught(Player p, Player? from, Ball b, bool perfect, bool pass)
     {
+        if (Main.VrActive && p.IsHuman) return; // retour local préalloué dans MatchOverlay
         if (perfect) { if (p.IsHuman || p == HeadsetCam.Viewer) Banner("PARFAIT !", FxKit.Lime, 1.2f, 1f); PerfectMoment(p, b); }   // un seul « PARFAIT ! » à l'image : bandeau pour soi, texte monde pour les autres
     }
 
