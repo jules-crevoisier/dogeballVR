@@ -230,6 +230,9 @@ public partial class FxDirector : Node3D
     }
 
     /// <summary>Affiche un bandeau (texte épais, billboard) devant l'humain, ou au centre de l'arène sans humain. Un même texte n'est pas répété sous 0,6 s.</summary>
+    /// <summary>Distance des bandeaux devant la tête du joueur (m).</summary>
+    const float BannerDistance = 3.5f;
+
     public FxNode? Banner(string text, Color color, float seconds = 1.3f, float size = 1f, bool sound = true, float up = 0.5f)
     {
         double now = GameClock.Now;
@@ -243,11 +246,11 @@ public partial class FxDirector : Node3D
         {
             var g = h.Gaze; g.Y = 0;
             g = g.LengthSquared() < 0.01f ? Vector3.Forward : g.Normalized();
-            pos = h.HeadPos + g * 3f + Vector3.Up * up;
+            pos = h.HeadPos + g * BannerDistance + Vector3.Up * up;
         }
         else pos = new Vector3(0, 3.2f + up, 0);
         var n = Spawn(pos, seconds);
-        var l = FxKit.MakeLabel(text, color, 96, 0.006f * size, 28);
+        var l = FxKit.MakeLabel(text, color, 96, 0.0042f * size, 28);   // ~30° de large à 3,5 m : lisible sans boucher un champ de 90°
         l.Billboard = BaseMaterial3D.BillboardModeEnum.Enabled;
         l.NoDepthTest = true;
         l.RenderPriority = 50;
@@ -257,6 +260,14 @@ public partial class FxDirector : Node3D
         {
             float pop = k < 0.15f ? Mathf.Lerp(0.3f, 1.12f, k / 0.15f) : k < 0.25f ? Mathf.Lerp(1.12f, 1f, (k - 0.15f) / 0.1f) : 1f;
             nd.Scale = Vector3.One * pop;
+            // Le bandeau suit la tête (avec retard) : posé dans le monde, le joueur qui avance après une attrape finissait le nez dedans.
+            if (h != null && IsInstanceValid(h))
+            {
+                var gz = h.Gaze; gz.Y = 0;
+                gz = gz.LengthSquared() < 0.01f ? Vector3.Forward : gz.Normalized();
+                var want = h.HeadPos + gz * BannerDistance + Vector3.Up * up;
+                nd.GlobalPosition = nd.GlobalPosition.Lerp(want, Mathf.Min(1f, 6f * (float)GetProcessDeltaTime()));
+            }
             float a = k > 0.7f ? 1f - (k - 0.7f) / 0.3f : 1f;
             l.Modulate = new Color(color, a);
             l.OutlineModulate = new Color(0.03f, 0.03f, 0.05f, a);
