@@ -239,7 +239,12 @@
   },
   "Feel": {
     "HitstopMs": 80,
-    "ReduceFlashes": false
+    "ReduceFlashes": false,
+    "ImpactRingSeconds": 0.25,
+    "ImpactStarSize": 0.9,
+    "KoGhostSeconds": 1.0,
+    "StunStarScale": 0.12,
+    "ConfettiCount": 48
   },
   "Map": {
     "LauncherRadius": 0.4,

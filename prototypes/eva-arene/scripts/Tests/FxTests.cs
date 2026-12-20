@@ -157,3 +157,26 @@ public sealed class FxMontreEtTableau : IAreneTest
         t.Check(sb.TimeLabel.Text.Length > 0, "chrono du tableau vide");
     }
 }
+
+public sealed class FxMomentsWaouh : IAreneTest
+{
+    public string Suite => "fx";
+    public string Name => "impact, parfaite, contre et KO : effets créés";
+    public IEnumerable Run(TestContext t)
+    {
+        var d = new FxDirector(); t.Root.AddChild(d);
+        var a = t.AddPlayer(Team.Orange, new Vector3(-3, 0, 0));
+        var b = t.AddPlayer(Team.Bleu, new Vector3(3, 0, 0), null, 1);
+        var ball = Ball.Spawn(t.Root, new Vector3(0, 1.5f, 0));
+        yield return null;
+        GameEvents.RaiseHit(b, a, ball, new Vector3(3, 1.2f, 0));
+        t.Check(d.ImpactCount == 1 && d.FlashCount >= 2, "flash de hit-stop (balle + avatar) absent");
+        GameEvents.RaiseKnockedOut(b, a);
+        t.Check(d.KoMomentCount == 1, "moment KO absent");
+        GameEvents.RaiseCounterHit(a, b);
+        t.Check(d.CounterMomentCount == 1, "moment contre absent");
+        yield return 0.05f;
+        t.Check(d.GetChildCount() > 4, "effets non créés");
+        yield return 2.2f;
+    }
+}
