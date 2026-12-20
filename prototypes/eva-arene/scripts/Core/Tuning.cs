@@ -128,11 +128,11 @@ public sealed class Tuning
         public float Skill = 0.5f;
         public float ReactionMin = 0.18f, ReactionMax = 0.45f;
         public float CatchSuccessAtSkill1 = 0.75f, FeintChance = 0.15f, PassChance = 0.25f;
-        public float WalkSpeed = 1.4f;
+        public float WalkSpeed = 2.2f;
 
         // --- Ajouts du lot Bots (valeurs de réglage des bots, pas des règles) ---
         /// <summary>Vitesse d'un pas de côté d'esquive (m/s), sous la limite de course de 2 m/s.</summary>
-        public float DodgeSpeed = 1.8f;
+        public float DodgeSpeed = 2.6f;
         public float ThrowSpeedMin = 11f, ThrowSpeedMax = 16f, PassSpeed = 8f;
         /// <summary>Durée du geste de lancer vers l'avant (s).</summary>
         public float SwingTime = 0.15f;

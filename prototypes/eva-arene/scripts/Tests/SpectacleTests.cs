@@ -35,7 +35,7 @@ public sealed class SpectacleMatchTest : IAreneTest
 
         var last = new Vector3[4]; var still = new double[4];
         for (int i = 0; i < 4; i++) { last[i] = players[i].HeadPos; }
-        double dump = GameClock.Now + 20, next = GameClock.Now + 0.5, end = GameClock.Now + 150.0;
+        var modeTime = new Dictionary<string, int>(); var ballTime = new Dictionary<string, int>(); double next = GameClock.Now + 0.5, end = GameClock.Now + 150.0;
         int lost = 0; string lostWhere = ""; double stuckMax = 0; string stuckWho = "";
         var phaseTime = new Dictionary<MatchPhase, double>(); var phaseEnter = GameClock.Now; var phase = match.Phase;
         float hx = arena.Layout.Size[0] * 0.5f + 3f, hz = arena.Layout.Size[1] * 0.5f + 3f;
@@ -52,11 +52,10 @@ public sealed class SpectacleMatchTest : IAreneTest
                 var q = b.GlobalPosition;
                 if (Mathf.Abs(q.X) > hx || Mathf.Abs(q.Z) > hz || q.Y < -2f || q.Y > 30f) { lost++; lostWhere = $"{q}"; }
             }
-            if (GameClock.Now >= dump)
+            if (match.Phase == MatchPhase.Playing)
             {
-                dump += 20;
-                foreach (var b in Ball.All) GD.Print($"[Dbg] balle {b.Kind} {b.GlobalPosition} v={b.Velocity.Length():0.0} owner={b.OwnerTeam} state={b.State}");
-                foreach (var d in bots) GD.Print($"[Dbg] {d.Describe()} hp={d.P.Hearts} ghost={d.P.IsGhost} pos={d.P.HeadPos} held={d.P.HeldBall != null} lvl={d.P.Level}");
+                foreach (var d in bots) { var k = d.P.IsGhost ? "Ghost" : d.Mode.ToString() + (d.P.HeldBall != null ? "+balle" : ""); modeTime[k] = (modeTime.TryGetValue(k, out var mv) ? mv : 0) + 1; }
+                foreach (var b in Ball.All) { var k = b.State.ToString(); ballTime[k] = (ballTime.TryGetValue(k, out var bv) ? bv : 0) + 1; }
             }
             if (GameClock.Now >= next)
             {
@@ -75,6 +74,8 @@ public sealed class SpectacleMatchTest : IAreneTest
         GD.Print(stats.Summary());
         string ph = ""; foreach (var kv in phaseTime) ph += $" {kv.Key}={kv.Value:0}s";
         GD.Print("[Stats] temps par phase :" + ph + $" ; en cours {phase}");
+        string mt = ""; foreach (var kv in modeTime) mt += $" {kv.Key}={kv.Value / 72f / 4f:0}s"; GD.Print("[Stats] part du temps par bot :" + mt);
+        string bt = ""; foreach (var kv in ballTime) bt += $" {kv.Key}={kv.Value / 72f:0}s"; GD.Print("[Stats] balles (somme) :" + bt);
         t.Check(stats.Rounds >= 1, $"au moins 1 manche terminée ({stats.Rounds})");
         t.Check(stats.Throws >= 30, $"au moins 30 lancers ({stats.Throws})");
         t.Check(stats.Hits >= 4, $"au moins 4 touches ({stats.Hits})");
