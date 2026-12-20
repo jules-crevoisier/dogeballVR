@@ -172,7 +172,7 @@
     "ChargeMax": 1.2,
     "ThinkInterval": 0.15,
     "NavCell": 0.25,
-    "AgentRadius": 0.32,
+    "AgentRadius": 0.2,
     "LeftHandedChance": 0.1,
     "LiftChance": 0.12,
     "CoverChance": 0.6,
