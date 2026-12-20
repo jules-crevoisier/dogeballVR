@@ -128,7 +128,7 @@ uniform vec3 uv_scale = vec3(1.0, 1.0, 1.0);
 uniform vec3 uv_off = vec3(0.0);
 uniform bool use_vc = false;
 uniform float rough = 0.9;
-uniform float sat = 0.55;
+uniform float sat = 0.78;
 varying vec3 wp;
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
@@ -139,8 +139,8 @@ void fragment() {
     float yellow = smoothstep(0.35, 0.6, mn) * (1.0 - smoothstep(0.1, 0.4, a.b / max(mn, 0.001)));
     a = mix(vec3(l), a, sat);
     a = mix(a, vec3(0.5, 0.52, 0.54) * (0.6 + l), yellow);
-    a = mix(a, vec3(0.66, 0.62, 0.56), 0.32);   // contraste doux : les noirs du décor sont relevés
-    a *= mix(0.86, 1.05, smoothstep(0.0, 2.2, wp.y));
+    a = mix(a, vec3(0.66, 0.62, 0.56), 0.0);   // contraste doux : noirs du décor à peine relevés (0,32 délavait toute l'image)
+    a *= mix(0.78, 1.04, smoothstep(0.0, 2.2, wp.y));
     ALBEDO = a;
     ROUGHNESS = rough;
 }" };

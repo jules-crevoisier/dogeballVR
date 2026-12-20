@@ -25,14 +25,14 @@ public static partial class Lots
         // Ambiance ciel froide (les faces à l'ombre du soleil tirent vers le bleu) contre soleil chaud rasant : modèle les volumes sans ombres.
         env.AmbientLightSource = Godot.Environment.AmbientSource.Color;
         env.AmbientLightColor = new Color("a9bdd8");
-        env.AmbientLightEnergy = 0.62f;
+        env.AmbientLightEnergy = 0.42f;
         // Mobile / Quest : tonemap filmic léger, couleurs vives ; ni SSAO, ni SSR, ni glow, ni brouillard.
         env.TonemapMode = Godot.Environment.ToneMapper.Filmic;
         env.TonemapExposure = 1.05f;
-        env.TonemapWhite = 6.0f;
+        env.TonemapWhite = 4.0f;
         env.AdjustmentEnabled = true;
-        env.AdjustmentSaturation = 1.0f;
-        env.AdjustmentContrast = 1.06f;
+        env.AdjustmentSaturation = 1.1f;
+        env.AdjustmentContrast = 1.18f;
         env.SsaoEnabled = false; env.SsrEnabled = false; env.GlowEnabled = false; env.SdfgiEnabled = false;
         // Brouillard de profondeur léger, bleu-pêche (fond de place qui s'estompe ; le terrain de 15 m reste net).
         env.FogEnabled = true;
@@ -48,7 +48,7 @@ public static partial class Lots
         {
             Name = "Soleil",
             LightColor = new Color("ffcb8a"),
-            LightEnergy = 1.7f,
+            LightEnergy = 2.0f,
             RotationDegrees = new Vector3(-21f, -52f, 0f),
             ShadowEnabled = !Main.VrActive,
             DirectionalShadowMode = DirectionalLight3D.ShadowMode.Orthogonal,

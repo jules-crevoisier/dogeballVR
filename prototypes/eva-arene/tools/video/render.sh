@@ -19,7 +19,7 @@ export LIBGL_ALWAYS_SOFTWARE=1 VK_ICD_FILENAMES="${VK_ICD_FILENAMES:-/usr/share/
 xvfb-run -a -s "-screen 0 1280x720x24" "$G" --path "$ICI" --rendering-driver vulkan \
   --resolution 1280x720 --fixed-fps "$FPS" --write-movie "$TMP/brut.avi" --quit-after "$IMAGES" \
   -- --mode=spectacle --seed="$SEED" --cam="$CAM"
-ffmpeg -y -loglevel error -i "$TMP/brut.avi" -c:v libx264 -pix_fmt yuv420p -crf 20 -movflags +faststart "$SORTIE"
+ffmpeg -y -loglevel error -i "$TMP/brut.avi" -c:v libx264 -pix_fmt yuv420p -crf 25 -preset slow -movflags +faststart "$SORTIE"
 echo "Vidéo écrite : $SORTIE ($SECONDES s, caméra $CAM)"
 if [ -n "$IMAGES_T" ]; then
   n=0; BASE="${SORTIE%.mp4}"
