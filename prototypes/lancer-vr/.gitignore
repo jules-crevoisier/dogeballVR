@@ -1,8 +1,0 @@
-# Projet Godot du prototype : caches et fichiers installés par la CI (tools/quest/prepare-android.sh)
-.godot/
-.mono/
-bin/
-obj/
-build/
-android/
-addons/godotopenxrvendors/

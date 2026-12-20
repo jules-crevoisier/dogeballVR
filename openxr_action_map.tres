@@ -1,4 +1,4 @@
-[gd_resource type="OpenXRActionMap" load_steps=221 format=3 uid="uid://hlfhg6njksg4"]
+[gd_resource type="OpenXRActionMap" load_steps=222 format=3 uid="uid://hlfhg6njksg4"]
 
 [sub_resource type="OpenXRAction" id="OpenXRAction_me0j5"]
 resource_name = "trigger"
@@ -368,9 +368,13 @@ paths = PackedStringArray("/user/hand/left/input/thumbstick/touch", "/user/hand/
 action = SubResource("OpenXRAction_dh703")
 paths = PackedStringArray("/user/hand/left/output/haptic", "/user/hand/right/output/haptic")
 
+[sub_resource type="OpenXRIPBinding" id="OpenXRIPBinding_lancerthumbrest"]
+action = SubResource("OpenXRAction_27rwq")
+paths = PackedStringArray("/user/hand/left/input/thumbrest/touch", "/user/hand/right/input/thumbrest/touch")
+
 [sub_resource type="OpenXRInteractionProfile" id="OpenXRInteractionProfile_mr7g2"]
 interaction_profile_path = "/interaction_profiles/oculus/touch_controller"
-bindings = [SubResource("OpenXRIPBinding_2rral"), SubResource("OpenXRIPBinding_pwgvd"), SubResource("OpenXRIPBinding_kuyya"), SubResource("OpenXRIPBinding_wkelx"), SubResource("OpenXRIPBinding_gs8ri"), SubResource("OpenXRIPBinding_3q3ul"), SubResource("OpenXRIPBinding_dnf0h"), SubResource("OpenXRIPBinding_bxkkb"), SubResource("OpenXRIPBinding_wwdmk"), SubResource("OpenXRIPBinding_fd5iy"), SubResource("OpenXRIPBinding_u56qa"), SubResource("OpenXRIPBinding_dc5ik"), SubResource("OpenXRIPBinding_rk8uw"), SubResource("OpenXRIPBinding_sj4ts"), SubResource("OpenXRIPBinding_dfsnc"), SubResource("OpenXRIPBinding_3godb"), SubResource("OpenXRIPBinding_wmwkt"), SubResource("OpenXRIPBinding_ee3xu")]
+bindings = [SubResource("OpenXRIPBinding_2rral"), SubResource("OpenXRIPBinding_pwgvd"), SubResource("OpenXRIPBinding_kuyya"), SubResource("OpenXRIPBinding_wkelx"), SubResource("OpenXRIPBinding_gs8ri"), SubResource("OpenXRIPBinding_3q3ul"), SubResource("OpenXRIPBinding_dnf0h"), SubResource("OpenXRIPBinding_bxkkb"), SubResource("OpenXRIPBinding_wwdmk"), SubResource("OpenXRIPBinding_fd5iy"), SubResource("OpenXRIPBinding_u56qa"), SubResource("OpenXRIPBinding_dc5ik"), SubResource("OpenXRIPBinding_rk8uw"), SubResource("OpenXRIPBinding_sj4ts"), SubResource("OpenXRIPBinding_dfsnc"), SubResource("OpenXRIPBinding_3godb"), SubResource("OpenXRIPBinding_wmwkt"), SubResource("OpenXRIPBinding_ee3xu"), SubResource("OpenXRIPBinding_lancerthumbrest")]
 
 [sub_resource type="OpenXRIPBinding" id="OpenXRIPBinding_m52bo"]
 action = SubResource("OpenXRAction_ddyor")

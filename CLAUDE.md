@@ -1,9 +1,10 @@
 # DogeballVR — Claude Code Game Studios
 
-Dodgeball multijoueur façon Knockout City : VR free-roam pour les arènes EVA
-(Meta Quest) et PC clavier-souris en ligne, sortie Steam visée. Ce dépôt embarque
-le kit **Claude Code Game Studios** (49 agents, 74 skills, hooks) adapté à notre
-projet. Mode d'emploi pour chaque session : `docs/STUDIO-CLAUDE.md`.
+Dodgeball VR free-roam façon Knockout City pour les arènes EVA (Meta Quest) :
+« Les Pans de Bois », 2v2, chaque joueur dans son quart de salle, carte commune.
+Depuis le 20/12/2026 le dépôt ne contient plus que ce jeu (l'ancien jeu PC/VR et
+le prototype de lancer sont dans l'historique git, PR #47 et avant). Ce dépôt
+embarque aussi le kit **Claude Code Game Studios** (agents, skills, hooks).
 
 **Répondre et écrire en français** (code, commentaires, commits, docs). Les
 fichiers du kit restent en anglais.
@@ -14,13 +15,13 @@ fichiers du kit restent en anglais.
 - **Language**: C# 10 — the csproj targets `net6.0` (net7.0 for Android): no C# 11/12 features (primary constructors, collection expressions `[..]`, raw strings, `required`)
 - **Rendering**: Mobile renderer, OpenXR (Meta Quest)
 - **Physics**: Godot Physics
-- **Networking**: Godot ENet, the host is the only authority (balls, hits, score)
+- **Networking**: none yet (solo against bots; headsets not synced)
 - **Version Control**: Git, one branch + one PR per piece of work, never push to `main`
-- **Build System**: `dotnet build DogeballVR.csproj` then Godot 4.3-stable mono headless (CI: `.github/workflows/build.yml`)
+- **Build System**: `dotnet build EvaArene.csproj` then Godot 4.3-stable mono headless `--arene-test` (CI: `.github/workflows/eva-arene.yml`, tests + Quest APK)
 - **Asset Pipeline**: Godot import system; 3D assets from Blender (glb)
 
 > Code root is **`scripts/`** (not `src/`): `project.yaml` → `engine.code_root`.
-> Architecture and rules of play: `docs/ARCHITECTURE.md`, `docs/CHOIX-REGLES.md`,
+> Architecture: `docs/ARCHITECTURE.md`; rules of play: `design/gdd/eva-vr-arene-partagee.md`;
 > `README.md`.
 
 ## Project Structure
@@ -28,8 +29,9 @@ fichiers du kit restent en anglais.
 @.claude/docs/directory-structure.md
 
 dogeballVR differs from the kit layout above: C# in `scripts/<Domain>/`
-(Gameplay, Maps, Net, Rules, Visual, Xr, Zones), scenes in `scenes/`, maps as
-JSON data in `maps/`, assets in `assets/`. Kit design docs go in `design/`,
+(Core, Gameplay, Match, Arena, Safety, Vr, Fx, Hud, Audio, Bots, Showcase, Tests),
+scenes in `scenes/`, the map as JSON in `maps/`, tuning in `config/arene.json`,
+assets in `assets/`, Blender scripts in `tools/blender/`. Kit design docs go in `design/`,
 production tracking in `production/`, ADRs in `docs/architecture/`.
 
 ## Engine Version Reference
@@ -76,7 +78,7 @@ usually have nobody to answer questions, and jules wants full autonomy.
 - `/gate-check` and `/setup-engine` always ask a human (kit exemption): prepare
   their report, then leave the decision to jules.
 - **No Godot or .NET in the cloud containers**: `commands.*` cannot run there.
-  Push and read the CI (`.github/workflows/build.yml`) — it is the build, the
+  Push and read the CI (`.github/workflows/eva-arene.yml`) — it is the build, the
   test and the smoke check.
 - `project.stage` is `Production` because the game runs, although the kit's
   documents are still missing.
@@ -84,8 +86,8 @@ usually have nobody to answer questions, and jules wants full autonomy.
   screenshot are satisfied by a green CI run, quoted in the PR (`testing.strict`
   is off in `project.yaml`). `/smoke-check` phase 2 reports NOT ASSESSED (no
   gdUnit4): expected, quote the CI instead.
-- Every `**/*.cs` under the repo is compiled by `DogeballVR.csproj`. A test or
-  prototype project in `tests/` or `prototypes/` must be excluded with
+- Every `**/*.cs` under the repo is compiled by `EvaArene.csproj`. A separate
+  test or prototype project in `tests/` or `prototypes/` must be excluded with
   `<Compile Remove="tests/**;prototypes/**" />` in the same PR. Do not run
   `/test-setup` as is: it scaffolds gdUnit4 GDScript tests, we write C#.
 - Kit documents: section headings exactly as in the kit templates (English,

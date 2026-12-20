@@ -49,7 +49,7 @@
 
 ## Testing
 
-- **Framework**: none yet (no gdUnit4). The CI (`.github/workflows/build.yml`) builds C# then runs headless simulated matches (150 s) and host/client network self-tests; any `SCRIPT ERROR` or unhandled exception fails the job.
+- **Framework**: none yet (no gdUnit4). The CI (`.github/workflows/eva-arene.yml`) builds C#, runs the headless `--arene-test` suite (90 tests) and exports the Quest APK; any failed test or unhandled exception fails the job.
 - **Minimum Coverage**: not enforced
 - **Required Tests**: every change must keep the CI green; pure rules (`scripts/Rules/MatchRules.cs`) and networking (`--net-selftest`) are the critical paths
 
@@ -72,7 +72,7 @@
 ## Architecture Decisions Log
 
 <!-- Quick reference linking to full ADRs in docs/architecture/ -->
-- Existing architecture notes: `docs/ARCHITECTURE.md`, `docs/CHOIX-REGLES.md`. No ADR in the kit format yet — use /architecture-decision for new ones.
+- Existing architecture notes: `docs/ARCHITECTURE.md`, `design/gdd/eva-vr-arene-partagee.md`. No ADR in the kit format yet — use /architecture-decision for new ones.
 
 ## Engine Specialists
 
