@@ -11,7 +11,7 @@ public static partial class Lots
         var env = new Godot.Environment();
         var sky = new Sky { RadianceSize = Sky.RadianceSizeEnum.Size32 };
         const string panorama = "res://assets/textures/ciel.png";
-        if (m.Arena?.Rooftop != true && ResourceLoader.Exists(panorama) && GD.Load<Texture2D>(panorama) is Texture2D tex)
+        if (m.Arena?.GroundCourt != true && ResourceLoader.Exists(panorama) && GD.Load<Texture2D>(panorama) is Texture2D tex)
             sky.SkyMaterial = new PanoramaSkyMaterial { Panorama = tex };
         else
             sky.SkyMaterial = new ProceduralSkyMaterial
@@ -41,12 +41,21 @@ public static partial class Lots
         env.FogDensity = 0.0045f;
         env.FogSkyAffect = 0.0f;
         env.FogSunScatter = 0.35f;
-        if (m.Arena?.Rooftop == true)
+        if (m.Arena?.GroundCourt == true)
         {
             env.TonemapMode = Godot.Environment.ToneMapper.Linear;
             env.TonemapExposure = .83f;
             env.FogEnabled = false;
             env.AdjustmentEnabled = false;
+        }
+        if (m.Arena?.Station == true)
+        {
+            if (!Main.VrActive) m.GetViewport().Msaa3D=Viewport.Msaa.Msaa2X;
+            env.TonemapExposure=1.0f;
+            sky.SkyMaterial=new ProceduralSkyMaterial {
+                SkyTopColor=new Color("194276"), SkyHorizonColor=new Color("ffbb84"),
+                GroundHorizonColor=new Color("ffba89"), GroundBottomColor=new Color("0d192e"),
+                SkyCurve=.45f, SunAngleMax=8f };
         }
         m.AddChild(new WorldEnvironment { Name = "Environnement", Environment = env });
 
@@ -54,8 +63,8 @@ public static partial class Lots
         var sun = new DirectionalLight3D
         {
             Name = "Soleil",
-            LightColor = new Color(m.Arena?.Rooftop == true ? "ffe9cf" : "ffcb8a"),
-            LightEnergy = m.Arena?.Rooftop == true ? 1.45f : 2.0f,
+            LightColor = new Color(m.Arena?.GroundCourt == true ? "ffe9cf" : "ffcb8a"),
+            LightEnergy = m.Arena?.GroundCourt == true ? 1.45f : 2.0f,
             RotationDegrees = new Vector3(-21f, -52f, 0f),
             ShadowEnabled = !Main.VrActive,
             DirectionalShadowMode = DirectionalLight3D.ShadowMode.Orthogonal,
@@ -64,7 +73,7 @@ public static partial class Lots
             ShadowBlur = 1.6f,
         };
         m.AddChild(sun);
-        if (m.Arena != null && !m.Arena.Rooftop) ArenaStyle.Court(m.Arena);
+        if (m.Arena != null && !m.Arena.GroundCourt) ArenaStyle.Court(m.Arena);
         // Le décor de fond (place_troyes.glb ou secours) est posé par Arena.BuildVisuals.
     }
 

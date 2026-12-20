@@ -139,6 +139,7 @@ public partial class TvCamera : Node3D
     /// <summary>Position utilisable : dans le décor de fond, hors des volumes de la carte, à plus de <see cref="Margin"/> de tout collider Decor et d'un joueur.</summary>
     bool Free(Vector3 pos)
     {
+        if (Arena.Current?.Station == true && pos.Y>5.38f) return false;
         if (!Map.InBounds(pos.X, pos.Z, -1.5f)) return false;
         foreach (var s in Map.Solids)
             if (pos.Y < s.Height + 1.7f && s.Contains(pos.X, pos.Z, 0.9f)) return false;   // les garde-corps vitrés (visuels, sans collider) montent à ~1,2 m au-dessus des terrasses

@@ -41,9 +41,9 @@ public partial class TutorialRunner : Node3D
             if (p != human && p != dummy) { p.Visible = false; p.Invulnerable = true; }
         spot = center + forward * .63f - Vector3.Up * .29f;
         title = Label(center + forward * 1.48f + Vector3.Up * .48f, 64, Colors.White);
-        hint = Label(center + forward * 1.48f + Vector3.Up * .34f, 46, new Color("ffe67a"));
+        hint = Label(center + forward * 1.48f + Vector3.Up * .34f, 46, new Color("deff49"));
         Label(center + forward * 1.48f - Vector3.Up * .39f, 36, Colors.White).Text =
-            "Y   Refaire     /     A   Passer     /     B   Trace locale";
+            "Y   Refaire    /    A   Passer    /    Stick gauche   Pause";
         GameEvents.Hit += Hit;
         GameEvents.Caught += Catch;
         GameEvents.BallThrown += Throw;
@@ -54,6 +54,7 @@ public partial class TutorialRunner : Node3D
     {
         var label = new Label3D { FontSize = size, PixelSize = .00135f, OutlineSize = 12, NoDepthTest = true,
             Modulate = tint, Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, Position = point };
+        if (size==64) label.Font=GD.Load<Font>("res://assets/fonts/Anton-Regular.ttf");
         AddChild(label);
         return label;
     }

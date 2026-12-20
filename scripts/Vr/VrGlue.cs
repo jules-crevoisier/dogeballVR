@@ -18,12 +18,20 @@ public partial class VrGlue : Node3D
         new(-.55f,0,-1.15f), new(.55f,0,1.15f), new(2.45f,0,-.1f), new(4.25f,0,-1.98f)
     };
 
+    public static readonly Vector3[] HalleStations =
+    {
+        new(-5.9f,0,-2.2f), new(-5.85f,0,1.63f), new(-3.23f,0,-2.16f),
+        new(-1.84f,0,.91f), new(0,0,-.86f), new(2.48f,0,1.03f), new(4.77f,0,-2.2f)
+    };
+    public static Vector3[] Route(Arena arena) => arena.Station ? HalleStations : Stations;
+
     public static int NextStation(Arena arena, int current, int direction, float height)
     {
-        for (int i=1; i<Stations.Length; i++)
+        var route=Route(arena);
+        for (int i=1; i<route.Length; i++)
         {
-            int index = (current + direction*i + Stations.Length) % Stations.Length;
-            var point = Stations[index] + Vector3.Up * height;
+            int index = (current + direction*i + route.Length) % route.Length;
+            var point = route[index] + Vector3.Up * height;
             if (!arena.ColumnInSolid(point, 0, Tuning.C.Safety.BodyColumnRadius)) return index;
         }
         return current;
@@ -60,7 +68,8 @@ public partial class VrGlue : Node3D
         else if ((next || prev) && l.GetHasTrackingData())
             station = NextStation(Arena.Current, station, next ? 1 : -1, Wearer.HeadPos.Y);
         else return;
-        Jump(Stations[station]);
+        Jump(Route(Arena.Current)[station]);
+        MatchOverlay.Message($"POSTE   {station+1:00}",new Color("deff49"));
     }
     MeshInstance3D marker = null!;
     int pointerHand = 1;

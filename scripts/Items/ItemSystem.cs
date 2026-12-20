@@ -64,11 +64,11 @@ public sealed class ItemSystem
         foreach (var p in dir.Players) { p.WatchItem = ItemKind.None; p.ActiveItem = ItemKind.None; if (p.HandsState is HandsState.BombCarrier or HandsState.Defusing) p.HandsState = HandsState.Free; }
         var arena = dir.ArenaRef;
         if (arena == null) return;
-        if (arena.Rooftop)
+        if (arena.GroundCourt)
             foreach (var s in arena.Solids)
             {
                 var center = (s.Min + s.Max) * .5f;
-                if (center.X * center.Y > 0) continue;
+                if (arena.Station ? !s.Id.StartsWith("rail") : center.X * center.Y > 0) continue;
                 crates.Add(new Crate { TowerId = s.Id, Team = center.X < 0 ? Team.Orange : Team.Bleu,
                     Pos = new Vector3(center.X + Mathf.Sign(center.X)*.25f, s.Height + Tuning.C.Items.CrateSize * .5f, center.Y),
                     NextAt = Tuning.C.Match.CrateFirstAt });
@@ -140,7 +140,7 @@ public sealed class ItemSystem
 
     /// <summary>Les caisses des toits sont au sol. Sur une tour, il faut son monte-charge.</summary>
     bool CanTake(Player p, Crate c) =>
-        (dir.ArenaRef?.Rooftop == true || p.ArrivedViaLift == c.TowerId) && !p.IsGhost && p.HandsActive && p.WatchItem == ItemKind.None && p.ActiveItem == ItemKind.None;
+        (dir.ArenaRef?.GroundCourt == true || p.ArrivedViaLift == c.TowerId) && !p.IsGhost && p.HandsActive && p.WatchItem == ItemKind.None && p.ActiveItem == ItemKind.None;
 
     bool TryGrab(Player p, Crate c)
     {
@@ -165,6 +165,7 @@ public sealed class ItemSystem
     Node3D BuildCrateVisual(Crate c)
     {
         var n = new Node3D { Name = "Caisse_" + c.TowerId, Position = c.Pos - new Vector3(0, Tuning.C.Items.CrateSize * 0.5f, 0) };
+        if (dir.ArenaRef?.Station == true) { Halle.Model(n,"module"); return n; }
         if (ResourceLoader.Exists(CratePath) && GD.Load<PackedScene>(CratePath) is PackedScene ps)
         {
             n.AddChild(ps.Instantiate());
@@ -227,6 +228,7 @@ public sealed class ItemSystem
     Node3D BuildShieldVisual()
     {
         var n = new Node3D { Name = "Bouclier" };
+        if (dir.ArenaRef?.Station == true) { Halle.Model(n,"garde"); return n; }
         if (ResourceLoader.Exists(ShieldPath) && GD.Load<PackedScene>(ShieldPath) is PackedScene ps) { n.AddChild(ps.Instantiate()); return n; }
         var mat = new StandardMaterial3D
         {

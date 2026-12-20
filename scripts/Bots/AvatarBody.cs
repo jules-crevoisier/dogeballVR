@@ -33,6 +33,9 @@ public partial class AvatarBody : Node3D
     public bool Ghosted { get; private set; }
 
     Node3D? model;
+    bool athlete;
+    ShaderMaterial? raceSuit;
+    MeshInstance3D? shadow;
     Node3D? gear;
     MeshInstance3D? mesh;
     StandardMaterial3D[] solidMats = new StandardMaterial3D[0];
@@ -54,9 +57,11 @@ public partial class AvatarBody : Node3D
     {
         string team = p.Team == Team.Orange ? "orange" : "bleu";
         string suffix = p.Slot == 1 ? "2" : "";
-        var scene = GD.Load<PackedScene>($"res://assets/models/avatars/avatar_{team}{suffix}_rig_quest.glb");
+        bool useAthlete = Arena.Current?.Station == true;
+        var scene = GD.Load<PackedScene>(useAthlete ? Halle.Athlete(p.Slot) : $"res://assets/models/avatars/avatar_{team}{suffix}_rig_quest.glb");
         if (scene == null) { GD.PushWarning($"[Avatar] glb introuvable pour {p.DisplayName}"); return null; }
         var a = new AvatarBody { Name = "Avatar" };
+        a.athlete=useAthlete;
         a.Subject = p;
         p.AddChild(a);
         a.model = scene.Instantiate<Node3D>();
@@ -93,7 +98,13 @@ public partial class AvatarBody : Node3D
 
         BuildMaterials();
         ApplyLayers();
-        if (Subject != null)
+        if (athlete && mesh != null && Subject != null)
+        {
+            raceSuit=Halle.Finish(false,Subject.Team);
+            mesh.MaterialOverride=raceSuit;
+            shadow=Halle.Shadow(this,appliedLayer);
+        }
+        else if (Subject != null)
         {
             float unit = 1f / Mathf.Max(Skel.GlobalTransform.Basis.Scale.X, 1e-3f);
             gear = AvatarGear.Build(Skel, Subject.Team, Subject.Slot, mesh?.Layers ?? 1u, unit);
@@ -153,6 +164,7 @@ public partial class AvatarBody : Node3D
         if (want == appliedLayer) return;
         appliedLayer = want;
         mesh.Layers = want;
+        if (shadow!=null) shadow.Layers=want;
         if (gear != null) foreach (var a in GearNodes()) SetLayers(a, want);
     }
 
@@ -174,6 +186,8 @@ public partial class AvatarBody : Node3D
     {
         if (ghost == Ghosted || mesh == null) return;
         Ghosted = ghost;
+        if (shadow!=null) shadow.Visible=!ghost;
+        if (athlete) mesh.MaterialOverride=ghost ? null : raceSuit;
         if (gear != null) foreach (var a in GearNodes()) a.Visible = !ghost;
         for (int i = 0; i < solidMats.Length; i++)
             if (solidMats[i] != null) mesh.SetSurfaceOverrideMaterial(i, ghost ? ghostMats[i] : solidMats[i]);

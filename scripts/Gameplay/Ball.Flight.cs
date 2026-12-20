@@ -505,7 +505,11 @@ public partial class Ball
     {
         float r = Radius;
         const string glb = "res://assets/models/props/balle.glb";
-        if (ResourceLoader.Exists(glb) && GD.Load(glb) is PackedScene ps)
+        if (Arena.Current?.Station == true)
+        {
+            bodyNode = Halle.Model(this,Kind==BallKind.Normal?"flux":"surcharge");
+        }
+        else if (ResourceLoader.Exists(glb) && GD.Load(glb) is PackedScene ps)
         {
             bodyNode = ps.Instantiate<Node3D>();
             AddChild(bodyNode);

@@ -85,7 +85,7 @@ public partial class Arena
                 AddBox(decorBody, post.min, post.max);
 
         // Passerelle : plaque en diagonale (sol niveau 2) et garde-corps.
-        if (Rooftop)
+        if (GroundCourt)
         {
             foreach (int i in new[] {-1,1})
             {
@@ -124,7 +124,7 @@ public partial class Arena
             Position = new Vector3(launcherPos.X, launcherHeight * 0.5f, launcherPos.Y),
         });
 
-        if (Rooftop) BuildRoof(); else BuildVisuals();
+        if (Station) Halle.Build(this); else if (Rooftop) BuildRoof(); else BuildVisuals();
 
         Vertical = new VerticalSystem { Name = "Vertical" };
         AddChild(Vertical);

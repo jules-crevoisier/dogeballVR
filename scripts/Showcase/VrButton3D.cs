@@ -28,7 +28,8 @@ public partial class VrButton3D : Area3D, IVrPressable
 
     MeshInstance3D? face;
     Label3D? label;
-    StandardMaterial3D? mat;
+    ShaderMaterial? mat;
+    Label3D? sub;
     double flashUntil;
 
     public override void _Ready()
@@ -36,19 +37,29 @@ public partial class VrButton3D : Area3D, IVrPressable
         CollisionLayer = BotLayers.Ui; CollisionMask = 0;
         Monitorable = true; Monitoring = false;
         AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(Size.X, Size.Y, 0.08f) } });
-        mat = new StandardMaterial3D
+        face = Panel(this,Size,Vector3.Zero,Tint,Id=="match"?2:1);
+        mat=(ShaderMaterial)face.MaterialOverride;
+        string[] lines=Text.Split('\n');
+        label = Halle.Mark(this,lines[0],new(0,lines.Length>1?.028f:0,.009f),0,Id=="match"?.076f:lines.Length>1?.053f:.038f,Colors.White);
+        if(lines.Length>1)
         {
-            AlbedoColor = new Color("1c304b"), EmissionEnabled = false, Emission = Tint, EmissionEnergyMultiplier = 0.35f,
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded
-        };
-        face = new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(Size.X, Size.Y, 0.03f) }, MaterialOverride = mat };
-        face.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
-        AddChild(face);
-        label = new Label3D { Text = Text, FontSize = 48, PixelSize = .00098f, Position = new Vector3(0, 0, 0.02f), Modulate = Colors.White, OutlineSize = 3, OutlineModulate = Colors.Black, Width = Size.X / .00098f };
-        AddChild(label);
-        AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(Size.X, .008f, .01f) },
-            Position = new(0, Size.Y / 2, .016f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = Tint } });
+            sub = new Label3D { Text=lines[1], FontSize=52, PixelSize=.00061f, OutlineSize=0, Position=new(0,-.055f,.01f) };
+            AddChild(sub);
+        }
+        Refresh();
+    }
+
+    public static MeshInstance3D Panel(Node3D root,Vector2 size,Vector3 pos,Color tint,int mode=0)
+    {
+        var mat=new ShaderMaterial { Shader=GD.Load<Shader>("res://shaders/console.gdshader") };
+        mat.SetShaderParameter("ink",new Color(mode==0?"0a121f":"203348"));
+        mat.SetShaderParameter("accent",tint);
+        mat.SetShaderParameter("ratio",size.X/size.Y);
+        mat.SetShaderParameter("mode",(float)mode);
+        var face=new MeshInstance3D { Mesh=new QuadMesh { Size=size }, Position=pos, MaterialOverride=mat,
+            CastShadow=GeometryInstance3D.ShadowCastingSetting.Off };
+        root.AddChild(face);
+        return face;
     }
 
     public void Hover(bool on)
@@ -74,8 +85,11 @@ public partial class VrButton3D : Area3D, IVrPressable
     {
         if (mat == null) return;
         bool flash = flashUntil > GameClock.Now;
-        mat.EmissionEnergyMultiplier = flash ? 2.2f : Hovered ? 1.3f : 0.35f;
-        mat.AlbedoColor = flash ? Tint : Hovered ? Tint.Darkened(0.45f) : new Color("1c304b");
-        if (face != null) face.Scale = Hovered ? new Vector3(1.06f, 1.06f, 1f) : Vector3.One;
+        bool focus=flash||Hovered;
+        mat.SetShaderParameter("active",focus?1f:0f);
+        var ink=new Color("071421");
+        if(label!=null) label.Modulate=focus||Id=="match"?ink:Colors.White;
+        if(sub!=null) sub.Modulate=focus||Id=="match"?ink:new Color("aeceed");
+        if(face!=null) face.Scale=focus?new Vector3(1.025f,1.05f,1):Vector3.One;
     }
 }

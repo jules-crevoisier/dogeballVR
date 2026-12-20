@@ -1,4 +1,4 @@
-# Dogeball VR EVA — Les Toits de Troyes
+# Dogeball VR EVA — Halle 10
 
 Dodgeball VR free-roam à 4 façon Knockout City : chaque joueur reste dans son quart de la salle EVA, et les 4 quarts sont
 superposés sur la même carte. Règles : `design/gdd/eva-vr-arene-partagee.md`. Architecture : `docs/ARCHITECTURE.md`.
@@ -9,7 +9,9 @@ superposés sur la même carte. Règles : `design/gdd/eva-vr-arene-partagee.md`.
 2. Casque en mode développeur, branché en USB : `adb install -r DogeballArene-quest.apk`.
 3. Lancer « Dogeball EVA Arène » dans Bibliothèque › Sources inconnues. Le lobby propose un entraînement et un match contre les bots.
 
-Les Toits de Troyes conserve les 15 × 8 m et la marge de 50 cm. Le centre est libre, avec quatre protections latérales et des bandes de rebond. La carte historique avec tours et tuyaux reste disponible avec `--classic`.
+La **Halle 10** conserve les 15 × 8 m et la marge de 50 cm. Le couloir central reste ouvert, deux tours coupent les diagonales et quatre protections basses permettent de tirer debout. Les couleurs, les numéros 01 et 02 et les repères A et B permettent de se situer. Le mode Test 2 m utilise sept postes spécifiques. Les cartes précédentes restent disponibles avec `--rooftop` et `--classic`.
+
+Les sources de modélisation, la reconstruction des fichiers Blender et les choix de rendu sont détaillés dans [la fiche Halle 10](tools/blender/halle/README.md).
 
 - **Pause** — clique le stick gauche ou appuie sur Menu. A reprend et Y revient au lobby en quittant la partie. Sur PC, P ouvre ou ferme la pause et L revient au lobby depuis la pause.
 - **Passe** — clique le stick droit avec une balle en main. Ton partenaire doit être libre et visible. Le trait vert signale une passe. Pour changer de main, serre la poignée libre à moins de 32 cm de l’autre main.

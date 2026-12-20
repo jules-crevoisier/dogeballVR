@@ -55,7 +55,7 @@ public partial class Main : Node3D
     {
         Arena = new Arena { Name = "Arena" };
         AddChild(Arena);
-        Arena.Build(Flags.Contains("classic") ? MapLayout.Load() : MapLayout.Load("res://maps/toits.json"));
+        Arena.Build(Flags.Contains("classic") ? MapLayout.Load() : MapLayout.Load(Flags.Contains("rooftop") ? "res://maps/toits.json" : "res://maps/halle10.json"));
         Lots.SetupEnvironment(this);
 
         string[] names = { "Toi", "Léa", "Max", "Inès" };

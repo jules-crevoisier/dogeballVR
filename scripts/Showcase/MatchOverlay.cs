@@ -25,14 +25,16 @@ public partial class MatchOverlay : Node3D
         ProcessMode=ProcessModeEnum.Always;
         current=this;
         AddChild(panel);
-        panel.AddChild(new MeshInstance3D {
-            Mesh=new QuadMesh { Size=new Vector2(1.74f,1.08f) }, Position=new(0,0,-1.57f),
-            MaterialOverride=new StandardMaterial3D { AlbedoColor=new Color(.025f,.055f,.14f,.96f),
-                Transparency=BaseMaterial3D.TransparencyEnum.Alpha, NoDepthTest=true, RenderPriority=105,
-                ShadingMode=BaseMaterial3D.ShadingModeEnum.Unshaded } });
-        Label(panel,"T R O Y E S     /     D O G E B A L L",0,.43f,.042f,Mint);
-        Label(panel,"PAUSE",0,.29f,.145f,Colors.White);
-        Label(panel,Main.VrActive?"A    REPRENDRE":"P    REPRENDRE",-.4f,.085f,.073f,Mint);
+        var acid=new Color("deff49");
+        var glass=VrButton3D.Panel(panel,new Vector2(1.74f,1.1f),new(0,0,-1.57f),acid);
+        var face=(ShaderMaterial)glass.MaterialOverride;
+        face.Shader=GD.Load<Shader>("res://shaders/pause.gdshader");
+        face.SetShaderParameter("accent",acid);
+        face.RenderPriority=105;
+        Label(panel,"T R O Y E S     /     H A L L E    1 0",0,.43f,.042f,acid);
+        var pause=Label(panel,"PAUSE",0,.294f,.129f,Colors.White);
+        pause.Font=GD.Load<Font>("res://assets/fonts/Anton-Regular.ttf");
+        Label(panel,Main.VrActive?"A    REPRENDRE":"P    REPRENDRE",-.4f,.085f,.073f,acid);
         Label(panel,Main.VrActive?"Y    LOBBY":"L    LOBBY",.4f,.085f,.073f,Gold);
         Label(panel,"CATCH    •    Serre la poignée au contact et garde la balle",0,-.074f,.047f,Colors.White);
         Label(panel,"PARADE    •    Frappe vers la balle, main ouverte",0,-.17f,.047f,Gold);

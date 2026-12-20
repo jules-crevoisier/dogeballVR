@@ -31,7 +31,7 @@ public sealed class MapQuery
         foreach (var t in layout.Terraces) Add(t, t.Height);
         foreach (var t in layout.Towers) Add(t, t.Height);
         // Le lanceur central est un petit pilier : on le contourne (rayon 0,3 m).
-        Solids.Add(new Box { MinX = layout.Launcher.Pos[0] - 0.3f, MaxX = layout.Launcher.Pos[0] + 0.3f, MinZ = layout.Launcher.Pos[1] - 0.3f, MaxZ = layout.Launcher.Pos[1] + 0.3f, Height = layout.Launcher.Height, Id = layout.Launcher.Id });
+        if (layout.Launcher.Height > 0) Solids.Add(new Box { MinX = layout.Launcher.Pos[0] - 0.3f, MaxX = layout.Launcher.Pos[0] + 0.3f, MinZ = layout.Launcher.Pos[1] - 0.3f, MaxZ = layout.Launcher.Pos[1] + 0.3f, Height = layout.Launcher.Height, Id = layout.Launcher.Id });
     }
 
     void Add(MapLayout.BoxT b, float height) =>
