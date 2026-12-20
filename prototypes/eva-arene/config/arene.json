@@ -191,7 +191,10 @@
     "EnemyCloserMargin": 1.5,
     "EnemyCloserPenalty": 3,
     "MateBallPenalty": 8,
-    "ReactionScale": 0.6
+    "ReactionScale": 0.6,
+      "CatchBonus": 0.35,
+      "CounterChance": 0.85,
+      "CounterDelay": 0.25
   },
   "Vitrine": {
     "Rounds": 3,

@@ -54,7 +54,8 @@ public sealed partial class BotDriver : IPlayerDriver
     Vector3 goal; bool hasGoal;
     List<Vector3> path = new();
     int pathIdx;
-    double nextThink, nextReplan;
+    double nextThink, nextReplan, counterSince = -1;
+    bool counterGo;
     Vector3 lastPathGoal = new(1e6f, 0, 1e6f);
     double actT0, holdFireUntil, cooldownUntil;
     float chargeWanted;
@@ -170,6 +171,14 @@ public sealed partial class BotDriver : IPlayerDriver
         if (holding && !wasHolding) passPlan = rng.NextDouble() < Tuning.C.Bots.PassChance * PassBias;
         wasHolding = holding;
 
+        if (!holding) counterSince = -1;
+        if (holding && P.CounterTarget != null && !P.CounterTarget.IsGhost && now <= P.CounterUntil)
+        {
+            // Contre : une attrape vient d'ouvrir la fenêtre ; on renvoie sur le lanceur étourdi (réaction + chance, pas de triche).
+            if (counterSince < 0) { counterSince = now; counterGo = rng.NextDouble() < Tuning.C.Bots.CounterChance; }
+            if (counterGo && now - counterSince >= Tuning.C.Bots.CounterDelay * (0.7 + 0.6 * rng.NextDouble()))
+            { cooldownUntil = 0; holdFireUntil = 0; BeginShot(P.CounterTarget, false, now); return; }
+        }
         if (holding)
         {
             var mate = Mate();

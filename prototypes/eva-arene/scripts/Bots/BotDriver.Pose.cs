@@ -171,7 +171,7 @@ public sealed partial class BotDriver
             var torso = p.Torso;
             var toBall = def.B.GlobalPosition - torso;
             var d = toBall.LengthSquared() > 1e-4f ? toBall.Normalized() : fwd;
-            var guard = torso + d * 0.42f; guard.Y = Mathf.Clamp(guard.Y, torso.Y - 0.2f, head.Y - 0.1f);
+            var guard = torso + d * 0.42f; { float gLo = torso.Y - 0.2f, gHi = Mathf.Max(gLo, head.Y - 0.1f); guard.Y = Mathf.Clamp(guard.Y, gLo, gHi); }   // accroupi : head.Y - 0.1 peut passer sous torso.Y - 0.2
             var side = new Vector3(-d.Z, 0, d.X).Normalized();
             bool closed = now >= def.CloseAt && now < def.ImpactAt + 0.25;
             if (def.TwoHands)

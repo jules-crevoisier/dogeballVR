@@ -81,7 +81,7 @@ public sealed partial class BotDriver
         if (seenAt > impactAt - 0.08) return;              // trop tard : le coup est pris
 
         bool canCatch = P.HandsActive && P.HeldBall == null && b.Kind == BallKind.Normal;
-        double pCatch = Mathf.Clamp(Tuning.C.Bots.CatchSuccessAtSkill1 * Skill, 0f, 1f);
+        double pCatch = Mathf.Clamp(Tuning.C.Bots.CatchSuccessAtSkill1 * Skill + Tuning.C.Bots.CatchBonus, 0f, 1f);
         double roll = rng.NextDouble();
         bool wantCatch = false, wantDodge = false, badCatch = false;
         if (canCatch && roll < pCatch) wantCatch = true;

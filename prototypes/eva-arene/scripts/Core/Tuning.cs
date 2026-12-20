@@ -161,6 +161,10 @@ public sealed class Tuning
         public float EnemyCloserMargin = 1.5f, EnemyCloserPenalty = 3f, MateBallPenalty = 8f;
         /// <summary>Lot live : facteur sur le temps de réaction à une balle lancée (le bot suit le verrou adverse, il anticipe).</summary>
         public float ReactionScale = 0.6f;
+        /// <summary>Lot live2 : bonus de probabilité d'attrape (ajouté à Skill x CatchSuccessAtSkill1) : l'attrape est le moment signature.</summary>
+        public float CatchBonus = 0.35f;
+        /// <summary>Lot live2 : probabilité de tenter le contre dès qu'une attrape ouvre la fenêtre, et délai de réaction (s) avant le geste.</summary>
+        public float CounterChance = 0.85f, CounterDelay = 0.25f;
     }
 
     /// <summary>Mode vitrine (1 humain + 3 bots) : format express et difficulté adaptative (le joueur gagne de justesse).</summary>
