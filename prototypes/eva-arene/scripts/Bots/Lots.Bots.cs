@@ -14,5 +14,9 @@ public static partial class Lots
 
     static partial void CreateAvatarImpl(Main m, Player p) => AvatarBody.Create(p);
 
-    static partial void SetupShowcaseImpl(Main m, ref bool startsMatch) => ShowcaseDirector.Setup(m, ref startsMatch);
+    static partial void SetupShowcaseImpl(Main m, ref bool startsMatch) 
+    {
+        ShowcaseDirector.Setup(m, ref startsMatch);
+        if (Main.Flags.Contains("stats")) m.AddChild(new MatchStats { Name = "Stats" });
+    }
 }
