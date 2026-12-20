@@ -38,8 +38,8 @@ public static partial class Lots
         env.FogEnabled = true;
         env.FogLightColor = new Color("e0d3c4");
         env.FogLightEnergy = 1f;
-        env.FogDensity = 0.007f;
-        env.FogSkyAffect = 0.15f;
+        env.FogDensity = 0.0045f;
+        env.FogSkyAffect = 0.0f;
         env.FogSunScatter = 0.35f;
         m.AddChild(new WorldEnvironment { Name = "Environnement", Environment = env });
 

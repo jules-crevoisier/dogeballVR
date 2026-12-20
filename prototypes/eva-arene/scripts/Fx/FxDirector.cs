@@ -241,14 +241,26 @@ public partial class FxDirector : Node3D
         BannerLog.Add(text);
         Player? h = HeadsetCam.Viewer ?? Main.Instance?.Human;
         if (h == null) foreach (var p in Player.All) if (p.IsHuman) { h = p; break; }
-        Vector3 pos;
-        if (h != null)
+        // Ancre = caméra active (casque XR, vue casque simulée, caméra TV) : le bandeau reste au centre de ce qu'on voit,
+        // à ~8° au-dessus de l'axe ; à défaut (tests sans rendu), le regard du joueur casque.
+        Vector3? Anchor()
         {
-            var g = h.Gaze; g.Y = 0;
-            g = g.LengthSquared() < 0.01f ? Vector3.Forward : g.Normalized();
-            pos = h.HeadPos + g * BannerDistance + Vector3.Up * up;
+            var cam = GetViewport()?.GetCamera3D();
+            if (cam != null && IsInstanceValid(cam))
+            {
+                var f = -cam.GlobalTransform.Basis.Z; f.Y = 0;
+                f = f.LengthSquared() < 0.01f ? Vector3.Forward : f.Normalized();
+                return cam.GlobalPosition + f * BannerDistance + Vector3.Up * up;
+            }
+            if (h != null && IsInstanceValid(h))
+            {
+                var g = h.Gaze; g.Y = 0;
+                g = g.LengthSquared() < 0.01f ? Vector3.Forward : g.Normalized();
+                return h.HeadPos + g * BannerDistance + Vector3.Up * up;
+            }
+            return null;
         }
-        else pos = new Vector3(0, 3.2f + up, 0);
+        Vector3 pos = Anchor() ?? new Vector3(0, 3.2f + up, 0);
         var n = Spawn(pos, seconds);
         var l = FxKit.MakeLabel(text, color, 96, 0.0042f * size, 28);   // ~30° de large à 3,5 m : lisible sans boucher un champ de 90°
         l.Billboard = BaseMaterial3D.BillboardModeEnum.Enabled;
@@ -261,13 +273,8 @@ public partial class FxDirector : Node3D
             float pop = k < 0.15f ? Mathf.Lerp(0.3f, 1.12f, k / 0.15f) : k < 0.25f ? Mathf.Lerp(1.12f, 1f, (k - 0.15f) / 0.1f) : 1f;
             nd.Scale = Vector3.One * pop;
             // Le bandeau suit la tête (avec retard) : posé dans le monde, le joueur qui avance après une attrape finissait le nez dedans.
-            if (h != null && IsInstanceValid(h))
-            {
-                var gz = h.Gaze; gz.Y = 0;
-                gz = gz.LengthSquared() < 0.01f ? Vector3.Forward : gz.Normalized();
-                var want = h.HeadPos + gz * BannerDistance + Vector3.Up * up;
-                nd.GlobalPosition = nd.GlobalPosition.Lerp(want, Mathf.Min(1f, 6f * (float)GetProcessDeltaTime()));
-            }
+            var want = Anchor();
+            if (want.HasValue) nd.GlobalPosition = nd.GlobalPosition.Lerp(want.Value, Mathf.Min(1f, 6f * (float)GetProcessDeltaTime()));
             float a = k > 0.7f ? 1f - (k - 0.7f) / 0.3f : 1f;
             l.Modulate = new Color(color, a);
             l.OutlineModulate = new Color(0.03f, 0.03f, 0.05f, a);

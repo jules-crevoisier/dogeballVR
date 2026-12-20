@@ -70,9 +70,12 @@ public partial class FxDirector
         foreach (var hp in Player.All)
             if (IsViewer(hp) && hp.HeadPos.DistanceTo(at) < ViewerNear)
             {
-                var d = hp.Gaze; d.Y = 0;   // devant le regard : sur le côté, le texte sortait du champ
+                // Devant la caméra active (sinon le regard) : sur le côté, le texte sortait du champ.
+                var cam = GetViewport()?.GetCamera3D();
+                var o = cam != null ? cam.GlobalPosition : hp.HeadPos;
+                var d = cam != null ? -cam.GlobalTransform.Basis.Z : hp.Gaze; d.Y = 0;
                 d = d.LengthSquared() < 0.01f ? Vector3.Forward : d.Normalized();
-                at = hp.HeadPos + d * ViewerNear + Vector3.Up * 0.4f;
+                at = o + d * ViewerNear + Vector3.Up * 0.4f;
                 size *= 0.6f;
                 break;
             }

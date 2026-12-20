@@ -142,11 +142,24 @@ public partial class AvatarBody : Node3D
         }
     }
 
+    uint appliedLayer;
+
     void ApplyLayers()
     {
         if (mesh == null || Subject == null) return;
-        mesh.Layers = Subject.IsHuman ? HumanOwnLayer : 1u;
+        // Joueur casque, ou joueur filmé par la vue casque simulée (qui change après un KO) : corps ET tenue sur la couche que sa caméra ne voit pas.
+        uint want = Subject.IsHuman || Subject == HeadsetCam.Viewer ? HumanOwnLayer : 1u;
         mesh.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+        if (want == appliedLayer) return;
+        appliedLayer = want;
+        mesh.Layers = want;
+        if (gear != null) SetLayers(gear, want);
+    }
+
+    static void SetLayers(Node n, uint layers)
+    {
+        if (n is VisualInstance3D vi) vi.Layers = layers;
+        foreach (var c in n.GetChildren()) SetLayers(c, layers);
     }
 
     void SetGhost(bool ghost)
