@@ -34,9 +34,10 @@ public partial class WatchHud : Node3D
 
     public override void _Ready()
     {
-        face = new Node3D { Name = "Face" };
+        face = new Node3D { Name = "Face", Scale = Vector3.One * 1.5f };   // montre plus grosse (lisibilité)
         AddChild(face);
-        var panel = new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(0.11f, 0.075f) }, MaterialOverride = FxKit.Flat(new Color(0.04f, 0.04f, 0.06f, 0.85f), true), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        face.AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(0.118f, 0.082f) }, Position = new Vector3(0, 0, -0.001f), MaterialOverride = FxKit.Flat(FxKit.Lime), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        var panel = new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(0.11f, 0.075f) }, MaterialOverride = FxKit.Flat(new Color(0.01f, 0.01f, 0.02f, 1f), false), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         face.AddChild(panel);
         for (int i = 0; i < Hearts.Length; i++)
         {
@@ -44,7 +45,7 @@ public partial class WatchHud : Node3D
             Hearts[i] = new MeshInstance3D { Mesh = FxKit.Heart(), MaterialOverride = heartMats[i], Scale = Vector3.One * 0.0085f, Position = new Vector3(-0.036f + i * 0.02f, 0.024f, 0.002f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
             face.AddChild(Hearts[i]);
         }
-        catchMat = FxKit.Ring(FxKit.Lime, 1f, 0.7f, 0f, false, false, false);
+        catchMat = FxKit.Ring(FxKit.Lime, 1f, 0.5f, 0f, false, false, false);
         catchRing = new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(0.034f, 0.034f) }, MaterialOverride = catchMat, Position = new Vector3(0.037f, 0.01f, 0.003f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         face.AddChild(catchRing);
         TimeLabel = Lbl("2:00", FxKit.Lime, 0.0005f, new Vector3(-0.012f, 0.003f, 0.004f));
@@ -56,7 +57,7 @@ public partial class WatchHud : Node3D
 
     Label3D Lbl(string text, Color c, float px, Vector3 pos)
     {
-        var l = FxKit.MakeLabel(text, c, 64, px, 8);
+        var l = FxKit.MakeLabel(text, c, 64, px * 1.15f, 16);
         l.Position = pos;
         face.AddChild(l);
         return l;

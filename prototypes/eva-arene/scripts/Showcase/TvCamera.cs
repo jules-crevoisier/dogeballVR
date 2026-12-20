@@ -5,7 +5,7 @@ using Godot;
 namespace EvaArene;
 
 /// <summary>Plans de la réalisation automatique.</summary>
-public enum TvShot { Wide, FollowBall, Thrower, Receiver, Catwalk }
+public enum TvShot { Wide, FollowBall, Thrower, Receiver, Catwalk, Overview }
 
 /// <summary>
 /// Caméra TV : réalisation automatique avec coupes franches (aucun travelling entre deux plans) : plan large en hauteur,
@@ -27,14 +27,14 @@ public partial class TvCamera : Node3D
     Ball? followBall;
     Player? subject2;
     Vector3 camPos, lookAt;
-    int wideIdx;
+    int wideIdx, shotCount;
     MapQuery? map;
 
     // Positions de plan large : au-dessus de la carte, à l'intérieur du décor de fond.
     // Réalisation (visuel, pas règle de jeu) : champ serré 25-40°, plans tenus 3-6 s, marge contre les modèles.
-    const float FovMin = 25f, FovMax = 40f, HoldMin = 3f, HoldMax = 6f, Margin = 0.7f;
+    const float FovMin = 55f, FovMax = 65f, HoldMin = 3f, HoldMax = 6f, Margin = 1.0f, ForegroundClear = 3.2f;
     Vector3 focusNow;
-    float fovWanted = 32f, occludedFor;
+    float fovWanted = 60f, occludedFor;
     double lastReframe;
     Player? primary;
 
@@ -150,6 +150,22 @@ public partial class TvCamera : Node3D
         return sp.IntersectRay(q).Count == 0 && !Map.SegmentBlocked(pos, target);
     }
 
+    /// <summary>Faux si un collider Decor se trouve dans les premiers mètres du champ (trois rayons : axe, gauche, droite).</summary>
+    bool ForegroundClear3(Vector3 pos, Vector3 axis)
+    {
+        var sp = Space;
+        if (sp == null) return true;
+        var side = axis.Cross(Vector3.Up);
+        if (side.LengthSquared() < 1e-4f) return true;
+        side = side.Normalized();
+        foreach (float o in new[] { 0f, -0.45f, 0.45f })
+        {
+            var to = pos + (axis + side * o).Normalized() * ForegroundClear;
+            if (sp.IntersectRay(PhysicsRayQueryParameters3D.Create(pos, to, Layers.Decor)).Count > 0) return false;
+        }
+        return true;
+    }
+
     Ball? ActiveBall()
     {
         Ball? best = null;
@@ -204,6 +220,7 @@ public partial class TvCamera : Node3D
         var focus = Centroid(keys);
         if (!Sees(pos, keys[0])) return -1f;                       // sujet principal : jamais masqué
         var axis = (focus - pos).Normalized();
+        if (!ForegroundClear3(pos, axis)) return -1f;               // pas de toit d'étal, de bâche ni de barreaux devant l'objectif
         float maxAng = 0.05f;
         foreach (var k in keys) maxAng = Mathf.Max(maxAng, axis.AngleTo((k - pos).Normalized()));
         fov = Mathf.Clamp(Mathf.RadToDeg(maxAng) * 2f * 1.7f, FovMin, FovMax);
@@ -215,7 +232,10 @@ public partial class TvCamera : Node3D
             if (inFrame && (i == 0 || Sees(pos, keys[i]))) { score += 10f; shown++; }
         }
         if (shown < Mathf.Min(minShown, keys.Count)) return -1f;
-        score += 6f * Mathf.Min(1f, 1f / Mathf.Max(0.5f, (focus - pos).Length() * 0.12f));   // préfère un peu plus près
+        // plongée : 30-45° idéal (on voit le sol et les deux joueurs), pas de plan à ras de terre
+        float pitch = Mathf.RadToDeg(Mathf.Asin(Mathf.Clamp((pos.Y - focus.Y) / Mathf.Max(0.1f, (focus - pos).Length()), -1f, 1f)));
+        score += pitch >= 30f && pitch <= 45f ? 8f : pitch >= 20f ? 4f : 0f;
+        score += 4f * Mathf.Min(1f, 4f / Mathf.Max(0.5f, (focus - pos).Length()));
         return score;
     }
 
@@ -264,36 +284,43 @@ public partial class TvCamera : Node3D
             case TvShot.Wide:   // hauteur d'homme à légère plongée, 4-8 m de l'action
             {
                 // Cap : autour de l'action, on évite le côté du décor de fond le plus proche (candidats sur tout le cercle).
-                var cands = Ring(focus, Vector3.Right, Mathf.Pi, 4.5f, 8f, 1.8f, 3.0f, 28, 0f);
+                var cands = Ring(focus, Vector3.Right, Mathf.Pi, 6f, 10f, 5.0f, 7.0f, 36, 0f);
                 if (Compose(cands, keysBuf) || Compose(cands, keysBuf, 1)) return true;
                 foreach (var spot in WideSpots) if (Free(spot) && Sees(spot, focus)) { fovWanted = FovMax; Camera.Fov = FovMax; Apply(spot, focus); return true; }
                 return false;
             }
             case TvShot.Catwalk:   // plongée plus haute (≈ 45°)
             {
-                var cands = Ring(focus, Vector3.Right, Mathf.Pi, 5f, 8.5f, 3.6f, 5.2f, 28, 0f);
+                var cands = Ring(focus, Vector3.Right, Mathf.Pi, 6f, 9f, 5.5f, 7.0f, 36, 0f);
                 return Compose(cands, keysBuf);
+            }
+            case TvShot.Overview:   // plan d'ensemble en trois quarts, toute la carte au cadre
+            {
+                var cands = Ring(new Vector3(0, 0, 0), Vector3.Right, Mathf.Pi, 7f, 11f, 6f, 7.5f, 40, 0f);
+                foreach (var sp0 in WideSpots) cands.Add(sp0 + Vector3.Up * 1.0f);
+                if (Compose(cands, keysBuf, 1)) { fovWanted = FovMax; Camera.Fov = FovMax; return true; }
+                return false;
             }
             case TvShot.Thrower:   // par-dessus l'épaule du lanceur, vers sa cible
             {
                 if (subject == null) return false;
                 var toward = subject2 != null ? subject2.Torso - subject.Torso : subject.Gaze;
-                var cands = Ring(subject.Torso, -toward, 1.2f, 2.8f, 4.2f, 1.7f, 2.4f, 24, subject.FloorY);
+                var cands = Ring(subject.Torso, -toward, 1.2f, 4.0f, 6.0f, 3.2f, 4.6f, 32, subject.FloorY);
                 return Compose(cands, keysBuf);
             }
             case TvShot.Receiver:   // de trois quarts face au receveur, côté lanceur : on voit le visage et la balle arriver
             {
                 if (subject == null) return false;
                 var toward = subject2 != null ? subject2.Torso - subject.Torso : Vector3.Right;
-                var cands = Ring(subject.Torso, toward, 1.0f, 3.0f, 4.5f, 1.5f, 2.3f, 24, subject.FloorY);
+                var cands = Ring(subject.Torso, toward, 1.0f, 4.5f, 6.5f, 3.2f, 4.8f, 32, subject.FloorY);
                 return Compose(cands, keysBuf);
             }
             case TvShot.FollowBall:   // derrière et au-dessus de la balle, balle et cible au cadre
             {
                 if (followBall == null || !IsInstanceValid(followBall)) return false;
                 var v = followBall.Velocity; v.Y = 0;
-                var cands = Ring(followBall.GlobalPosition, -v, 0.8f, 3.5f, 6f, 1.0f, 2.2f, 24, 0f);
-                for (int i = 0; i < cands.Count; i++) cands[i] = new Vector3(cands[i].X, Mathf.Max(cands[i].Y, 1.7f), cands[i].Z);
+                var cands = Ring(followBall.GlobalPosition, -v, 0.8f, 5f, 8f, 3.2f, 5.0f, 32, 0f);
+                for (int i = 0; i < cands.Count; i++) cands[i] = new Vector3(cands[i].X, Mathf.Max(cands[i].Y, 3.2f), cands[i].Z);
                 return Compose(cands, keysBuf);
             }
         }
@@ -321,6 +348,7 @@ public partial class TvCamera : Node3D
         Player? holder = null;
         foreach (var b in Ball.All) if (IsInstanceValid(b) && b.State == BallState.Held && b.Holder != null && !b.Holder.IsGhost) { holder = b.Holder; break; }
         double r = rng.NextDouble();
+        if (++shotCount % 4 == 0 && Shot != TvShot.Overview) return TvShot.Overview;   // plan d'ensemble régulier
         TvShot next = r < 0.5 ? TvShot.Wide : r < 0.8 && holder != null ? TvShot.Thrower : TvShot.Catwalk;
         if (next == Shot) next = Shot == TvShot.Wide ? TvShot.Catwalk : TvShot.Wide;
         if (next == TvShot.Thrower && holder != null)
@@ -365,7 +393,7 @@ public partial class TvCamera : Node3D
             else occludedFor = 0f;
             float ang = 0.05f; var axis = (focusNow - GlobalPosition).Normalized();
             foreach (var k in keysBuf) ang = Mathf.Max(ang, axis.AngleTo((k - GlobalPosition).Normalized()));
-            fovWanted = Mathf.Clamp(Mathf.RadToDeg(ang) * 3.4f, FovMin, FovMax);
+            fovWanted = Mathf.Clamp(Mathf.RadToDeg(ang) * 2.4f, FovMin, FovMax);
             float punch = now < punchUntil ? Tuning.C.Tv.PunchZoom : 1f;   // zoom bref sur contre / KO
             Camera.Fov = Mathf.Lerp(Camera.Fov, fovWanted * punch, 1f - Mathf.Exp(-dt * (punch < 1f ? 9f : 3f)));
         }
