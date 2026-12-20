@@ -82,6 +82,7 @@ public sealed class BotGripWindowTest : IAreneTest
             yield return null;
             if (releasedAt >= 0 && gripAt < 0 && (def.Grip[0] || def.Grip[1])) gripAt = GameClock.Now;
         }
+        GD.Print($"[AreneTest] DBG kind={dd.Defense.Kind} rel={releasedAt} grip={gripAt} {dd.Describe()} {sd.Describe()} seen={dd.Defense.SeenAt} imp={dd.Defense.ImpactAt} now={GameClock.Now}");
         t.Check(releasedAt >= 0, "le tireur lance");
         t.Check(gripAt >= releasedAt, "le défenseur serre le grip après le lancer");
         t.Check(gripAt < 0 || gripAt - releasedAt <= 2.0, "grip dans le temps de vol");
