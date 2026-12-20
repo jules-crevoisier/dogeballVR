@@ -29,11 +29,11 @@ public partial class Scoreboard : Node3D
             var team = (Team)i;
             float sx = i == 0 ? -2.14f : 2.14f;
             AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(0.12f, 2f) }, Position = new Vector3(sx, 0, 0.01f), MaterialOverride = FxKit.Flat(TeamColors.Of(team)), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
-            Names[i] = Put(TeamColors.Name(team), TeamColors.Of(team), 64, 0.005f, new Vector3(i == 0 ? -1.3f : 1.3f, 0.45f, 0.02f));
-            Wins[i] = Put("0", TeamColors.Of(team), 120, 0.0075f, new Vector3(i == 0 ? -1.3f : 1.3f, -0.2f, 0.02f));
+            Names[i] = Put(TeamColors.Name(team), TeamColors.Of(team), 64, 0.0038f, new Vector3(i == 0 ? -1.62f : 1.62f, 0.5f, 0.02f));
+            Wins[i] = Put("0", TeamColors.Of(team), 120, 0.0075f, new Vector3(i == 0 ? -1.62f : 1.62f, -0.15f, 0.02f));
         }
-        Title = Put("DOGEBALL EVA", FxKit.Lime, 64, 0.006f, new Vector3(0, 0.82f, 0.02f));
-        RoundLabel = Put("MANCHE 1", FxKit.Neutral, 64, 0.005f, new Vector3(0, 0.48f, 0.02f));
+        Title = Put("DOGEBALL EVA", FxKit.Lime, 64, 0.0048f, new Vector3(0, 0.88f, 0.02f));
+        RoundLabel = Put("MANCHE 1", FxKit.Neutral, 64, 0.0038f, new Vector3(0, 0.45f, 0.02f));
         TimeLabel = Put("2:00", FxKit.Lime, 96, 0.007f, new Vector3(0, 0.0f, 0.02f));
         InfoLabel = Put("", FxKit.Neutral, 64, 0.0026f, new Vector3(0, -0.8f, 0.02f));
     }
