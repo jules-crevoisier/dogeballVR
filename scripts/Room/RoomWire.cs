@@ -9,7 +9,7 @@ namespace EvaArene;
 /// <summary>Une connexion TCP locale par joueur, transport ordonné, sans désérialisation d'objets.</summary>
 internal sealed class RoomWire : IDisposable
 {
-    internal const int Port = 39710, Protocol = 0x44425601;
+    internal const int Port = 39710, Protocol = 0x44425602;
     readonly TcpClient client;
     readonly byte[] received = new byte[8192];
     readonly MemoryStream output = new(2048);

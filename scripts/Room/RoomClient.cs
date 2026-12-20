@@ -89,6 +89,9 @@ public partial class RoomClient : Node
             bool blocked = r.ReadBoolean();
             if (blocked != p.LockBlocked) { p.LockBlocked = blocked; GameEvents.RaiseLockBlocked(p, blocked); }
             p.CatchReady01 = r.ReadSingle();
+            p.RemoteCharge = r.ReadByte() / 255f;
+            p.RemoteHuman = r.ReadBoolean();
+            p.CounterTarget = ReadPlayer(r);
             p.HeldBall = null;
         }
         int count = r.ReadByte();
@@ -125,6 +128,7 @@ public partial class RoomClient : Node
             {
                 b.ThrownAt = GameClock.Now; b.ThrowOrigin = pos;
                 GameEvents.RaiseBallThrown(b, b.LastThrower, b.Target, b.Tier, b.IsPass, b.IsCounter);
+                if (b.LastThrower == Game.Human && b.IsPass) MatchOverlay.Message("PASSE  ››", ArenaUi.Lime);
             }
         }
         removed.Clear();
@@ -136,6 +140,7 @@ public partial class RoomClient : Node
             byte type = r.ReadByte();
             var who = ReadPlayer(r); var from = ReadPlayer(r);
             ulong id = r.ReadUInt64();
+            if (type == 6 && who == Game.Human) MatchOverlay.Message("PASSE IMPOSSIBLE", ArenaUi.Orange);
             if (who == null || !balls.TryGetValue(id, out var b)) continue;
             if (type <= 2) GameEvents.RaiseCaught(who, from, b, type == 1, type == 2);
             else if (type == 3) GameEvents.RaiseParried(who, b);

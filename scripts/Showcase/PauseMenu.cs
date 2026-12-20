@@ -76,11 +76,11 @@ public partial class PauseMenu : Node3D
         if (RoomClient.Current != null) mode.Text = "Le match continue dans la salle.";
         launch.Text = !Main.VrActive ? "Maintiens puis relâche le clic gauche." :
             Main.Salon && !ShowcaseSettings.Physical ? "Maintiens puis relâche la gâchette." : "Vise, avance la main et relâche la poignée.";
-        pass.Text = Main.VrActive ? "Balle en main, clique sur le stick droit." : "Vise ton partenaire et lance.";
+        pass.Text = Main.VrActive ? "Balle en main, appuie sur A." : "Vise ton partenaire et lance.";
         move.Text = !Main.VrActive ? "ZQSD ou WASD et souris" :
-            tutorial ? "Y pour refaire, A pour passer l’exercice." :
+            tutorial ? "Y pour refaire. A pour sauter, sauf à la passe." :
             !Main.Salon ? "Marche dans l’arène." :
-            ShowcaseSettings.Compact ? "X avance, Y recule, A revient au départ." : "Maintiens X, vise le sol et relâche.";
+            ShowcaseSettings.Compact ? "X avance, Y recule. A à vide pour revenir." : "Maintiens X, vise le sol et relâche.";
     }
 
     public void Close()

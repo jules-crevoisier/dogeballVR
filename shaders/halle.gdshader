@@ -11,11 +11,13 @@ varying vec3 world;
 varying vec3 n;
 varying vec3 surface;
 varying float lamp;
+varying float lens;
 
 void vertex() {
     world = (MODEL_MATRIX * vec4(VERTEX,1.)).xyz;
     n = normalize(MODEL_NORMAL_MATRIX * NORMAL);
     surface = COLOR.rgb;
+    lens = suit && COLOR.r > .9 && COLOR.b > .9 && COLOR.g < .025 ? 1. : 0.;
     lamp = 1.-step(.25,COLOR.a);
     if(suit && COLOR.g > .53 && COLOR.r < .04 && COLOR.b < .09) surface=club;
 }
@@ -37,8 +39,15 @@ void fragment() {
             float d=length(CAMERA_POSITION_WORLD-world);
             if(fract(52.982*fract(dot(FRAGCOORD.xy,vec2(.06711,.005837))))>smoothstep(.24,.58,d)) discard;
         }
-        paint+=vec3(.21,.56,.75)*f*f+vec3(.64,.56,.45)*strip*strip*.33;
-        paint+=surface*.48;
+        paint+=vec3(.14,.28,.39)*f*f + vec3(.6,.65,.79)*strip*strip*.13;
+        paint+=surface*.24;
+        if(lens>.5){
+            float glass = smoothstep(-.25,.84,R.y);
+            float bar = smoothstep(.83,.96,abs(dot(R,normalize(vec3(-.5,.4,.7)))));
+            float glint=1.-smoothstep(.0,.08,abs(R.y-.33));
+            paint = mix(vec3(.006,.013,.027), mix(club,vec3(.22,.62,.98),.65),glass*.78);
+            paint += vec3(.52,.79,1.)*(glint*.48+bar*.22+f*.23);
+        }
     }else{
         vec3 endLight=mix(vec3(1.,.125,.025),vec3(.01,.43,1.),step(0.,world.x));
         float spill=smoothstep(3.,11.,abs(world.x));

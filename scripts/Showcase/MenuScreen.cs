@@ -61,7 +61,8 @@ public partial class MenuScreen : Node3D
             l.OutlineModulate = ArenaUi.Ink;
         }
         ShowSettings(false);
-        if (Main.Args.ContainsKey("join")) OpenRoom();
+        if (Main.Args.ContainsKey("join") || (Main.VrActive && FileAccess.FileExists("user://salle-wifi.once") &&
+            DirAccess.RemoveAbsolute(ProjectSettings.GlobalizePath("user://salle-wifi.once")) == Error.Ok)) OpenRoom();
         // Démarrage groupé facultatif par le régisseur USB. Une seule connexion, uniquement vers la boucle locale.
         if (Main.VrActive && FileAccess.FileExists("user://salle-usb.once") &&
             DirAccess.RemoveAbsolute(ProjectSettings.GlobalizePath("user://salle-usb.once")) == Error.Ok)

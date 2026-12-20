@@ -5,9 +5,11 @@ public partial class MatchOverlay : Node3D
 {
     internal Player Viewer = null!;
     static MatchOverlay? current;
+    internal static bool HasLocalView => current != null;
     public static bool BlockShortcuts { get; private set; }
     readonly PauseMenu panel = new() { Name = "MenuPause", Visible = false };
     Label3D toast=null!, warning=null!;
+    readonly AimDisplay aim = new() { Name = "Visée" };
     bool paused, down, held, leaving;
     double until;
     static readonly Color Mint=new("64ffdc"), Gold=new("ffbc39");
@@ -26,6 +28,7 @@ public partial class MatchOverlay : Node3D
         ProcessMode=ProcessModeEnum.Always;
         current=this;
         AddChild(panel);
+        AddChild(aim);
         toast=Label(this,"",0,-.32f,.074f,Mint);
         warning=Label(this,"",0,0,.082f,Gold);
         toast.Visible=warning.Visible=false;
@@ -105,6 +108,9 @@ public partial class MatchOverlay : Node3D
         held = resume || lobby || help;
         if (!paused && !held) BlockShortcuts = false;
         warning.Visible=toast.Visible=false;
+        aim.Visible = !paused && ShowcaseDirector.Instance?.Menu == null && Viewer.IsHuman &&
+            (ShowcaseDirector.Instance?.Tuto != null || MatchDirector.Current?.Phase is MatchPhase.Playing or MatchPhase.Overtime);
+        if (aim.Visible) aim.Refresh(Viewer, cam);
         if(paused || ShowcaseDirector.Instance?.Menu!=null) return;
         if(GameClock.Now<until && ShowcaseDirector.Instance?.Tuto == null)
         {

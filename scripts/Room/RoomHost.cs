@@ -13,6 +13,7 @@ public partial class RoomHost : Node
 {
     internal Main Game = null!;
     TcpListener? server;
+    RoomDiscovery? discovery;
     readonly List<Seat> peers = new();
     readonly int[] order = { 0, 2, 1, 3 };
     readonly List<(byte type, Player who, Player? from, ulong ball)> events = new();
@@ -36,7 +37,8 @@ public partial class RoomHost : Node
         internal readonly RoomWire Wire;
         internal Player? Player;
         internal bool Ready;
-        internal Seat(RoomWire wire) { Wire = wire; }
+        readonly RoomHost host;
+        internal Seat(RoomHost owner, RoomWire wire) { host = owner; Wire = wire; }
         Transform3D head, left, right;
         byte buttons;
         bool pass;
@@ -77,7 +79,7 @@ public partial class RoomHost : Node
                 Time.GetTicksMsec() - Wire.LastRx < 350;
             p.SetButtons(active && p.HandTracked[0] && (buttons & 1) != 0, active && p.HandTracked[1] && (buttons & 2) != 0,
                 active && (buttons & 4) != 0, active && (buttons & 8) != 0);
-            if (active && pass) p.PassToMate();
+            if (active && pass && !p.PassToMate()) host.events.Add((6,p,null,0));
             if (active && release >= 0 && p.HandTracked[release] && p.HeldBall is { } ball &&
                 (int)p.HeldHand == release && !p.TryHandOff((HandSide)(1 - release)))
             {
@@ -113,10 +115,15 @@ public partial class RoomHost : Node
         try
         {
             pin = System.Security.Cryptography.RandomNumberGenerator.GetInt32(1000, 10000);
-            address = lan ? string.Join("  ", Dns.GetHostAddresses(Dns.GetHostName()).Where(a => RoomWire.Private(a) &&
-                !IPAddress.IsLoopback(a))) + $"   CODE {pin}" : "USB";
+            address = lan ? $"CODE   {pin}     /     " + string.Join("   ", Dns.GetHostAddresses(Dns.GetHostName()).Where(a =>
+                RoomWire.Private(a) && !IPAddress.IsLoopback(a)).OrderByDescending(a => a.GetAddressBytes()[0] == 192)) : "USB";
             server = new TcpListener(lan ? IPAddress.Any : IPAddress.Loopback, RoomWire.Port);
             server.Start(8);
+            if (lan)
+            {
+                try { discovery = new RoomDiscovery(true); }
+                catch (Exception e) { GD.PushWarning("[Salle] Découverte indisponible : " + e.Message); }
+            }
             GD.Print("[Salle] PC en attente sur le port ", RoomWire.Port);
         }
         catch (SocketException e)
@@ -164,6 +171,7 @@ public partial class RoomHost : Node
         GameEvents.Parried -= Parry;
         GameEvents.Hit -= Hit;
         GameEvents.BallPicked -= Pick;
+        discovery?.Dispose();
         server?.Stop();
         foreach (var peer in peers) peer.Wire.Dispose();
         peers.Clear();
@@ -172,11 +180,12 @@ public partial class RoomHost : Node
     public override void _PhysicsProcess(double delta)
     {
         if (server == null || Game.Match == null) return;
+        discovery?.Poll();
         if (server.Pending())
         {
             var tcp = server.AcceptTcpClient();
             if (peers.Count < 8 && tcp.Client.RemoteEndPoint is IPEndPoint ep && RoomWire.Private(ep.Address))
-                peers.Add(new Seat(new RoomWire(tcp)));
+                peers.Add(new Seat(this, new RoomWire(tcp)));
             else tcp.Dispose();
         }
         for (int i = peers.Count - 1; i >= 0; i--)
@@ -245,6 +254,9 @@ public partial class RoomHost : Node
             w.Write((byte)p.Hearts); w.Write((byte)p.Position); w.Write((byte)p.HandsState);
             w.Write(p.Armed); w.Write((byte)p.ChargeTier); w.Write((sbyte)(p.LockTarget?.Id ?? -1)); w.Write(p.LockBlocked);
             w.Write(p.CatchReady01);
+            w.Write((byte)Mathf.RoundToInt(p.Charge01 * 255));
+            w.Write(p.IsHuman);
+            w.Write((sbyte)(p.CounterTarget?.Id ?? -1));
         }
         int n = 0;
         foreach (var b in Ball.All) if (!b.IsQueuedForDeletion()) n++;

@@ -56,6 +56,8 @@ public partial class PcDriver : Node, IPlayerDriver
         Pitch = Mathf.Clamp(Pitch + dPitch, -m, m);
     }
 
+    bool wasPass;
+
     void ReadReal()
     {
         if (ShowcaseDirector.Instance?.Menu != null)
@@ -104,6 +106,13 @@ public partial class PcDriver : Node, IPlayerDriver
         var gaze = -headBasis.Z;
         if (GripHeld) { rh = headPos + gaze * c.CatchReach + new Vector3(0, -0.2f, 0) + right * 0.1f; left = headPos + gaze * c.CatchReach + new Vector3(0, -0.2f, 0) - right * 0.1f; }
 
+        bool pass = Input.IsKeyPressed(Key.F);
+        if (pass && !wasPass && p.HeldBall != null && ShowcaseDirector.Instance?.Tuto == null)
+        {
+            if (RoomClient.Current is { } room) room.Pass();
+            else p.PassToMate();
+        }
+        wasPass = pass;
         bool parry = Input.IsKeyPressed(Key.Space);
         if (!previousParry && parry && !GripHeld && p.HeldBall == null) parryTime = .32f;
         previousParry = parry;

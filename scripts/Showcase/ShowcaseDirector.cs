@@ -78,7 +78,12 @@ public partial class ShowcaseDirector : Node
         var human = Game.Human;
         foreach (var b in Bots())
         {
-            if (!vitrine) { b.SkillOverride = Tuning.C.Vitrine.SpectacleSkill; b.PassBias = 1f; continue; }
+            if (!vitrine)
+            {
+                b.SkillOverride = RoomHost.Wanted ? Tuning.C.Vitrine.StartSkill : Tuning.C.Vitrine.SpectacleSkill;
+                b.PassBias = RoomHost.Wanted ? .45f : 1f;
+                continue;
+            }
             bool mate = human != null && b.P.Team == human.Team;
             b.SkillOverride = mate ? Tuning.C.Vitrine.MateSkill : Tuning.C.Vitrine.StartSkill;
             b.PassBias = mate ? 1.5f : 0.4f;      // le coéquipier de l'humain fait des passes
@@ -90,7 +95,7 @@ public partial class ShowcaseDirector : Node
     public void BeginVitrine()
     {
         CloseMenu();
-        if (ShowcaseSettings.Compact && VrRig.Current is { } rig && Game.Human is { } human)
+        if (Main.Salon && VrRig.Current is { } rig && Game.Human is { } human)
         {
             var local = rig.HeadLocal;
             PlayArea.Calibrate(local.Origin, -local.Basis.Z, Calibration.MarkOf(human), Vector3.Right);

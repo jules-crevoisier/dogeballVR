@@ -18,6 +18,7 @@ public partial class Ball
 
     // --- vol ---
     float cmdSpeed;
+    bool homeShot;
     internal float Bend;
     Vector3 bendSide;
     float bendLength;
@@ -48,6 +49,7 @@ public partial class Ball
         var aim = target.Torso + Vector3.Up * Tuning.C.Throw.AimAboveTorso;
         float t = aim.DistanceTo(from) / Mathf.Max(speed, 1f);
         var hv = target.HeadVelocity; hv.Y = 0;
+        hv = hv.LimitLength(3.2f);
         return aim + hv * t;
     }
 
@@ -55,8 +57,9 @@ public partial class Ball
     {
         targetWasOutAtThrow = Target != null && Target.Position is PositionState.OutOfPlay or PositionState.OutOfZone;
         Bend = 0;
+        homeShot = LastThrower?.Assisted == true && !IsPass;
         cmdSpeed = speed; guidedPass = guided; losLost = 0; decorBounces = 0; ballistic = false; resting = false; passElapsed = 0;
-        var hv = Target != null ? Target.HeadVelocity : Vector3.Zero; hv.Y = 0; targetVelSmooth = hv;
+        var hv = Target != null ? Target.HeadVelocity : Vector3.Zero; hv.Y = 0; targetVelSmooth = hv.LimitLength(3.2f);
         if (guided && Target != null)
         {
             var T = Tuning.C.Throw;
@@ -246,7 +249,7 @@ public partial class Ball
         else losLost = 0f;
 
         var rawV = tgt.HeadVelocity; rawV.Y = 0;
-        targetVelSmooth = targetVelSmooth.Lerp(rawV, 1f - Mathf.Exp(-dt / Mathf.Max(T.TargetVelSmoothing, 1e-3f)));
+        targetVelSmooth = targetVelSmooth.Lerp(rawV.LimitLength(3.2f), 1f - Mathf.Exp(-dt / Mathf.Max(T.TargetVelSmoothing, 1e-3f)));
 
         var toAim = aim - pos;
         float dRest = toAim.Length();
@@ -255,7 +258,7 @@ public partial class Ball
 
         // vitesse : F3 en vol, la cible qui fonce sur le lanceur ne raccourcit pas le vol sous t_min
         float speed = cmdSpeed;
-        if (!IsCounter)
+        if (!IsCounter && !homeShot)
         {
             float tau = Mathf.Max(T.TMin - (float)(Now - ThrownAt), dt);
             var away = toAim.LengthSquared() > 1e-6f ? -toAim.Normalized() : Vector3.Zero;
@@ -425,7 +428,7 @@ public partial class Ball
 
         // 2. touches du corps : capsule tête → bassin (+ rayon de balle), passes inoffensives
         if (IsPass || thrower == null && Kind != BallKind.Bomb) return false;
-        if (!IsCounter && ThrowOrigin.DistanceTo(b) < T.IntangibleFirst) return false;     // intangible sur le premier 1,2 m
+        if (!IsCounter && ThrowOrigin.DistanceTo(b) < (homeShot ? .24f : T.IntangibleFirst)) return false;     // intangible sur le premier 1,2 m
         float reach = D.BodyRadius + Radius;
         Player? hit = null; float hitS = float.MaxValue;
         bool onlyTarget = Target != null && Target.Torso.DistanceTo(b) < D.TargetOnlyNear;

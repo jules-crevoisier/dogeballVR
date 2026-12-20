@@ -352,7 +352,7 @@ public partial class FxDirector : Node3D
         // Cercles de verrou
         foreach (var p in Player.All)
         {
-            bool want = (p.IsHuman || ShowAllLocks) && p.LockTarget != null && IsInstanceValid(p.LockTarget);
+            bool want = (ShowAllLocks || (p.IsHuman && !RoomHost.Wanted && !MatchOverlay.HasLocalView)) && p.LockTarget != null && IsInstanceValid(p.LockTarget);
             locks.TryGetValue(p, out var lv);
             if (!want) { if (lv != null) lv.Node.Visible = false; continue; }
             if (lv == null)

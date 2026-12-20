@@ -55,8 +55,8 @@ public partial class TutorialRunner : Node3D
             mark + forward * Tuning.C.Tuto.TargetDistance + Vector3.Up * dummy.StandingHeight);
         teachingPose = pose;
         var hand = pose.Translated(-forward * .32f - Vector3.Up * .38f);
-        dummy.SetPose(pose,hand,hand,1);
-        dummy.SetPose(pose,hand,hand,1); // vitesse de départ nulle
+        dummy.SetPose(pose,hand.Translated(-pose.Basis.X*.19f),hand.Translated(pose.Basis.X*.19f),1);
+        dummy.SetPose(pose,hand.Translated(-pose.Basis.X*.19f),hand.Translated(pose.Basis.X*.19f),1); // vitesse de départ nulle
         dummy.SetButtons(false,false,false,false);
         foreach (var p in game.Players)
             if (p != human && p != dummy) { p.Visible = false; p.Invulnerable = true; }
@@ -99,7 +99,8 @@ public partial class TutorialRunner : Node3D
             5 => "06    CHANGE DE MAIN",
             _ => "07    PASSE À TON ÉQUIPIER"
         };
-        controls.Text = Main.VrActive ? "Y   Refaire       A   Passer       Clic stick gauche   Pause" :
+        controls.Text = Main.VrActive ? Step == 6 ? "Y   Refaire       A   Faire la passe       Clic stick gauche   Pause" :
+            "Y   Refaire       A   Sauter l’exercice       Clic stick gauche   Pause" :
             "R   Refaire       Entrée   Passer       P   Pause";
         for (int i = 0; i < progress.Length; i++)
             progress[i].SetShaderParameter("accent", i <= Step ? ArenaUi.Lime : new Color("375068"));
@@ -150,8 +151,8 @@ public partial class TutorialRunner : Node3D
         {
             dummy.Teleport(mateOriginal.Origin);
             var grip = teachingPose.Translated(-teachingPose.Basis.Z * .32f - Vector3.Up * .38f);
-            mate.SetPose(teachingPose, grip, grip, 1);
-            mate.SetPose(teachingPose, grip, grip, 1);
+            mate.SetPose(teachingPose, grip.Translated(-teachingPose.Basis.X*.16f), grip.Translated(teachingPose.Basis.X*.16f), 1);
+            mate.SetPose(teachingPose, grip.Translated(-teachingPose.Basis.X*.16f), grip.Translated(teachingPose.Basis.X*.16f), 1);
             mate.SetButtons(false, false, false, false);
         }
         if (Step < 2 || Step >= 5) Serve();
@@ -264,7 +265,7 @@ public partial class TutorialRunner : Node3D
         }
         if (Step == 6)
         {
-            hint.Text = Main.VrActive ? "Clique sur le stick droit pour faire la passe." : "Appuie sur F pour faire la passe.";
+            hint.Text = Main.VrActive ? "Garde la balle en main et appuie sur A." : "Appuie sur F pour faire la passe.";
             return;
         }
         firstHand ??= human.HeldHand;
@@ -315,8 +316,10 @@ public partial class TutorialRunner : Node3D
             else if (human.HeldBall == null) hint.Text = "Reprends la balle avec la poignée.";
             else if (!human.HandTracked[(int)human.HeldHand]) hint.Text = "Ramène la main devant toi.";
             else if (!Main.VrActive) hint.Text = human.Armed ? "Relâche le clic gauche." : "Vise et tiens le clic gauche.";
+            else if (human.Compact && !human.Grip[(int)human.HeldHand]) hint.Text = "Serre la poignée de la main qui tient la balle.";
             else if (!human.Armed) hint.Text = Arcade ? "Regarde la cible et tiens la gâchette." : "Vise et amène la main à l’épaule.";
             else if (human.LockTarget != dummy || human.LockBlocked) hint.Text = "Vise le torse jusqu’au verrouillage.";
+            else if (human.Compact && human.ChargeTier < 2) hint.Text = "Cible verrouillée. Garde la poignée serrée pour charger.";
             else hint.Text = Arcade ? "Relâche la gâchette." : "Avance la main et relâche la poignée.";
             return;
         }

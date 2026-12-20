@@ -11,7 +11,7 @@ public partial class BroadcastPanel : Control
     Font title = null!, body = null!;
     readonly Color orange = new("ff652d"), blue = new("0e93f7"), paper = new("edf6ff"), muted = new("adcae6");
     readonly Color dark = new("09172bf7");
-    double next;
+    readonly Vector2[] labels = new Vector2[4];
     string action = "";
     Color actionColor;
     double until;
@@ -48,7 +48,7 @@ public partial class BroadcastPanel : Control
 
     public override void _Process(double delta)
     {
-        if (GameClock.Now >= next) { next = GameClock.Now + .06; QueueRedraw(); }
+        QueueRedraw();
     }
 
     void Bar(float x, float y, float w, float h, Color c, float cut = 9)
@@ -80,8 +80,37 @@ public partial class BroadcastPanel : Control
             Bar(268, 229, 741, 5, ArenaUi.Lime, 1);
             Word("SALLE OUVERTE", 640, 310, 52, paper);
             Word(Connection, 640, 367, 30, ArenaUi.Lime);
-            Word(Count > 0 ? "Casque connecté. Prépare-toi à jouer." : "Dans le casque, choisis Salle PC puis le mode de connexion.", 640, 420, 20, muted, true);
+            Word(Count > 0 ? "Casque connecté. Prépare-toi à jouer." : Connection == "USB" ? "Dans le casque, choisis Salle PC puis USB." : "Dans le casque, choisis Salle PC puis saisis le code en Wi-Fi.", 640, 420, 20, muted, true);
             return;
+        }
+        var camera = GetViewport().GetCamera3D();
+        if (camera != null)
+        {
+            int used = 0;
+            foreach (var p in Game.Players)
+            {
+                var point = p.HeadPos + Vector3.Up*.32f;
+                if (p.IsGhost || camera.IsPositionBehind(point)) continue;
+                var screen = (camera.UnprojectPosition(point)-(Size-new Vector2(1280,720)*ratio)*.5f)/ratio;
+                if (screen.Y < 126 || screen.Y > 600 || screen.X < 68 || screen.X > 1212) continue;
+                var tint = p.Team == Team.Orange ? orange : blue;
+                float x = screen.X, y = screen.Y - 7;
+                // Écarter les cartouches de deux joueurs alignés sur le même axe de caméra.
+                for (int i = 0; i < used; i++)
+                    if (Mathf.Abs(labels[i].X-x) < 109 && Mathf.Abs(labels[i].Y-y) < 32)
+                    { y = labels[i].Y-34; i = -1; }
+                if (y < 110) continue;
+                if (y < screen.Y-12) DrawLine(new(x,y+9),new(x,screen.Y),tint,2);
+                labels[used++] = new(x,y);
+                Bar(x-52,y-15,104,24,dark,5);
+                Bar(x-52,y-15,10,24,tint,5);
+                Word(NameOf(p),x,y+3,14,paper);
+                if (p.HeldBall != null)
+                {
+                    DrawCircle(new(x+39,y-4),4,ArenaUi.Lime);
+                    if (p.Charge01 > .02f) Bar(x-50,y+9,96*p.Charge01,3,ArenaUi.Lime,1);
+                }
+            }
         }
         if (ShowAddress)
         {

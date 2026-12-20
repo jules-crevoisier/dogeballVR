@@ -24,7 +24,7 @@ public partial class PlayTrace : Node
     readonly StringBuilder row = new(512);
     string lastButtons = "";
     public bool Recording => file != null;
-    const string Header = "ms,event,mode,phase,lesson,fps,position,hands,trackedL,trackedR,buttons,gripL,gripR,triggerL,triggerR,head,look,left,right,velocityL,velocityR,ball,heldHand,armed,tier,target,blocked,guard,active,balls";
+    const string Header = "ms,event,mode,phase,lesson,fps,position,hands,trackedL,trackedR,buttons,gripL,gripR,triggerL,triggerR,head,look,left,right,velocityL,velocityR,ball,heldHand,armed,tier,target,blocked,guard,active,balls,charge,absent,running,room";
 
     public override void _Ready()
     {
@@ -195,6 +195,7 @@ public partial class PlayTrace : Node
             var v = b.GlobalPosition;
             row.Append(CultureInfo.InvariantCulture, $"{b.GetInstanceId()}:{b.State}:{v.X:F3} {v.Y:F3} {v.Z:F3}:{b.Holder?.Id}:{b.Target?.Id}|");
         }
+        row.Append(CultureInfo.InvariantCulture, $",{p.Charge01:F2},{MatchDirector.Current?.IsAbsent(p) == true},{p.RunningCut},{RoomClient.Current != null}");
         file.StoreLine(row.ToString());
     }
 }

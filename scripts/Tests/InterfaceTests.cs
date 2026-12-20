@@ -237,3 +237,95 @@ public sealed class RoomPoseTest : IAreneTest
         yield break;
     }
 }
+
+public sealed class HomeChargeTest : IAreneTest
+{
+    public string Suite => "vr2";
+    public string Name => "charge_automatique_et_tir_proche";
+    public IEnumerable Run(TestContext t)
+    {
+        var p = t.AddPlayer(Team.Orange, Vector3.Zero);
+        var q = t.AddPlayer(Team.Bleu, new(1.7f,0,0));
+        p.Compact = p.IsHuman = true;
+        var b = CT.Hold(t,p);
+        yield return .28f;
+        t.Check(p.Armed && p.LockTarget == q && p.Charge01 is > 0 and < .5f, "premier palier en cours main basse");
+        yield return .33f;
+        t.Check(p.ChargeTier == 1, "première vibration");
+        yield return 2.45f;
+        t.Check(p.ChargeTier == 2 && p.Charge01 == 1f, "pleine puissance stable");
+        p.Release(HandSide.Right, p.Gaze*2.15f,Vector3.Zero);
+        t.Check(b.Target == q && b.Velocity.Length() > 13f, "pas de ralenti sur un verrou proche");
+        yield return .04f;
+        t.Check(b.Velocity.Length() > 12f, "pas de freinage à la deuxième image");
+        yield return .20f;
+        t.Check(q.Hearts == 1, "touche cohérente au corps à corps");
+        t.Check(ThrowMath.HomeSpeed(22,3) <= Tuning.C.Throw.VMax, "plafond de vitesse conservé");
+    }
+}
+
+public sealed class HomeAimTest : IAreneTest
+{
+    public string Suite => "vr2";
+    public string Name => "choix_cible_et_passe_prioritaire";
+    public IEnumerable Run(TestContext t)
+    {
+        var (p,d) = CT.Mk(t,Team.Orange,new(0,1.65f,0),Vector3.Right);
+        p.IsHuman = p.Compact = true;
+        var first = t.AddPlayer(Team.Bleu,new(5,0,0));
+        var second = t.AddPlayer(Team.Bleu,new(5,0,1.55f),null,1);
+        var mate = t.AddPlayer(Team.Orange,new(-2,0,2),null,1);
+        var b = CT.Hold(t,p);
+        yield return .2f;
+        t.Check(p.LockTarget == first,"première cible");
+        d.LookAtPoint(second.HeadPos);
+        yield return .03f;
+        t.Check(p.LockTarget == first,"ne saute pas sur une oscillation");
+        yield return .16f;
+        t.Check(p.LockTarget == second,"le regard tranche entre deux adversaires proches");
+        t.Check(p.PassToMate() && b.IsPass && b.Target == mate,"la passe l'emporte sur le verrou");
+    }
+}
+
+public sealed class HomeMarkTest : IAreneTest
+{
+    public string Suite => "vr2";
+    public string Name => "salon_sans_marque_physique";
+    public IEnumerable Run(TestContext t)
+    {
+        var arena = new Arena();
+        t.Root.AddChild(arena);
+        arena.Build(MapLayout.Load("res://maps/halle10.json"));
+        var p = t.AddPlayer(Team.Orange, Vector3.Zero);
+        var m = new MatchDirector();
+        t.Root.AddChild(m);
+        m.Setup(arena,new[]{p});
+        p.IsHuman = p.Arcade = true;
+        t.Check(m.OnMark(p), "salon à la gâchette");
+        p.Arcade = false;
+        t.Check(!m.OnMark(p), "marque physique exigée en arène");
+        p.Compact = true;
+        t.Check(m.OnMark(p), "petit espace au geste");
+        yield break;
+    }
+}
+
+public sealed class HomeMotionTest : IAreneTest
+{
+    public string Suite => "vr2";
+    public string Name => "ouverture_avant_acceleration";
+    public IEnumerable Run(TestContext t)
+    {
+        var f = Vector3.Forward;
+        Vector3 Late(float displacement,float speed) =>
+            VrDriver.FollowThrough(Vector3.Zero,f*displacement, f*speed,f);
+        t.Check(Late(.038f,1.4f).Length()>2, "accélération après ouverture");
+        t.Check(Late(.004f,.2f) == Vector3.Zero, "ouverture immobile");
+        t.Check(Late(.5f,2f)==Vector3.Zero && Late(-.04f,-1.7f)==Vector3.Zero, "saut de poste et retour du bras exclus");
+        t.Check(VrDriver.FollowThrough(f*3,f*.05f,f*4,f) == f*3, "un tir valide reste immédiat");
+        var ip = System.Net.IPAddress.Parse("192.168.10.37");
+        var mask = System.Net.IPAddress.Parse("255.255.254.0");
+        t.Check(RoomDiscovery.Broadcast(ip,mask).ToString()=="192.168.11.255","diffusion sur un réseau /23");
+        yield break;
+    }
+}

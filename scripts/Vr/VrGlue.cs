@@ -58,12 +58,13 @@ public partial class VrGlue : Node3D
         if (show == null || show.Menu != null) { station = 0; return; }
         if (show.Tuto != null)
         {
-            if (home && r.GetHasTrackingData()) show.Tuto.Advance(true);
+            if (home && show.Tuto.Step != 6 && r.GetHasTrackingData()) show.Tuto.Advance(true);
             else if (prev && l.GetHasTrackingData()) show.Tuto.Retry();
             return;
         }
         if (!ShowcaseSettings.Compact || !Wearer.IsHuman || Arena.Current == null ||
             Wearer.Position == PositionState.TrackingLost || show.Running != GameMode.Vitrine) return;
+        if (home && (Wearer.HeldBall != null || Wearer.Driver is VrDriver { PassPressed: true })) return;
         if (home && r.GetHasTrackingData()) station = 0;
         else if ((next || prev) && l.GetHasTrackingData())
             station = NextStation(Arena.Current, station, next ? 1 : -1, Wearer.HeadPos.Y);

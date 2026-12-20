@@ -122,7 +122,7 @@ public partial class MatchDirector
     public bool OnMark(Player p)
     {
         if (arena == null) return true;
-        if (p.Compact && p.IsHuman) return true;
+        if ((p.Compact || p.Arcade) && p.IsHuman) return true;
         var m = arena.StartMark(p.Team, p.Slot);
         var h = p.HeadPos;
         return new Vector2(h.X - m.X, h.Z - m.Z).Length() <= Tuning.C.Match.MarkRadius;

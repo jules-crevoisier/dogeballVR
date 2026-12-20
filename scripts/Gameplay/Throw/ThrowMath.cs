@@ -26,6 +26,13 @@ public static class ThrowMath
         return Mathf.Min(Mathf.Min(v, t.VMax), distance / t.TMin);
     }
 
+    /// <summary>2 m et salon : un geste court part franchement, même à bout portant.</summary>
+    public static float HomeSpeed(float gesture, int tier)
+    {
+        var t = Tuning.C.Throw;
+        return Mathf.Min(t.VMax, Mathf.Clamp(gesture, 9.5f, t.VClampMax) + 2f * Mathf.Clamp(tier, 0, 3));
+    }
+
     /// <summary>Vitesse de vol d'une passe : clamp(|geste|, 6, 10).</summary>
     public static float PassSpeed(float gesture) => Mathf.Clamp(gesture, Tuning.C.Throw.PassVMin, Tuning.C.Throw.PassVMax);
 

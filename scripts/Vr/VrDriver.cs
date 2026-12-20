@@ -19,6 +19,18 @@ public sealed class VrDriver : IPlayerDriver
     readonly bool[] trig = new bool[2];
     readonly (bool pending, Vector3 v, Vector3 spin)[] release = new (bool, Vector3, Vector3)[2];
     bool wired, gate, wasPass;
+    Ball? graceBall;
+    int graceHand;
+    double graceEnd;
+    Vector3 openedAt;
+    internal bool PassPressed { get; private set; }
+
+    internal static Vector3 FollowThrough(Vector3 initial, Vector3 movement, Vector3 measured, Vector3 gaze)
+    {
+        if (initial.LengthSquared() > .001f || movement.Dot(gaze) < .02f ||
+            movement.LengthSquared() > .12f || measured.Length() > 9f || measured.Dot(gaze) < .78f) return initial;
+        return measured * 1.7f;
+    }
     readonly bool[] grips = new bool[2];
     readonly ArcadeTrigger arcade = new();
 
@@ -27,6 +39,7 @@ public sealed class VrDriver : IPlayerDriver
     internal void Resume()
     {
         gate = true;
+        graceBall = null;
         foreach (var hand in Rig.Hands) hand.ResetMotion();
     }
 
@@ -83,15 +96,38 @@ public sealed class VrDriver : IPlayerDriver
                                 : Rig.Hands[i].Closed;
         }
         p.SetButtons(playing && grips[0], playing && grips[1], playing && trig[0], playing && trig[1]);
-        bool pass = Rig.Controllers[1].IsButtonPressed("primary_click");
+        bool a = Rig.Controllers[1].IsButtonPressed("ax_button");
+        if (!a) PassPressed = false;
+        bool aPass = a && (show?.Tuto == null || show.Tuto.Step == 6) && !MatchOverlay.BlockShortcuts;
+        bool pass = Rig.Controllers[1].IsButtonPressed("primary_click") || aPass;
         if (playing && pass && !wasPass && p.HeldBall != null)
         {
+            PassPressed = aPass;
+            graceBall = null;
             if (RoomClient.Current != null) RoomClient.Current.Pass();
             else MatchOverlay.Message(p.PassToMate() ? "PASSE  ››" : "PARTENAIRE INDISPONIBLE", new Color("5effdf"));
         }
         wasPass = pass;
         arcade.Update(p, playing, trig[0], trig[1]);
         RightTrigger = trig[1];
+        // Un début d'ouverture peut précéder l'accélération. Seuls les rejets sans élan
+        // disposent de quatre images de rattrapage, jamais les tirs déjà valides.
+        if (graceBall != null)
+        {
+            int h = graceHand;
+            var hand = Rig.Hands[h];
+            if (!playing || !hand.Tracked || hand.Closed || p.HeldBall != graceBall || (int)p.HeldHand != h)
+                graceBall = null;
+            else
+            {
+                var v = FollowThrough(Vector3.Zero, hand.HoldPoint - openedAt, hand.HandVelocity, p.Gaze);
+                if (v != Vector3.Zero || now >= graceEnd)
+                {
+                    p.Release((HandSide)h, v, Vector3.Zero);
+                    graceBall = null;
+                }
+            }
+        }
         for (int i = 0; i < 2; i++)
         {
             if (!release[i].pending) continue;
@@ -101,6 +137,14 @@ public sealed class VrDriver : IPlayerDriver
             {
                 if ((int)p.HeldHand != i) continue;
                 if (RoomClient.Current == null && p.TryHandOff((HandSide)(1-i))) continue;
+                if (p.Compact && r.v == Vector3.Zero && Rig.Hands[i].Tracked && !p.Grip[1-i])
+                {
+                    openedAt = Rig.Hands[i].HoldPoint;
+                    graceHand = i;
+                    graceBall = ball;
+                    graceEnd = now + .055;
+                    continue;
+                }
                 p.Release((HandSide)i, r.v, r.spin);
                 if (ball.State == BallState.Flying) ball.Curve(Rig.Controllers[1].GetVector2("primary").X);
             }
