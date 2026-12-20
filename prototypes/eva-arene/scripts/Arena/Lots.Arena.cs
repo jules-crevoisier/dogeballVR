@@ -16,26 +16,27 @@ public static partial class Lots
         else
             sky.SkyMaterial = new ProceduralSkyMaterial
             {
-                SkyTopColor = new Color("2d7fe0"), SkyHorizonColor = new Color("ffcf9c"),
-                GroundHorizonColor = new Color("d9b48f"), GroundBottomColor = new Color("6b5a4a"),
+                SkyTopColor = new Color("5f93cf"), SkyHorizonColor = new Color("ecd8c0"),
+                GroundHorizonColor = new Color("cdbba5"), GroundBottomColor = new Color("7d7064"),
                 SkyCurve = 0.16f, SunAngleMax = 30f, SunCurve = 0.12f,
             };
         env.BackgroundMode = Godot.Environment.BGMode.Sky;
         env.Sky = sky;
-        env.AmbientLightSource = Godot.Environment.AmbientSource.Sky;
-        env.AmbientLightSkyContribution = 1f;
-        env.AmbientLightEnergy = 0.55f;
+        // Ambiance ciel froide (les faces à l'ombre du soleil tirent vers le bleu) contre soleil chaud rasant : modèle les volumes sans ombres.
+        env.AmbientLightSource = Godot.Environment.AmbientSource.Color;
+        env.AmbientLightColor = new Color("a9bdd8");
+        env.AmbientLightEnergy = 0.62f;
         // Mobile / Quest : tonemap filmic léger, couleurs vives ; ni SSAO, ni SSR, ni glow, ni brouillard.
         env.TonemapMode = Godot.Environment.ToneMapper.Filmic;
         env.TonemapExposure = 1.05f;
         env.TonemapWhite = 6.0f;
         env.AdjustmentEnabled = true;
-        env.AdjustmentSaturation = 1.18f;
-        env.AdjustmentContrast = 1.12f;
+        env.AdjustmentSaturation = 1.0f;
+        env.AdjustmentContrast = 1.06f;
         env.SsaoEnabled = false; env.SsrEnabled = false; env.GlowEnabled = false; env.SdfgiEnabled = false;
         // Brouillard de profondeur léger, bleu-pêche (fond de place qui s'estompe ; le terrain de 15 m reste net).
         env.FogEnabled = true;
-        env.FogLightColor = new Color("f3c9a4");
+        env.FogLightColor = new Color("e0d3c4");
         env.FogLightEnergy = 1f;
         env.FogDensity = 0.007f;
         env.FogSkyAffect = 0.15f;
@@ -46,9 +47,9 @@ public static partial class Lots
         var sun = new DirectionalLight3D
         {
             Name = "Soleil",
-            LightColor = new Color("ffc27d"),
-            LightEnergy = 1.85f,
-            RotationDegrees = new Vector3(-27f, -52f, 0f),
+            LightColor = new Color("ffcb8a"),
+            LightEnergy = 1.7f,
+            RotationDegrees = new Vector3(-21f, -52f, 0f),
             ShadowEnabled = !Main.VrActive,
             DirectionalShadowMode = DirectionalLight3D.ShadowMode.Orthogonal,
             DirectionalShadowMaxDistance = 30f,
