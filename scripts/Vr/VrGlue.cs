@@ -10,6 +10,57 @@ public partial class VrGlue : Node3D
     public VrRig Rig = null!;
     public Player Wearer = null!;
     bool aiming, ready;
+    bool lastX, lastY, lastA;
+    int station;
+    public static readonly Vector3[] Stations =
+    {
+        new(-5.9f,0,-2.2f), new(-4.25f,0,1.98f), new(-2.45f,0,.1f),
+        new(-.55f,0,-1.15f), new(.55f,0,1.15f), new(2.45f,0,-.1f), new(4.25f,0,-1.98f)
+    };
+
+    public static int NextStation(Arena arena, int current, int direction, float height)
+    {
+        for (int i=1; i<Stations.Length; i++)
+        {
+            int index = (current + direction*i + Stations.Length) % Stations.Length;
+            var point = Stations[index] + Vector3.Up * height;
+            if (!arena.ColumnInSolid(point, 0, Tuning.C.Safety.BodyColumnRadius)) return index;
+        }
+        return current;
+    }
+
+    void Jump(Vector3 end)
+    {
+        var offset = new Vector3(end.X - Wearer.HeadPos.X, 0, end.Z - Wearer.HeadPos.Z);
+        PlayArea.Translate(offset);
+        Wearer.Teleport(Wearer.HeadPos + offset);
+        Rig.PlaceOrigin(Wearer.FloorY);
+        foreach (var h in Rig.Hands) h.ResetMotion();
+        Haptics.Sink?.Invoke(0, .22f, .04f);
+    }
+
+    void Shortcuts()
+    {
+        var l = Rig.Controllers[0]; var r = Rig.Controllers[1];
+        bool x = l.IsButtonPressed("ax_button"), y = l.IsButtonPressed("by_button"), a = r.IsButtonPressed("ax_button");
+        bool next = x && !lastX, prev = y && !lastY, home = a && !lastA;
+        lastX = x; lastY = y; lastA = a;
+        var show = ShowcaseDirector.Instance;
+        if (show == null || show.Menu != null) { station = 0; return; }
+        if (show.Tuto != null)
+        {
+            if (home && r.GetHasTrackingData()) show.Tuto.Advance(true);
+            else if (prev && l.GetHasTrackingData()) show.Tuto.Retry();
+            return;
+        }
+        if (!ShowcaseSettings.Compact || !Wearer.IsHuman || Arena.Current == null ||
+            Wearer.Position == PositionState.TrackingLost || show.Running != GameMode.Vitrine) return;
+        if (home && r.GetHasTrackingData()) station = 0;
+        else if ((next || prev) && l.GetHasTrackingData())
+            station = NextStation(Arena.Current, station, next ? 1 : -1, Wearer.HeadPos.Y);
+        else return;
+        Jump(Stations[station]);
+    }
     MeshInstance3D marker = null!;
     int pointerHand = 1;
     VrPointer? pointer;
@@ -18,6 +69,7 @@ public partial class VrGlue : Node3D
     public override void _Ready()
     {
         VrDriver.CalibrationHook = (p, both, head, facing) => Calibration.TryCalibrate(p, both, head, facing);
+        AddChild(new PlayTrace { Rig = Rig, Human = Wearer });
         pointer = new VrPointer { Name = "Pointeur" };
         AddChild(pointer);
         pointer.Init(Rig.Controllers[1], () => VrDriver.RightTrigger);
@@ -58,10 +110,11 @@ public partial class VrGlue : Node3D
             pointerHand = hand;
             pointer.Init(Rig.Controllers[hand], () => Rig.Hands[hand].TriggerValue >= Tuning.C.Vr.GrabOn);
         }
-        if (pointer != null) pointer.Active = MatchDirector.Current == null || MatchDirector.Current.Phase is not (MatchPhase.Playing or MatchPhase.Overtime);
+        Shortcuts();
+        if (pointer != null) pointer.Active = ShowcaseDirector.Instance?.Menu != null;
         marker.Visible = false;
         var left = Rig.Controllers[0];
-        if (!Main.Salon || !ShowcaseSettings.Blink || !IsInstanceValid(Wearer) || !Wearer.IsHuman ||
+        if (!Main.Salon || ShowcaseSettings.Compact || ShowcaseDirector.Instance?.Tuto != null || !IsInstanceValid(Wearer) || !Wearer.IsHuman ||
             Wearer.Position == PositionState.TrackingLost || !left.GetHasTrackingData() ||
             ShowcaseDirector.Instance?.Menu != null || Arena.Current == null || Wearer.Level != 0)
         {
@@ -79,10 +132,7 @@ public partial class VrGlue : Node3D
         }
         if (!held && aiming && valid)
         {
-            var offset = new Vector3(end.X - Wearer.HeadPos.X, 0, end.Z - Wearer.HeadPos.Z);
-            PlayArea.Translate(offset);
-            Wearer.Teleport(Wearer.HeadPos + offset);
-            Haptics.Sink?.Invoke(0, .22f, .04f);
+            Jump(end);
         }
         aiming = held && valid;
     }

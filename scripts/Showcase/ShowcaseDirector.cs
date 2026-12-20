@@ -78,6 +78,13 @@ public partial class ShowcaseDirector : Node
     public void BeginVitrine()
     {
         CloseMenu();
+        if (ShowcaseSettings.Compact && VrRig.Current is { } rig && Game.Human is { } human)
+        {
+            var local = rig.HeadLocal;
+            PlayArea.Calibrate(local.Origin, -local.Basis.Z, Calibration.MarkOf(human), Vector3.Right);
+            rig.PlaceOrigin(0);
+            foreach (var hand in rig.Hands) hand.ResetMotion();
+        }
         Running = GameMode.Vitrine;
         ApplyExpressFormat();
         SetSkills(true);
@@ -101,11 +108,17 @@ public partial class ShowcaseDirector : Node
     public void BeginTuto()
     {
         CloseMenu();
+        if (Main.Salon && VrRig.Current is { } rig && Game.Human is { } human)
+        {
+            var local = rig.HeadLocal;
+            PlayArea.Calibrate(local.Origin, -local.Basis.Z, Calibration.MarkOf(human), Vector3.Back);
+            rig.PlaceOrigin(0);
+        }
         Running = GameMode.Tuto;
         Adaptive = false;
         Tuto?.QueueFree();
         Tuto = new TutorialRunner { Name = "Tuto" };
-        Tuto.Finished += () => { Tuto?.QueueFree(); Tuto = null; BeginVitrine(); };
+        Tuto.Finished += () => { Tuto?.QueueFree(); Tuto = null; OpenMenu(); };
         AddChild(Tuto);
     }
 

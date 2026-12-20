@@ -254,6 +254,13 @@ public partial class VrHand : Node3D
     }
 
     /// <summary>Note le mouvement du point de tenue à cette image (capteurs de la manette si possible, positions sinon).</summary>
+    public void ResetMotion()
+    {
+        motionN = motionHead = squeezeN = squeezeHead = 0;
+        lastHpAt = -10;
+        lastPlaneNormal = Vector3.Zero;
+    }
+
     void RecordMotion(double now)
     {
         var hp = HoldPoint;

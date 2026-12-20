@@ -32,9 +32,11 @@ public partial class MenuScreen : Node3D
         AddChild(title);
         AddChild(new Label3D { Text = "T R O Y E S     /     LES PANS DE BOIS     •     02   ×   02",
             FontSize = 42, PixelSize = .001f, Modulate = new Color("85e8ff"), Position = new(0,.303f,-1.32f) });
-        hint = new Label3D { FontSize = 36, PixelSize = .001f, OutlineSize = 0, Position = new(0,-.415f,-1.29f) };
+        hint = new Label3D { FontSize = 36, PixelSize = .001f, OutlineSize = 0, Position = new(0,-.34f,-1.29f) };
         AddChild(hint);
-        Add("tuto", "ENTRAÎNEMENT\n30 secondes", 26, .07f, () => ModeChosen?.Invoke(GameMode.Tuto), new Color("ff672a"));
+        AddChild(new Label3D { Text = "B   /   Démarrer ou arrêter la trace locale   •   Sans micro ni vidéo",
+            FontSize = 34, PixelSize = .001f, Modulate = new Color("85e8ff"), Position = new(0,-.455f,-1.29f) });
+        Add("tuto", "ENTRAÎNEMENT\nÀ ton rythme", 26, .07f, () => ModeChosen?.Invoke(GameMode.Tuto), new Color("ff672a"));
         Add("match", "JOUER  2 × 2\nAvec 3 bots", 0, .07f, () => ModeChosen?.Invoke(GameMode.Vitrine), new Color("19ceaa"));
         Add("spectacle", "SPECTACLE\n4 bots", -26, .07f, () => ModeChosen?.Invoke(GameMode.Spectacle), new Color("159aff"));
         salonBtn = Add("salon", "", 26, -.18f, ToggleSalon, new Color("5397cb"));
@@ -60,17 +62,17 @@ public partial class MenuScreen : Node3D
     void ToggleTurn()
     {
         if (!Salon) return;
-        ShowcaseSettings.Blink = !ShowcaseSettings.Blink;
+        ShowcaseSettings.Physical = !ShowcaseSettings.Physical;
         UpdateToggles();
     }
 
     void UpdateToggles()
     {
-        salonBtn?.SetText(Salon ? "Mode : Salon" : "Mode : Arène EVA");
-        turnBtn?.SetText(!Salon ? "Marche réelle" : ShowcaseSettings.Blink ? "Téléportation" : "Sur place");
-        SetHint(Salon ? "Poignée pour attraper   /   Gâchette pour charger et lancer\n" +
-            (ShowcaseSettings.Blink ? "Maintiens X, vise le sol avec la main gauche et relâche pour te déplacer" : "Déplacements virtuels désactivés")
-            : "Déplacement physique uniquement   /   Prévois une zone de 15 × 8 m\nPointe puis appuie sur la gâchette pour choisir");
+        salonBtn?.SetText(Salon ? (ShowcaseSettings.Physical ? "Test 2 m" : "Salon") : "Mode : Arène EVA");
+        turnBtn?.SetText(!Salon ? "Marche réelle" : ShowcaseSettings.Physical ? "Lancer au geste" : "Lancer gâchette");
+        SetHint(!Salon ? "EVA   /   Déplacement physique uniquement   •   15 × 8 m" :
+            ShowcaseSettings.Physical ? "En match   /   X avance d’un poste   •   Y revient   •   A rejoint le départ" :
+            "Poignée pour attraper   /   Gâchette pour tirer   /   X pour viser le sol");
         leftBtn?.SetText(LeftHanded ? "Gaucher : oui" : "Gaucher : non");
     }
 
@@ -94,6 +96,7 @@ public partial class MenuScreen : Node3D
 
 public static class ShowcaseSettings
 {
-    public static bool Blink = true;
+    public static bool Physical = true;
+    public static bool Compact => Main.Salon && Physical;
     public static bool LeftHanded;
 }

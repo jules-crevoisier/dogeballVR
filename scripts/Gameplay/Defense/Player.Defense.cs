@@ -123,12 +123,12 @@ public partial class Player
     Ball? FindFreeBallNear(HandSide h)
     {
         var D = Tuning.C.Defense;
-        Ball? best = null; float bd = Arcade ? Mathf.Max(1.15f, D.PickupRadius) : D.PickupRadius;
+        Ball? best = null; float bd = Arcade || Compact ? Mathf.Max(1.15f, D.PickupRadius) : D.PickupRadius;
         foreach (var b in Ball.All)
         {
             if (!b.IsFree || b.IsReservedAgainst(this)) continue;
             float d = b.GlobalPosition.DistanceTo(Hands[(int)h].Origin);
-            if (d <= bd && (!Arcade || Sight.Clear(this, Hands[(int)h].Origin, b.GlobalPosition))) { bd = d; best = b; }
+            if (d <= bd && (!(Arcade || Compact) || Sight.Clear(this, Hands[(int)h].Origin, b.GlobalPosition))) { bd = d; best = b; }
         }
         return best;
     }

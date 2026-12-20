@@ -10,6 +10,7 @@ namespace EvaArene;
 public partial class Player
 {
     // Le pilote VR fournit un front d’appui puis un relâchement. Aucun geste requis en salon.
+    internal bool Compact;
     internal bool Arcade;
     internal bool ArcadeCharging;
     internal void ArcadeRelease()
@@ -111,7 +112,7 @@ public partial class Player
 
         if (!Armed)
         {
-            if (behind >= T.ArmBehind && heightOk) StartArm();
+            if (behind >= (Compact ? -.09f : T.ArmBehind) && heightOk) StartArm();
         }
         else if (!heightOk) Disarm(now);
         else
@@ -291,6 +292,10 @@ public partial class Player
         float gesture = v.Length();
         if (gesture < 0.01f) { v = Vector3.Down * 0.1f; gesture = 0.1f; }
         var dir = v / gesture;
+        // Un geste court vers la cible suffit dans le mode de test. L’arène garde la vitesse mesurée.
+        if (Compact && gesture >= 2f && dir.Dot(Gaze) > .35f &&
+            (CounterTarget != null || (LockTarget != null && !LockBlocked)))
+            gesture = Mathf.Max(gesture, T.VMinLocked + .1f);
         var origin = ball.GlobalPosition;
 
         bool armedNow = Armed || now <= throwGraceUntil;

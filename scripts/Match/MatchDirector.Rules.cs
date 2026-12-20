@@ -122,6 +122,7 @@ public partial class MatchDirector
     public bool OnMark(Player p)
     {
         if (arena == null) return true;
+        if (p.Compact && p.IsHuman) return true;
         var m = arena.StartMark(p.Team, p.Slot);
         var h = p.HeadPos;
         return new Vector2(h.X - m.X, h.Z - m.Z).Length() <= Tuning.C.Match.MarkRadius;
@@ -278,9 +279,9 @@ public partial class MatchDirector
     public Ball? GiveBallInHand(Player p, BallKind kind = BallKind.Normal)
     {
         if (ballsRoot == null || p.HeldBall != null) return null;
-        var ball = Ball.Spawn(ballsRoot, p.HandPos(HandSide.Right), kind);
-        ball.State = BallState.Held; ball.Holder = p; ball.HolderHand = HandSide.Right; ball.HeldSince = GameClock.Now;
-        p.HeldBall = ball; p.HeldHand = HandSide.Right;
+        var side = p.IsHuman && ShowcaseSettings.LeftHanded ? HandSide.Left : HandSide.Right;
+        var ball = Ball.Spawn(ballsRoot, p.HandPos(side), kind);
+        p.GiveBall(ball, side);
         GameEvents.RaiseBallPicked(ball, p);
         return ball;
     }

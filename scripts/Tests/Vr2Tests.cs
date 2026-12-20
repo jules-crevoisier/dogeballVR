@@ -223,3 +223,76 @@ public sealed class SalonLandingTest : IAreneTest
         yield return null;
     }
 }
+
+public sealed class CompactStationsTest : IAreneTest
+{
+    public string Suite => "vr2";
+    public string Name => "test_2m_sortie_et_retour";
+    public IEnumerable Run(TestContext t)
+    {
+        var arena = t.BuildArena();
+        var p = t.AddPlayer(Team.Orange,VrGlue.Stations[0]);
+        p.IsHuman = true;
+        p.Compact = true;
+        int n = VrGlue.Stations.Length;
+        var match = new MatchDirector();
+        t.Root.AddChild(match);
+        match.Setup(arena,new[]{p});
+        for (int i=0; i<n; i++)
+        {
+            int j = VrGlue.NextStation(arena,i,1,1.7f);
+            t.Check(j == (i+1)%n, $"poste après {i} accessible");
+            t.Check(VrGlue.NextStation(arena,j,-1,1.7f)==i, "trajet inverse");
+            p.Teleport(VrGlue.Stations[j]+Vector3.Up*1.7f);
+            t.Check(match.OnMark(p), "aucune marche imposée au changement de manche");
+            yield return null;
+        }
+        p.Compact = false;
+        p.Teleport(VrGlue.Stations[1]+Vector3.Up*1.7f);
+        t.Check(!match.OnMark(p),"la règle EVA reste active");
+    }
+}
+
+public sealed class CompactThrowTest : IAreneTest
+{
+    public string Suite => "vr2";
+    public string Name => "test_2m_geste_court";
+    public IEnumerable Run(TestContext t)
+    {
+        var p = t.AddPlayer(Team.Orange,Vector3.Zero);
+        var target = t.AddPlayer(Team.Bleu,Vector3.Right*5);
+        var ball = Ball.Spawn(t.Root,p.HandPos(HandSide.Right));
+        p.Compact = true;
+        p.GiveBall(ball,HandSide.Right);
+        var palm = p.Hands[1];
+        palm.Origin = p.HeadPos + new Vector3(.04f,-.15f,.2f);
+        p.SetPose(p.Head,p.Hands[0],palm,GameClock.Dt);
+        yield return .12f;
+        t.Check(p.Armed && p.LockTarget==target,"armement à hauteur d’épaule");
+        p.Release(HandSide.Right,Vector3.Right*3,Vector3.Zero);
+        t.Check(ball.Target==target && ball.State==BallState.Flying,"petit geste guidé");
+    }
+}
+
+public sealed class TraceSmokeTest : IAreneTest
+{
+    public string Suite => "vr2";
+    public string Name => "trace_locale_sur_demande";
+    public IEnumerable Run(TestContext t)
+    {
+        var rig = new VrRig { Simulated = true };
+        t.Root.AddChild(rig);
+        var p = t.AddPlayer(Team.Orange,Vector3.Zero);
+        var trace = new PlayTrace { Rig = rig, Human = p };
+        t.Root.AddChild(trace);
+        t.Check(!trace.Recording && trace.TracePath == "", "aucune capture au démarrage");
+        trace.Start();
+        yield return .12f;
+        trace.Stop();
+        var rows = FileAccess.GetFileAsString(trace.TracePath).Trim().Split('\n');
+        t.Check(rows.Length >= 3 && rows[1].Contains(",start,"), "début et échantillons enregistrés");
+        foreach (var row in rows) t.Check(row.Split(',').Length==rows[0].Split(',').Length,"colonnes cohérentes");
+        t.Check(!trace.Recording, "capture arrêtée");
+        DirAccess.RemoveAbsolute(ProjectSettings.GlobalizePath(trace.TracePath));
+    }
+}

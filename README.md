@@ -9,13 +9,14 @@ superposés sur la même carte. Règles : `design/gdd/eva-vr-arene-partagee.md`.
 2. Casque en mode développeur, branché en USB : `adb install -r DogeballArene-quest-debug.apk`.
 3. Lancer « Dogeball EVA Arène » dans Bibliothèque › Sources inconnues. Le jeu démarre sur le tutoriel, puis la partie contre les bots.
 
-Dans le lobby, pointe et valide à la gâchette. Le bouton Gaucher transfère le pointeur à la main gauche. Le tutoriel attend ton choix.
+Dans le lobby, pointe et valide à la gâchette. Le bouton central en bas alterne entre le geste et la gâchette en petit espace.
 
-- **Salon** (sélectionné automatiquement si la zone détectée est inférieure à 14 × 7 m). Vérifie ce réglage avant de lancer une partie. Garde les limites du casque et un espace dégagé pour les bras.
-- **Salon confort**. Tourne physiquement la tête. Les sticks, la marche simulée et les changements d’étage automatiques sont désactivés. Maintiens X, pointe le sol avec la manette gauche et relâche sur le cercle vert pour te téléporter (4 m maximum). Le bouton « Sur place » coupe aussi la téléportation.
-- **Lancer en Salon**. Serre une poignée près de la balle pour la prendre. Elle reste en main. Regarde une cible, maintiens une gâchette pour charger puis relâche pour tirer. Une pression courte donne un tir rapide. Vise un équipier libre pour une passe.
-- **Défense en Salon**. Serre la poignée au dernier moment pour attraper, puis presse et relâche la gâchette pour contrer. Les bombes demandent toujours deux mains.
-- **Arène EVA**. Déplacements et rotations physiques uniquement. Ne choisis ce mode que dans un espace adapté.
+- **Test 2 m** est le mode par défaut lorsque la zone est petite ou inconnue. Reste au centre de ton espace dégagé, limites du casque actives. En match, X avance d’un poste, Y revient au précédent et A revient au départ. Les postes correspondent à des emplacements virtuels vérifiés sur cette carte. Aucun glissement. Les manches ne demandent pas de rejoindre la marque à pied.
+- **Lancer au geste**. Serre la poignée pour prendre la balle, garde-la serrée, regarde la cible et amène la main près de l’épaule. Avance la main et relâche la poignée, sans lâcher la manette. En Test 2 m, le verrouillage accepte un geste plus court. Pour contrer, attrape puis renvoie immédiatement.
+- **Salon**. Choisis « Lancer gâchette » pour garder la balle en main, charger à la gâchette et tirer au relâchement. En match, maintiens X et vise le sol à gauche avec la manette, puis relâche sur le cercle vert.
+- **Arène EVA**. Marche et gestes physiques uniquement. Prévoir un espace adapté.
+- **Entraînement**. Quatre exercices à ton rythme. Y recommence l’exercice, A le passe. Retour au lobby après le dernier exercice.
+- **Diagnostic facultatif**. B sur la manette droite démarre ou arrête la trace. L’indication REC reste visible pendant la capture. Fin automatique après dix minutes ou à la perte de focus. Chaque CSV privé dans `user://trace-*.csv` contient des poses virtuelles, commandes, événements, état des balles et FPS. Aucun micro, vidéo ou envoi automatique. Les traces restent sur le casque tant qu’elles ne sont pas supprimées.
 
 ## Lancer sur PC (sans casque)
 

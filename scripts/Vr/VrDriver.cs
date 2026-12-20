@@ -18,7 +18,7 @@ public sealed class VrDriver : IPlayerDriver
     public readonly VrRig Rig;
     readonly bool[] trig = new bool[2];
     readonly (bool pending, Vector3 v, Vector3 spin)[] release = new (bool, Vector3, Vector3)[2];
-    bool wired;
+    bool wired, gate;
     readonly bool[] grips = new bool[2];
     readonly ArcadeTrigger arcade = new();
 
@@ -60,8 +60,12 @@ public sealed class VrDriver : IPlayerDriver
             p.HandTracked[i] = hand.Tracked;
         }
         p.SetPose(head, hands[0], hands[1], delta);
-        p.Arcade = Main.Salon && p.IsHuman;
+        p.Compact = ShowcaseSettings.Compact && p.IsHuman;
+        p.Arcade = Main.Salon && !p.Compact && p.IsHuman;
         bool playing = active && ShowcaseDirector.Instance?.Menu == null;
+        if (!playing) gate = true;
+        if (gate && !Rig.Hands[0].Closed && !Rig.Hands[1].Closed && !trig[0] && !trig[1]) gate = false;
+        playing &= !gate;
         for (int i = 0; i < 2; i++)
         {
             float value = Rig.Hands[i].GripValue;
