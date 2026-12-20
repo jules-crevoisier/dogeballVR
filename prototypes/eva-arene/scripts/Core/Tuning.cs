@@ -203,7 +203,7 @@ public sealed class Tuning
         public float CutMin = 2.2f, CutMax = 5.5f, WideHeight = 5.5f, Fov = 62f, ClearRadius = 0.35f;
         public float CloseDistance = 1.8f, ReceiverHold = 1.8f, CatwalkHeight = 3.6f;
         /// <summary>Durée minimale d'un plan (s), zoom bref sur contre/KO (facteur de champ, durée), caméra casque simulée (champ, raideur du lissage en 1/s).</summary>
-        public float MinShot = 2.5f, PunchZoom = 0.7f, PunchSeconds = 0.8f, HeadFov = 90f, HeadSmooth = 22f;
+        public float MinShot = 2.5f, PunchZoom = 0.7f, PunchSeconds = 0.8f, HeadFov = 90f, HeadSmooth = 9f;
     }
 
     public sealed class FeelT

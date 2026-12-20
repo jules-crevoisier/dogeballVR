@@ -201,7 +201,7 @@ public sealed partial class BotDriver : IPlayerDriver
 
         // Sans balle : menace -> abri ; sinon balle libre ; sinon rôder.
         var threat = FindThreat();
-        if (threat != null && rng.NextDouble() < Tuning.C.Bots.CoverChance)
+        if (threat != null && !Filmed && rng.NextDouble() < Tuning.C.Bots.CoverChance)
         {
             Mode = BotMode.Cover;
             var (cell, crouch) = FindCover(threat);

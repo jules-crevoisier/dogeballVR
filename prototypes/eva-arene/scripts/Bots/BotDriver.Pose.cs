@@ -35,9 +35,17 @@ public sealed partial class BotDriver
     Vector3 FwdFlat => -new Basis(Vector3.Up, headYaw).Z;
 
     /// <summary>Point de regard désiré (monde), selon l'activité.</summary>
+    /// <summary>Joueur filmé par la vue casque (joueur 0, seulement avec --cam=casque) : il évite les abris et regarde l'action.</summary>
+    bool Filmed => P.Id == 0 && HeadsetCam.Wanted;
+
     Vector3 LookPoint(double now)
     {
         var eye = P.Head.Origin;
+        if (Filmed)
+        {
+            if (P.LockTarget is Player lt && GodotObject.IsInstanceValid(lt) && !lt.IsGhost) return lt.Head.Origin;
+            foreach (var b in Ball.All) if (GodotObject.IsInstanceValid(b) && b.State == BallState.Flying) return b.GlobalPosition;
+        }
         if (Act != ThrowAct.None && ShotTarget != null) return ShotTarget.Head.Origin;
         if (def.B != null && GodotObject.IsInstanceValid(def.B) && def.B.State == BallState.Flying && now < def.EndAt) return def.B.GlobalPosition;
         if (recvBall != null) return recvBall.GlobalPosition;
