@@ -11,9 +11,9 @@ namespace EvaArene;
 public partial class Arena
 {
     // Palette DA (sRGB).
-    static readonly Color Plaster = new("efe3c4"), Timber = new("4a2c17"), TimberLight = new("7a4a26"), Ocher = new("d6963a"), OcherDark = new("a8702a");
-    static readonly Color Deck = new("b98b5a"), Metal = new("6f7c88"), MetalDark = new("39434d"), Hazard = new("f2c230"), Teal = new("19b6a0");
-    static readonly Color AwningRed = new("d8402e"), AwningCream = new("f6eed8"), StoneBase = new("8a8278");
+    static readonly Color Plaster = new("e6dcc3"), Timber = new("6e5846"), TimberLight = new("8c725a"), Ocher = new("c9ab80"), OcherDark = new("a58a64");
+    static readonly Color Deck = new("cbb28c"), Metal = new("8d9298"), MetalDark = new("62686f"), Hazard = new("b8ab8a"), Teal = new("19b6a0");
+    static readonly Color AwningRed = new("b87764"), AwningCream = new("ebe1ca"), StoneBase = new("a89f92");
 
     /// <summary>Éléments pour lesquels aucun glb n'a été trouvé (blocs de secours utilisés) : id → modèle cherché.</summary>
     public readonly Dictionary<string, string> FallbackModels = new();
@@ -78,6 +78,11 @@ public partial class Arena
             if (!TryModel(root, pb.Id, pb.Model, pb)) PadFallback(mb, p);
         }
 
+        // Faux AO : peinture de sol sombre sous les blocs (pas d'ombres temps réel sur Quest), deux couches pour un bord adouci.
+        foreach (var b in Layout.Blocks) ContactShadow(mb, b.Min, b.Max);
+        foreach (var t in Layout.Terraces) ContactShadow(mb, t.Min, t.Max);
+        foreach (var t in Layout.Towers) ContactShadow(mb, t.Min, t.Max);
+
         StartMarks(mb);
 
         var mesh = mb.Build();
@@ -90,6 +95,67 @@ public partial class Arena
         BuildBackdrop(root);
         AddOptionalModel(root, "sol", "SolBlender");
         AddOptionalModel(root, "tuyaux_deco", "TuyauxDeco");
+    }
+
+    static readonly Color AoSoft = new("a29a8c"), AoHard = new("867d6f");
+
+    /// <summary>Ombre de contact peinte au sol autour d'une emprise (deux couches : large et claire, serrée et sombre).</summary>
+    static void ContactShadow(MeshBuilder mb, float[] min, float[] max)
+    {
+        mb.BoxMinMax(new Vector3(min[0] - 0.3f, 0f, min[1] - 0.3f), new Vector3(max[0] + 0.3f, 0.004f, max[1] + 0.3f), AoSoft);
+        mb.BoxMinMax(new Vector3(min[0] - 0.12f, 0f, min[1] - 0.12f), new Vector3(max[0] + 0.12f, 0.006f, max[1] + 0.12f), AoHard);
+    }
+
+    // Décor neutre : les glb livrés sont saturés ; on les désature à l'instanciation (seuls joueurs, balles et objets restent saturés).
+    static Shader? calmShader;
+    static readonly Dictionary<Material, ShaderMaterial> calmCache = new();
+
+    /// <summary>Remplace les matériaux opaques non émissifs d'un sous-arbre par une version désaturée, avec dégradé vertical (fond plus sombre) et jaune vif viré au gris métal.</summary>
+    public static void CalmDecor(Node n)
+    {
+        if (n is MeshInstance3D mi && mi.Mesh != null)
+            for (int i = 0; i < mi.Mesh.GetSurfaceCount(); i++)
+            {
+                var src = mi.GetSurfaceOverrideMaterial(i) ?? mi.Mesh.SurfaceGetMaterial(i);
+                if (src is not StandardMaterial3D std || std.EmissionEnabled || std.Transparency != BaseMaterial3D.TransparencyEnum.Disabled) continue;
+                if (!calmCache.TryGetValue(std, out var cm))
+                {
+                    calmShader ??= new Shader { Code = @"
+shader_type spatial;
+uniform sampler2D tex : source_color, filter_linear_mipmap, repeat_enable;
+uniform vec4 col : source_color = vec4(1.0);
+uniform vec3 uv_scale = vec3(1.0, 1.0, 1.0);
+uniform vec3 uv_off = vec3(0.0);
+uniform bool use_vc = false;
+uniform float rough = 0.9;
+uniform float sat = 0.55;
+varying vec3 wp;
+void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment() {
+    vec3 a = texture(tex, UV * uv_scale.xy + uv_off.xy).rgb * col.rgb;
+    if (use_vc) a *= COLOR.rgb;
+    float l = dot(a, vec3(0.299, 0.587, 0.114));
+    float mn = min(a.r, a.g);
+    float yellow = smoothstep(0.35, 0.6, mn) * (1.0 - smoothstep(0.1, 0.4, a.b / max(mn, 0.001)));
+    a = mix(vec3(l), a, sat);
+    a = mix(a, vec3(0.5, 0.52, 0.54) * (0.6 + l), yellow);
+    a = mix(a, vec3(0.66, 0.62, 0.56), 0.32);   // contraste doux : les noirs du décor sont relevés
+    a *= mix(0.86, 1.05, smoothstep(0.0, 2.2, wp.y));
+    ALBEDO = a;
+    ROUGHNESS = rough;
+}" };
+                    cm = new ShaderMaterial { Shader = calmShader };
+                    cm.SetShaderParameter("col", std.AlbedoColor);
+                    if (std.AlbedoTexture != null) cm.SetShaderParameter("tex", std.AlbedoTexture);
+                    cm.SetShaderParameter("uv_scale", std.Uv1Scale);
+                    cm.SetShaderParameter("uv_off", std.Uv1Offset);
+                    cm.SetShaderParameter("use_vc", std.VertexColorUseAsAlbedo);
+                    cm.SetShaderParameter("rough", Mathf.Max(std.Roughness, 0.8f));
+                    calmCache[std] = cm;
+                }
+                mi.SetSurfaceOverrideMaterial(i, cm);
+            }
+        foreach (var c in n.GetChildren()) CalmDecor(c);
     }
 
     static StandardMaterial3D FallbackMaterial()
@@ -118,6 +184,7 @@ public partial class Arena
         node.Name = id;
         node.Position = box.Center(0f);
         node.RotationDegrees = new Vector3(0, rotYDeg ?? box.RotY, 0);
+        CalmDecor(node);
         parent.AddChild(node);
         LoadedModels.Add(id);
         return true;
@@ -138,8 +205,8 @@ void fragment() {
     vec2 f = fract(r);
     float edge = clamp(step(f.x, 0.07) + step(f.y, 0.09), 0.0, 1.0);
     float h = fract(sin(dot(floor(r), vec2(12.9898, 78.233))) * 43758.5453);
-    vec3 base = mix(vec3(0.46, 0.42, 0.38), vec3(0.58, 0.54, 0.48), h);
-    ALBEDO = mix(base, vec3(0.27, 0.25, 0.23), edge);
+    vec3 base = mix(vec3(0.62, 0.58, 0.52), vec3(0.76, 0.72, 0.65), h);
+    ALBEDO = mix(base, vec3(0.42, 0.39, 0.35), edge);
     ROUGHNESS = 0.95;
 }" };
         root.AddChild(new MeshInstance3D
@@ -155,7 +222,7 @@ void fragment() {
             Name = "SolExterieur",
             Mesh = new PlaneMesh { Size = new Vector2(90, 70) },
             Position = new Vector3(0, -0.02f, 0),
-            MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color("5f574e"), Roughness = 1f },
+            MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color("968c7e"), Roughness = 1f },
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         });
     }
@@ -204,7 +271,7 @@ void fragment() {
             foreach (var m in s.Marks)
             {
                 var c = new Vector3(m[0], 0, m[1]);
-                mb.Ring(c, 0.0f, 0.42f, 0.02f, new Color("fff4d0"));
+                mb.Ring(c, 0.0f, 0.42f, 0.02f, new Color("e8dcc0"));
                 mb.Ring(c, 0.27f, 0.36f, 0.025f, tc);
                 mb.Ring(c, 0.0f, 0.12f, 0.03f, tc);
             }
@@ -255,7 +322,7 @@ void fragment() {
             }
         }
         // chaperon de tuile
-        mb.Box(At(0, h + 0.04f, 0), Size(len + 0.08f, 0.08f, th + 0.1f), new Color("a4472f"));
+        mb.Box(At(0, h + 0.04f, 0), Size(len + 0.08f, 0.08f, th + 0.1f), new Color("b07761"));
         _ = d;
     }
 
@@ -276,8 +343,8 @@ void fragment() {
         for (int i = 0; i < stripes; i++)
             mb.Box(At(-len * 0.5f + (i + 0.5f) * sw, h - band * 0.5f, 0), Size(sw, band, th + 0.1f), i % 2 == 0 ? AwningRed : AwningCream);
         // petites caisses de fruits sur le comptoir (lisibilité : « c'est un étal »)
-        mb.Box(At(-len * 0.25f, h + 0.07f, 0), Size(0.3f, 0.14f, 0.26f), new Color("d98a2b"));
-        mb.Box(At(len * 0.2f, h + 0.07f, 0), Size(0.26f, 0.14f, 0.26f), new Color("7fa12e"));
+        mb.Box(At(-len * 0.25f, h + 0.07f, 0), Size(0.3f, 0.14f, 0.26f), new Color("c9a06a"));
+        mb.Box(At(len * 0.2f, h + 0.07f, 0), Size(0.26f, 0.14f, 0.26f), new Color("9aa57a"));
     }
 
     void TerraceFallback(MeshBuilder mb, MapLayout.TerraceT t)
@@ -366,7 +433,7 @@ void fragment() {
         if (!string.IsNullOrEmpty(l.Model) && ResourceLoader.Exists(path))
         {
             var inst = GD.Load<PackedScene>(path)?.Instantiate<Node3D>();
-            if (inst != null) { node.AddChild(inst); loaded = true; LoadedModels.Add(l.Id); }
+            if (inst != null) { CalmDecor(inst); node.AddChild(inst); loaded = true; LoadedModels.Add(l.Id); }
         }
         root.AddChild(node);
         liftRoots[l.Id] = node;
@@ -495,7 +562,7 @@ void fragment() {
         var c = new Vector3(p.Pos[0], 0, p.Pos[1]);
         float top = p.Height - 0.1f;
         mb.Cylinder(c, 0.26f, 0f, top, StoneBase, tc, 18);
-        mb.Ring(c, 0.0f, 0.16f, top + 0.004f, new Color("fff4d0"));
+        mb.Ring(c, 0.0f, 0.16f, top + 0.004f, new Color("e8dcc0"));
         mb.Ring(c, 0.34f, 0.46f, 0.02f, tc);
     }
 
@@ -509,6 +576,7 @@ void fragment() {
         var inst = GD.Load<PackedScene>(path)?.Instantiate<Node3D>();
         if (inst == null) return;
         inst.Name = nodeName;
+        CalmDecor(inst);
         root.AddChild(inst);
         LoadedModels.Add(model);
     }
@@ -520,14 +588,14 @@ void fragment() {
         if (!string.IsNullOrEmpty(model) && ResourceLoader.Exists(path))
         {
             var inst = GD.Load<PackedScene>(path)?.Instantiate<Node3D>();
-            if (inst != null) { inst.Name = "DecorDeFond"; root.AddChild(inst); LoadedModels.Add("backdrop"); return; }
+            if (inst != null) { inst.Name = "DecorDeFond"; CalmDecor(inst); root.AddChild(inst); LoadedModels.Add("backdrop"); return; }
         }
         FallbackModels["backdrop"] = model;
         // Secours : une ceinture de façades à pans de bois, hors du terrain (≥ 2 m au-delà du bord de la carte).
         var mb = new MeshBuilder();
         var rng = new RandomNumberGenerator { Seed = 7 };
-        Color[] walls = { new("f1e3bd"), new("e9b7a6"), new("a9c9d6"), new("e3c277"), new("b8d0a5"), new("d8a3b8") };
-        Color[] roofs = { new("a4472f"), new("7a3b2a"), new("5b4a63"), new("8c4b2b") };
+        Color[] walls = { new("e4d8b8"), new("dcc2b3"), new("bccbd0"), new("d8c797"), new("c6d0b6"), new("d1bac2") };
+        Color[] roofs = { new("b07761"), new("98705c"), new("807485"), new("a57a62") };
         float hx = Layout.HalfX + 3.5f, hz = Layout.HalfZ + 3.5f;
         void House(Vector3 c, float w, float d, float h, bool ridgeAlongX)
         {

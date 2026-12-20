@@ -69,14 +69,14 @@ public partial class BallFx : Node3D
         foreach (var c in Ball.GetChildren()) if (c is MeshInstance3D) hasMesh = true;
         if (!hasMesh)
         {
-            bodyMat = FxKit.Flat(bomb ? new Color(0.12f, 0.12f, 0.14f) : new Color(0.95f, 0.94f, 0.9f));
+            bodyMat = FxKit.Flat(bomb ? new Color(0.12f, 0.12f, 0.14f) : new Color(1f, 0.97f, 0.88f));
             bodyMat.CullMode = BaseMaterial3D.CullModeEnum.Back;
             Body = new MeshInstance3D { Name = "FxCorps", Mesh = new SphereMesh { Radius = r, Height = r * 2f, RadialSegments = 20, Rings = 10 }, MaterialOverride = bodyMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
             Visual.AddChild(Body);
             bodyMine = true;
         }
 
-        rimMat = FxKit.Rim(Colors.White, 1f);
+        rimMat = FxKit.Rim(Colors.White, 1.6f);
         Rim = new MeshInstance3D { Name = "Liseré", Mesh = new SphereMesh { Radius = r * 1.22f, Height = r * 2.44f, RadialSegments = 20, Rings = 10 }, MaterialOverride = rimMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         Visual.AddChild(Rim);
 
@@ -160,7 +160,7 @@ public partial class BallFx : Node3D
         rimMat.SetShaderParameter("strength", rimStrength);
         if (bodyMine && bodyMat != null)
         {
-            Color baseC = Ball.Kind == BallKind.Bomb ? new Color(0.12f, 0.12f, 0.14f) : new Color(0.95f, 0.94f, 0.9f);
+            Color baseC = Ball.Kind == BallKind.Bomb ? new Color(0.12f, 0.12f, 0.14f) : new Color(1f, 0.97f, 0.88f);
             bodyMat.AlbedoColor = blinkOn > 0f ? baseC.Lerp(FxKit.Lime, 0.7f * (Tuning.C.Feel.ReduceFlashes ? 0.5f : 1f)) : baseC;
         }
 
