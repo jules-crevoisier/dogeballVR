@@ -132,6 +132,9 @@ uniform float sat = 0.78;
 varying vec3 wp;
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
+    // Décor à bout de nez (< 0,55 m de la caméra) : fondu tramé, pour qu'un poteau collé au casque ne bouche pas toute la vue.
+    float near_k = smoothstep(0.25, 0.55, length(VERTEX));
+    if (near_k < 1.0 && fract(sin(dot(floor(FRAGCOORD.xy), vec2(12.9898, 78.233))) * 43758.5453) > near_k) discard;
     vec3 a = texture(tex, UV * uv_scale.xy + uv_off.xy).rgb * col.rgb;
     if (use_vc) a *= COLOR.rgb;
     float l = dot(a, vec3(0.299, 0.587, 0.114));

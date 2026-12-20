@@ -52,7 +52,7 @@ public partial class TvCamera : Node3D
         Camera = new Camera3D { Name = "CameraTV", Fov = Tuning.C.Tv.Fov, Near = 0.1f, Far = 60f };
         AddChild(Camera);
         bool tvIsMain = Main.Mode == GameMode.Spectacle && !Main.VrActive || Main.Flags.Contains("tv");
-        if (tvIsMain && !HeadsetCam.Wanted) Camera.Current = true;
+        if (tvIsMain && !HeadsetCam.Wanted) { Camera.Current = true; AddChild(new TvScoreOverlay { Name = "BandeauScore" }); }
         GameEvents.Caught += OnCaught;
         GameEvents.CounterReady += OnCounterReady;
         GameEvents.CounterHit += OnCounterHit;

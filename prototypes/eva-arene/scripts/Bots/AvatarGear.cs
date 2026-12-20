@@ -10,19 +10,33 @@ namespace EvaArene;
 /// </summary>
 public static class AvatarGear
 {
-    /// <summary>Opacité de la silhouette vue à travers les décors.</summary>
-    public const float SilhouetteAlpha = 0.25f;
+    /// <summary>Opacité maximale du contour de silhouette vu à travers les décors.</summary>
+    public const float SilhouetteAlpha = 0.85f;
 
-    /// <summary>Matériau de silhouette (second passage, sans test de profondeur) pour la couleur d'équipe.</summary>
-    public static StandardMaterial3D SilhouetteMaterial(Color team) => new StandardMaterial3D
+    static Shader? silhouetteShader;
+
+    /// <summary>
+    /// Silhouette d'équipe (second passage, sans test de profondeur) : contour seulement (fresnel), centre transparent.
+    /// Un joueur visible reste opaque avec un liseré ; un joueur caché derrière un décor se lit comme un contour coloré
+    /// (la version pleine à 25 % rendait tous les avatars translucides, « fantômes », même à découvert).
+    /// </summary>
+    public static Material SilhouetteMaterial(Color team)
     {
-        ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-        Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-        AlbedoColor = new Color(team, SilhouetteAlpha),
-        NoDepthTest = true,
-        CullMode = BaseMaterial3D.CullModeEnum.Disabled,
-        RenderPriority = 10,
-    };
+        silhouetteShader ??= new Shader { Code = @"
+shader_type spatial;
+render_mode unshaded, depth_test_disabled, depth_draw_never, cull_back, blend_mix;
+uniform vec4 team_color : source_color = vec4(1.0);
+uniform float max_alpha = 0.85;
+void fragment() {
+    float f = 1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
+    ALBEDO = team_color.rgb;
+    ALPHA = smoothstep(0.45, 0.85, f) * max_alpha;
+}" };
+        var m = new ShaderMaterial { Shader = silhouetteShader, RenderPriority = 10 };
+        m.SetShaderParameter("team_color", team);
+        m.SetShaderParameter("max_alpha", SilhouetteAlpha);
+        return m;
+    }
 
     static StandardMaterial3D Lit(Color c, float emit) => new StandardMaterial3D
     {

@@ -204,7 +204,9 @@ public partial class BallFx : Node3D
         // Halo : réservée (couleur du réservataire) ou balle verrouillée qui arrive chez un humain
         bool reserved = Ball.IsFree && Ball.ReservedFor != null && now < Ball.ReservedUntil;
         bool incoming = flying && Ball.Target != null && Ball.Target.IsHuman;
-        Halo.Visible = reserved || incoming;
+        // Toute balle en vol porte un halo léger à la couleur du lanceur : on la suit dans un décor chargé (revue 4).
+        bool airborne = flying && Ball.LastThrower != null;
+        Halo.Visible = reserved || incoming || airborne;
         if (reserved)
         {
             var c = FxKit.TeamColor(Ball.ReservedFor!.Team);
@@ -216,6 +218,12 @@ public partial class BallFx : Node3D
             var c = FxKit.TeamColor(Ball.LastThrower?.Team);
             haloMat.AlbedoColor = new Color(c.R, c.G, c.B, 0.35f * Mathf.Max(flash, 0.5f));
             Halo.Scale = Vector3.One * 1.4f;
+        }
+        else if (airborne)
+        {
+            var c = FxKit.TeamColor(Ball.LastThrower?.Team);
+            haloMat.AlbedoColor = new Color(c.R, c.G, c.B, 0.4f);
+            Halo.Scale = Vector3.One * 1.15f;
         }
         // cadenas : seulement pour ceux qui n'ont pas la réservation (le réservataire voit juste le halo)
         var human = Player.All.Find(p => p.IsHuman);
