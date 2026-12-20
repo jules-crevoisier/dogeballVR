@@ -58,7 +58,8 @@ public partial class MatchStats : Node
     void OnCounter(Player by, Player victim) => Counters++;
     void OnHit(Player v, Player? by, Ball b, Vector3 at) => Hits++;
     void OnKo(Player v, Player? by) => Kos++;
-    void OnRoundEnded(int n, Team? w) => Rounds++;
+    // La pause entre manches n'est pas un « trou » de jeu : on repart de zéro à la manche suivante.
+    void OnRoundEnded(int n, Team? w) { Rounds++; lastThrowAt = -1; }
     void OnTier(Player p, int tier) { if (tier > 0) ChargeUps++; }
     void OnMatchEnded(Team w) => Report("fin de match");
 

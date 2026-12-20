@@ -57,11 +57,11 @@ public sealed class Tuning
         public float RegenAfter = 10f;
         public float GhostMinTime = 3f, GhostMaxTime = 10f, RespawnInvuln = 2f;
         public int MaxBallsEarly = 2, MaxBalls = 3;
-        public float ThirdBallAt = 15f, PadRespawnDelay = 3f, ReserveSeconds = 2f;
+        public float ThirdBallAt = 15f, PadRespawnDelay = 5f, ReserveSeconds = 2f;
         public float SpecialAnnounceAt = 55f, SpecialAt = 60f;
         public float CrateFirstAt = 20f, CrateRespawn = 20f;
         public int ItemsFromRound = 3;
-        public float GroundFloatAfter = 0.8f, GroundHeight = 0.6f, FloatHeight = 1.0f, IdleReturnAfter = 3.5f;
+        public float GroundFloatAfter = 1.5f, GroundHeight = 0.6f, FloatHeight = 1.0f, IdleReturnAfter = 3.5f;
         public float HoldWarnAfter = 6f, HoldEscapeAfter = 8f;
         /// <summary>Lot match : rayon d'une marque de départ (m), pause entre la fin de manche et la pause (s), sommet du tir du lanceur central (m), seuil « immobile » (m), vitesse de remontée d'une balle flottante (m/s), marge hors carte (m).</summary>
         public float MarkRadius = 0.5f, RoundEndSeconds = 4f, LauncherApex = 2.5f, StillMove = 0.1f, RiseSpeed = 1.5f, OutOfMapMargin = 1f;
