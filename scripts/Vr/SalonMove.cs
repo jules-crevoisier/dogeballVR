@@ -4,7 +4,7 @@ namespace EvaArene;
 
 /// <summary>
 /// Mode salon (Main.Salon) : joystick gauche = déplacement lissé relatif au regard (PlayArea.Translate), borné au quart de carte ;
-/// joystick droit = crans de rotation autour de la tête (PlayArea.LocalToMap tourne, la tête reste au même point carte).
+/// joystick droit = rotation continue ou par crans autour de la tête (PlayArea.LocalToMap tourne, la tête reste au même point carte).
 /// Expose l'intensité de la vignette de confort (0..1). L'appelant fournit les vecteurs de joystick et la pose de la tête.
 /// </summary>
 public sealed class SalonMove
@@ -22,13 +22,22 @@ public sealed class SalonMove
     /// Un pas. <paramref name="move"/> : X droite, Y avant (−1..1) ; <paramref name="turn"/> : joystick droit X (+ = droite) ;
     /// <paramref name="headMap"/> et <paramref name="gazeMap"/> : tête et regard du joueur en repère carte.
     /// </summary>
-    public void Step(double delta, Vector2 move, float turn, Vector3 headMap, Vector3 gazeMap)
+    public void Step(double delta, Vector2 move, float turn, Vector3 headMap, Vector3 gazeMap, float degreesPerSecond = 0)
     {
         var c = Tuning.C.Salon;
         float dt = (float)delta;
 
         // Crans : déclenchés au franchissement du seuil, ré-armés au retour vers le centre.
-        if (_snapArmed && Mathf.Abs(turn) >= c.SnapThreshold)
+        if (degreesPerSecond > 0)
+        {
+            float axis = Mathf.Clamp((Mathf.Abs(turn) - c.StickDead) / (1 - c.StickDead), 0, 1);
+            if (axis > 0)
+            {
+                SnapTurn(-Mathf.Sign(turn) * axis * degreesPerSecond * dt, headMap);
+                _pulse = axis * 0.55f;
+            }
+        }
+        else if (_snapArmed && Mathf.Abs(turn) >= c.SnapThreshold)
         {
             SnapTurn(turn > 0 ? -c.SnapDegrees : c.SnapDegrees, headMap);
             _snapArmed = false; _pulse = 1f;
@@ -56,6 +65,13 @@ public sealed class SalonMove
         Vignette = Mathf.Clamp(_vel.Length() / c.MaxSpeed * c.VignetteMove + _pulse * c.VignetteSnap, 0f, 1f);
     }
 
+    public void Stop()
+    {
+        _vel = Vector3.Zero;
+        _pulse = Vignette = 0;
+        _snapArmed = true;
+    }
+
     /// <summary>Tourne la carte de <paramref name="degrees"/> autour de la tête (position carte conservée).</summary>
     public static void SnapTurn(float degrees, Vector3 headMap)
     {
@@ -63,6 +79,8 @@ public sealed class SalonMove
         var rot = new Transform3D(new Basis(Vector3.Up, Mathf.DegToRad(degrees)), Vector3.Zero);
         var toOrigin = new Transform3D(Basis.Identity, -p);
         var back = new Transform3D(Basis.Identity, p);
-        PlayArea.LocalToMap = back * rot * toOrigin * PlayArea.LocalToMap;
+        var pose = back * rot * toOrigin * PlayArea.LocalToMap;
+        pose.Basis = pose.Basis.Orthonormalized();
+        PlayArea.LocalToMap = pose;
     }
 }

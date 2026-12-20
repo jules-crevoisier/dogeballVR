@@ -140,6 +140,15 @@ public sealed class BotMenuTest : IAreneTest
         var menu = new MenuScreen();
         t.Root.AddChild(menu);
         yield return null;
+        if (!menu.Salon) menu.Buttons["salon"].Press();
+        float initial = ShowcaseSettings.TurnSpeed;
+        menu.Buttons["turn"].Press();
+        t.Check(ShowcaseSettings.TurnSpeed != initial, "sélection de la rotation en salon");
+        menu.Buttons["salon"].Press();
+        float previous = ShowcaseSettings.TurnSpeed;
+        menu.Buttons["turn"].Press();
+        t.Check(ShowcaseSettings.TurnSpeed == previous, "aucun réglage de rotation en EVA");
+        ShowcaseSettings.TurnSpeed = initial;
         GameMode? chosen = null;
         menu.ModeChosen += m => chosen = m;
         menu.Buttons["spectacle"].Press();

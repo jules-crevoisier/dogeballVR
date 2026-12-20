@@ -11,6 +11,9 @@ public partial class VrGlue : Node3D
     public VrRig Rig = null!;
     public Player Wearer = null!;
     readonly SalonMove salon = new();
+    readonly StepWalk steps = new();
+    bool walking;
+    int pointerHand = 1;
     VrPointer? pointer;
     ShaderMaterial? vignette;
 
@@ -38,14 +41,33 @@ public partial class VrGlue : Node3D
 
     public override void _PhysicsProcess(double delta)
     {
+        int hand = ShowcaseSettings.LeftHanded ? 0 : 1;
+        if (pointer != null && hand != pointerHand)
+        {
+            pointerHand = hand;
+            pointer.Init(Rig.Controllers[hand], () => Rig.Hands[hand].TriggerValue >= Tuning.C.Vr.GrabOn);
+        }
         if (pointer != null) pointer.Active = MatchDirector.Current == null || MatchDirector.Current.Phase is not (MatchPhase.Playing or MatchPhase.Overtime);
-        if (Main.Salon && IsInstanceValid(Wearer))
+        if (Main.Salon && IsInstanceValid(Wearer) && Wearer.IsHuman &&
+            Wearer.Position != PositionState.TrackingLost && ShowcaseDirector.Instance?.Menu == null)
         {
             var move = Rig.Controllers[0].GetVector2("primary");
             float turn = Rig.Controllers[1].GetVector2("primary").X;
-            salon.Step(delta, move, turn, Wearer.HeadPos, Wearer.Gaze);
+            bool held = Rig.Controllers[0].IsButtonPressed("ax_button") && Wearer.HandTracked[0]
+                && move.Length() < Tuning.C.Salon.StickDead;
+            float pace = steps.Sample((float)delta, Rig.HeadLocal.Origin.Y, held);
+            if (walking && pace == 0) salon.Stop();
+            walking = pace > 0;
+            if (walking) move = new Vector2(0, pace);
+            salon.Step(delta, move, turn, Wearer.HeadPos, Wearer.Gaze, ShowcaseSettings.TurnSpeed);
             vignette?.SetShaderParameter("amount", salon.Vignette);
         }
-        else vignette?.SetShaderParameter("amount", 0f);
+        else
+        {
+            steps.Reset();
+            walking = false;
+            salon.Stop();
+            vignette?.SetShaderParameter("amount", 0f);
+        }
     }
 }

@@ -57,6 +57,7 @@ public static partial class Lots
             ShadowBlur = 1.6f,
         };
         m.AddChild(sun);
+        if (m.Arena != null) ArenaStyle.Court(m.Arena);
         // Le décor de fond (place_troyes.glb ou secours) est posé par Arena.BuildVisuals.
     }
 

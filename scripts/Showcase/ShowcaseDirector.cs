@@ -8,7 +8,7 @@ namespace EvaArene;
 /// Chef d'orchestre de la vitrine : menu de départ, tuto de 30 s, match Vitrine (1 humain + 3 bots, format express, difficulté
 /// adaptative), match Spectacle (4 bots) et caméra TV. Implémente <c>Lots.SetupShowcaseImpl</c> : il lance lui-même
 /// <c>Main.Match.StartMatch()</c> (startsMatch = vrai).
-/// Flux : Mode Tuto (défaut au casque) → menu (démarrage automatique du tuto après Vitrine.AutoStartSeconds) → tuto → match Vitrine.
+/// Flux : Mode Tuto (défaut au casque) → menu (attente du choix) → tuto → match Vitrine.
 /// </summary>
 public partial class ShowcaseDirector : Node
 {
@@ -23,7 +23,7 @@ public partial class ShowcaseDirector : Node
     public bool Adaptive { get; private set; }
     /// <summary>Compétence courante des bots adverses (vitrine adaptative).</summary>
     public float EnemySkill { get; private set; }
-    double menuOpenedAt, menuAutoAt;
+    double menuOpenedAt;
     bool menuOpen;
     int frame;
 
@@ -124,17 +124,25 @@ public partial class ShowcaseDirector : Node
     public void OpenMenu()
     {
         if (Menu != null) return;
+        if (Game.Arena != null) Game.Arena.Visible = false;
+        foreach (var player in Game.Players) player.Visible = false;
         Menu = new MenuScreen { Name = "Menu" };
         AddChild(Menu);
         Menu.ModeChosen += Start;
-        Menu.SalonToggled += v => Main.Salon = v;
+        Menu.SalonToggled += v =>
+        {
+            if (Main.Salon != v) PlayArea.Reset();
+            Main.Salon = v;
+        };
         Menu.LeftHandedToggled += v => ShowcaseSettings.LeftHanded = v;
-        menuOpen = true; menuOpenedAt = GameClock.Now; menuAutoAt = menuOpenedAt + Tuning.C.Vitrine.AutoStartSeconds;
+        menuOpen = true; menuOpenedAt = GameClock.Now;
         Running = GameMode.Test;
     }
 
     void CloseMenu()
     {
+        if (Game.Arena != null) Game.Arena.Visible = true;
+        foreach (var player in Game.Players) player.Visible = true;
         menuOpen = false;
         if (Menu != null) { Menu.QueueFree(); Menu = null; }
     }
@@ -156,9 +164,6 @@ public partial class ShowcaseDirector : Node
             var f = -human.Head.Basis.Z; float yaw = Mathf.Atan2(-f.X, -f.Z);
             // Le suivi du casque met un moment à se stabiliser : on recale le menu pendant la première seconde et demie.
             if (now < menuOpenedAt + 1.5) Menu.Place(human.Head.Origin, yaw, human.Head.Origin.Y); else Menu.Follow(human.Head.Origin, yaw);
-            int left = Mathf.CeilToInt((float)(menuAutoAt - now));
-            Menu.SetHint(left > 0 ? $"Choisis avec la main droite (gâchette) — le tuto démarre dans {left} s" : "");
-            if (now >= menuAutoAt) Start(GameMode.Tuto);
         }
         if (Adaptive && Game.Match != null && human != null && Game.Match.Phase is MatchPhase.Playing or MatchPhase.Overtime or MatchPhase.RoundEnd)
         {

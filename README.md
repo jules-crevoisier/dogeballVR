@@ -9,7 +9,12 @@ superposés sur la même carte. Règles : `design/gdd/eva-vr-arene-partagee.md`.
 2. Casque en mode développeur, branché en USB : `adb install -r DogeballArene-quest-debug.apk`.
 3. Lancer « Dogeball EVA Arène » dans Bibliothèque › Sources inconnues. Le jeu démarre sur le tutoriel, puis la partie contre les bots.
 
-Le salon est choisi tout seul si l'espace libre fait moins de 14 × 7 m.
+Dans le lobby, pointe et valide à la gâchette. Le bouton Gaucher transfère le pointeur à la main gauche. Le tutoriel attend ton choix.
+
+- **Salon** (sélectionné automatiquement si la zone détectée est inférieure à 14 × 7 m). Vérifie ce réglage avant de lancer une partie. Garde les limites du casque et un espace dégagé pour les bras.
+- **Marche sur place expérimentale**. Maintiens X à gauche, regarde dans la direction voulue et fais quelques pas sur place. Le jeu détecte les oscillations verticales du casque. Relâche X pour t'arrêter. Le stick gauche est prioritaire.
+- **Stick droit**. Le bouton central des réglages alterne entre 90, 120 degrés par seconde, crans de 30 degrés et 60 degrés par seconde. Choisis les crans si la rotation fluide te gêne.
+- **Arène EVA**. Déplacements et rotations physiques uniquement. Ne choisis ce mode que dans un espace adapté.
 
 ## Lancer sur PC (sans casque)
 

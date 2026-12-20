@@ -142,3 +142,33 @@ public sealed class Vr2SalonSnap : IAreneTest
         PlayArea.LocalToMap = PlayArea.Default();
     }
 }
+
+public sealed class SalonCadenceTest : IAreneTest
+{
+    public string Suite => "vr2";
+    public string Name => "salon_marche_et_rotation";
+    public IEnumerable Run(TestContext t)
+    {
+        const float dt = 1f/72;
+        var walk = new StepWalk();
+        float pace = 0;
+        for (int i=0; i<144; i++)
+            pace += walk.Sample(dt, 1.65f + .004f*Mathf.Sin(i), true);
+        t.Check(pace == 0, "pas de dérive au repos");
+        for (int i=0; i<144; i++)
+            pace = walk.Sample(dt, 1.65f + .022f*Mathf.Sin(Mathf.Tau*i/36), true);
+        t.Check(pace > .5f && pace < .85f, "marche à deux pas par seconde");
+        t.Check(walk.Sample(dt, 1.65f, false) == 0, "relâcher X arrête la marche");
+        for (int i=0; i<144; i++)
+            t.Check(walk.Sample(dt, 1.65f - .4f*Mathf.Sin(Mathf.Pi*i/144), true) == 0, "flexion isolée");
+        var saved = PlayArea.LocalToMap;
+        PlayArea.LocalToMap = Transform3D.Identity;
+        var head = new Vector3(.3f,1.7f,.5f);
+        var move = new SalonMove();
+        for (int i=0; i<72; i++) move.Step(dt,Vector2.Zero,1,head,Vector3.Forward,90);
+        t.Near(PlayArea.ToMap(head).DistanceTo(head),0,.001f,"pivot sur la tête");
+        t.Near((PlayArea.LocalToMap.Basis*Vector3.Forward).X,1,.001f,"quart de tour à droite");
+        PlayArea.LocalToMap = saved;
+        yield return null;
+    }
+}
