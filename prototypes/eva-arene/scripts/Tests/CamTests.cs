@@ -87,3 +87,69 @@ public sealed class HeadsetFollowsHeadTest : IAreneTest
         t.Check(cam.Target != null && cam.Target != players[0] && cam.Target.Team == players[0].Team, "joueur 0 KO : on suit un allié");
     }
 }
+
+/// <summary>Plan d'action serré : objectif bas, champ étroit, sujet assez grand à l'écran ; plan d'ensemble rare.</summary>
+public sealed class TvActionShotIsTightTest : IAreneTest
+{
+    public string Suite => "cam";
+    public string Name => "tv_plan_d_action_serre";
+
+    public IEnumerable Run(TestContext t)
+    {
+        CamRig.Match(t, out _);
+        var tv = new TvCamera { Name = "CameraTV" };
+        t.Root.AddChild(tv);
+        double end = GameClock.Now + 30.0; int action = 0, tall = 0, low = 0, narrow = 0, overview = 0, frames = 0;
+        while (GameClock.Now < end)
+        {
+            yield return null;
+            var f = tv.FocusPoint;
+            if (f == null) continue;
+            frames++;
+            if (tv.Shot == TvShot.Overview) { overview++; continue; }
+            if (tv.ImpactAmount(GameClock.Now) > 0f) continue;
+            action++;
+            float d = (f.Value - tv.GlobalPosition).Length();
+            float px = 720f * 1.8f / (2f * d * Mathf.Tan(Mathf.DegToRad(tv.Camera.Fov * 0.5f)));
+            if (px >= 120f) tall++;
+            if (tv.Camera.Fov <= Tuning.C.Tv.ActionFovMax + 0.5f) narrow++;
+            if (tv.GlobalPosition.Y - f.Value.Y <= Tuning.C.Tv.ActionHeightMax) low++;   // hauteur au-dessus de la tête cadrée (suit les terrasses)
+        }
+        t.Check(action > 500, $"images d'action mesurées ({action})");
+        t.Check(tall * 10 >= action * 7, $"sujet >= 120 px de haut en 720p sur 70 % des images ({tall}/{action})");
+        t.Check(narrow * 10 >= action * 9, $"champ serré (<= {Tuning.C.Tv.ActionFovMax:F0} deg) sur 90 % des images ({narrow}/{action})");
+        t.Check(low * 10 >= action * 8, $"objectif bas (<= {Tuning.C.Tv.ActionHeightMax:F1} m au-dessus de la tête) sur 80 % des images ({low}/{action})");
+        t.Check(overview * 4 <= frames, $"plan d'ensemble rare ({overview}/{frames} images)");
+    }
+}
+
+/// <summary>Zoom d'impact : -25 % de champ en 0,15 s, retour en 0,6 s ; secousse du KO bornée à 0,08 m.</summary>
+public sealed class TvImpactZoomTest : IAreneTest
+{
+    public string Suite => "cam";
+    public string Name => "tv_zoom_d_impact";
+
+    public IEnumerable Run(TestContext t)
+    {
+        CamRig.Match(t, out var players);
+        var tv = new TvCamera { Name = "CameraTV" };
+        t.Root.AddChild(tv);
+        yield return 1.0;
+        var T = Tuning.C.Tv;
+        double t0 = GameClock.Now;
+        t.Check(tv.ImpactAmount(t0) == 0f, "pas de zoom avant l'impact");
+        GameEvents.RaiseKnockedOut(players[2], players[0]);
+        float baseFov = tv.Camera.Fov, minFov = baseFov, maxShake = 0f; double tMin = -1;
+        while (GameClock.Now < t0 + T.ImpactIn + T.ImpactOut + 0.3)
+        {
+            yield return null;
+            maxShake = Mathf.Max(maxShake, tv.Camera.Position.Length());
+            if (tv.Camera.Fov < minFov) { minFov = tv.Camera.Fov; tMin = GameClock.Now - t0; }
+        }
+        t.Check(minFov <= baseFov * (1f - T.ImpactZoom * 0.8f), $"le champ se resserre d'environ {T.ImpactZoom * 100:F0} % ({baseFov:F1} -> {minFov:F1})");
+        t.Check(tMin >= 0 && tMin < T.ImpactIn + 0.2, $"creux atteint vite ({tMin:F2} s)");
+        t.Check(maxShake > 0.005f && maxShake <= T.KoShakeAmp + 0.001f, $"secousse du KO bornée ({maxShake:F3} m)");
+        t.Check(tv.ImpactAmount(GameClock.Now) == 0f, "zoom terminé après le retour");
+        t.Check(tv.Camera.Position.Length() < 0.001f, "plus de secousse après 0,25 s");
+    }
+}

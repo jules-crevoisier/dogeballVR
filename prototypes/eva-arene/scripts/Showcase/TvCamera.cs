@@ -343,14 +343,17 @@ public partial class TvCamera : Node3D
             case TvShot.Wide:   // hauteur d'homme à légère plongée, 4-8 m de l'action
             {
                 // Cap : autour de l'action, on évite le côté du décor de fond le plus proche (candidats sur tout le cercle).
-                var cands = ActionRing(focus, 0f, 0f);
-                if (Compose(cands, keysBuf, keysBuf.Count) || Compose(cands, keysBuf) || Compose(cands, keysBuf, 1)) return true;
+                var cands = ActionRing(focus, 0f, primary?.FloorY ?? 0f);
+                if (Compose(cands, keysBuf, keysBuf.Count) || Compose(cands, keysBuf)) return true;
+                // Repli : couronne plus large (7-10 m, jusqu'à 5 m de haut) avant le plan d'ensemble fixe.
+                var far = Ring(focus, Vector3.Right, Mathf.Pi, Tuning.C.Tv.ActionDistMax, Tuning.C.Tv.ActionDistMax + 3f, Tuning.C.Tv.ActionHeightMin, Tuning.C.Tv.ActionHeightMax + 1f, 48, primary?.FloorY ?? floorY);
+                if (Compose(far, keysBuf, keysBuf.Count) || Compose(far, keysBuf) || Compose(far, keysBuf, 1)) return true;
                 foreach (var spot in WideSpots) if (Free(spot) && Sees(spot, focus)) { SetFov(Tuning.C.Tv.Fov); Apply(spot, focus); return true; }
                 return false;
             }
             case TvShot.Catwalk:   // plongée plus haute (≈ 45°)
             {
-                var cands = ActionRing(focus, 0.5f, 0f);
+                var cands = ActionRing(focus, 0.5f, primary?.FloorY ?? 0f);
                 return Compose(cands, keysBuf, keysBuf.Count) || Compose(cands, keysBuf);
             }
             case TvShot.Overview:   // plan d'ensemble en trois quarts, toute la carte au cadre
@@ -450,7 +453,10 @@ public partial class TvCamera : Node3D
             if (!Sees(GlobalPosition, keysBuf[0]))
             {
                 // Sujet masqué : on tente d'abord de monter ou de se rapprocher (jamais à travers le décor) avant de couper.
-                if (!Unblock(keysBuf[0])) occludedFor += dt;
+                bool fixedUp = false;
+                if (now - lastReframe > 0.25) { lastReframe = now; fixedUp = PlaceShot(Shot, Subject); }
+                if (fixedUp) occludedFor = 0f;
+                else if (!Unblock(keysBuf[0])) occludedFor += dt;
             }
             else occludedFor = 0f;
             // Anti-occlusion de la paire et de la balle : un décor coupe un rayon → on cherche un autre angle (6-8 candidats et plus), le plus proche de l'actuel.
