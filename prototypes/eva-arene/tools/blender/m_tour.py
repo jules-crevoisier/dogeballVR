@@ -21,6 +21,19 @@ def _side_diag(b, side, u0, y0, u1, y1, off, w, th, col, **kw):
     b.box_between(pt(u0, y0), pt(u1, y1), th if side in ('E', 'W') else w, w if side in ('E', 'W') else th, col, **kw)
 
 
+def _barreaux(b, p0, p1, y, h, along_x, col=None):
+    """Barreaux fins colorés (remplacent le verre) : lisse basse + barreaux verticaux tous les ~0,17 m."""
+    col = col or C('jaune')
+    (x0, z0), (x1, z1) = p0, p1
+    L = math.hypot(x1 - x0, z1 - z0)
+    n = max(2, int(round(L / 0.17)))
+    for i in range(1, n):
+        t = i / n
+        b.box((x0 + (x1 - x0) * t, y + 0.42, z0 + (z1 - z0) * t), (0.016, 0.78, 0.016), col)
+    mx, mz = (x0 + x1) / 2, (z0 + z1) / 2
+    b.box((mx, y + 0.12, mz), (L, 0.025, 0.025) if along_x else (0.025, 0.025, L), col)
+
+
 def _garde_corps(b, p0, p1, y, h=0.9):
     """Garde-corps entre deux points (x,z) : poteaux, lisse, panneau translucide (matériau 1)."""
     x0, z0 = p0
@@ -35,10 +48,10 @@ def _garde_corps(b, p0, p1, y, h=0.9):
     mx, mz = (x0 + x1) / 2, (z0 + z1) / 2
     if abs(x1 - x0) >= abs(z1 - z0):
         b.box((mx, y + h, mz), (L, 0.04, 0.04), C('bois2'), bevel=0.008)
-        b.box((mx, y + 0.47, mz), (L - 0.05, 0.78, 0.012), C('cyan'), mat=1)
+        _barreaux(b, (x0, z0), (x1, z1), y, h, True)
     else:
         b.box((mx, y + h, mz), (0.04, 0.04, L), C('bois2'), bevel=0.008)
-        b.box((mx, y + 0.47, mz), (0.012, 0.78, L - 0.05), C('cyan'), mat=1)
+        _barreaux(b, (x0, z0), (x1, z1), y, h, False)
 
 
 def tour():
@@ -191,8 +204,9 @@ def passerelle():
             x = -2.45 + i * 0.49
             b.box((x, 2.4 + 0.45, z), (0.04, 0.9, 0.04), C('jaune'), bevel=0.006)
         b.box((0, 3.30, z), (4.9, 0.04, 0.04), C('jaune'), bevel=0.006)
-        for i in range(10):
-            b.box((-2.205 + i * 0.49, 2.4 + 0.45, z), (0.45, 0.78, 0.012), C('cyan'), mat=1)
+        for i in range(1, 29):                             # barreaux fins (plus de verre)
+            b.box((-2.45 + i * 4.9 / 29, 2.4 + 0.42, z), (0.014, 0.78, 0.014), C('jaune'))
+        b.box((0, 2.52, z), (4.9, 0.025, 0.025), C('jaune'))
     # entretoises hautes entre les deux arcs
     for i in (2, 4, 6, 8):
         x = -2.45 + i * 0.49
