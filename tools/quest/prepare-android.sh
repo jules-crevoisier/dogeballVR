@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Prépare le dépôt pour l'export « Meta Quest » (APK Android, OpenXR, rendu Vulkan mobile).
-# Utilisé par la CI (.github/workflows/quest.yml) et utilisable à la main sous Linux ou Git Bash (Windows).
+# Prépare le projet du jeu VR EVA (ROOT = racine du dépôt) pour l'export Quest.
+# Prépare l'export « Meta Quest » (APK Android, OpenXR, rendu Vulkan mobile).
+# Utilisé par la CI (.github/workflows/eva-arene.yml) et utilisable à la main sous Linux ou Git Bash (Windows).
+# Keystore : la CI donne celui du jeu (GODOT_ANDROID_KEYSTORE_DEBUG_PATH=tools/quest/debug.keystore).
 #
 #   ANDROID_HOME=... JAVA_HOME=... tools/quest/prepare-android.sh
 #

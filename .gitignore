@@ -1,15 +1,18 @@
+# Projet Godot du jeu VR EVA : caches et fichiers installés par la CI (tools/quest/prepare-android.sh)
 .godot/
 .mono/
-data_*/
-*.translation
-mono_crash.*.json
 bin/
 obj/
+build/
+/android/
+addons/godotopenxrvendors/
+data_*/
+mono_crash.*.json
 *.aab
 .vs/
 .idea/
-build/
 __pycache__/
+*.log
 
 # Claude Code Game Studios (état local des sessions, réglages perso)
 .claude/settings.local.json
@@ -22,14 +25,3 @@ production/.ccgs-stage-*
 .scratch/
 .claude/agent-memory/
 .claude/worktrees/
-docs/consistency-failures.md
-
-# Natifs Steam (tools/steam/fetch-steam-natives.sh)
-addons/steam_natives/
-*.log
-*.log.run
-*.log.exit
-
-# Build Quest : modèle Gradle et plugin OpenXR installés par tools/quest/prepare-android.sh
-/android/
-addons/godotopenxrvendors/

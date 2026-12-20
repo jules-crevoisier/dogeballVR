@@ -1,6 +1,6 @@
 name: Arène VR EVA
 
-# Mode VR EVA « Les Pans de Bois » (prototypes/eva-arene) : projet Godot à part, hors du jeu PC.
+# Jeu VR EVA « Les Pans de Bois » : le projet Godot à la racine du dépôt.
 # 1. Tests automatiques sans casque (« [AreneTest] TOUT OK ») : règles, carte, bots, match complet simulé.
 # 2. APK de debug pour Meta Quest (paquet fr.eva.dogeballvr.arene), signé avec le keystore de debug du jeu.
 # Téléchargement : onglet Actions > run « Arène VR EVA » > artifact DogeballArene-quest-debug.
@@ -8,13 +8,7 @@ name: Arène VR EVA
 on:
   push:
     branches: [main]
-    paths:
-      - prototypes/eva-arene/**
-      - .github/workflows/eva-arene.yml
   pull_request:
-    paths:
-      - prototypes/eva-arene/**
-      - .github/workflows/eva-arene.yml
   workflow_dispatch:
 
 permissions:
@@ -26,7 +20,7 @@ concurrency:
 
 env:
   GODOT_VERSION: 4.3-stable
-  PROTO: prototypes/eva-arene
+  PROTO: .
 
 jobs:
   test:

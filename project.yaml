@@ -1,6 +1,6 @@
 # Configuration Claude Code Game Studios (CCGS) pour dogeballVR.
 # Source unique des réglages du kit : moteur, spécialistes, modes, commandes.
-# Schéma complet : .claude/docs/effects-map.md. Mode d'emploi : docs/STUDIO-CLAUDE.md.
+# Schéma complet : .claude/docs/effects-map.md.
 #
 # Ne pas ajouter ici modes.review_mode, modes.workflow, docs.density, qa.level,
 # modes.story_granularity ni team.size : modes.rigor les fixe d'un coup.
@@ -32,8 +32,8 @@ modes:
   rigor: standard
 
 testing:
-  # Pas encore de gdUnit4 : nos tests sont les parties simulées de la CI
-  # (.github/workflows/build.yml) et le self-test réseau.
+  # Pas de gdUnit4 : nos tests sont la suite `--arene-test` lancée par la CI
+  # (.github/workflows/eva-arene.yml).
   # Valeur propre à dogeballVR (le kit attend gdunit4) ; seule /test-helpers la lit.
   framework: ci-headless
   # Pas de Godot local : la CI verte, citée dans la PR, tient lieu de preuve.
@@ -88,12 +88,11 @@ performance:
   enforce: warn
 
 commands:
-  build: "dotnet build DogeballVR.csproj --nologo"
-  # La première étape de la CI (150 s de partie simulée) ; la CI complète ajoute
-  # les tests réseau et cartes. Pas de Godot dans les conteneurs cloud.
-  test: "godot --headless --path . --build-solutions --quit && godot --headless --path . --fixed-fps 60 --quit-after 9000"
+  build: "dotnet build EvaArene.csproj --nologo"
+  # Comme la CI « Arène VR EVA » : suite complète sans casque.
+  test: "godot --headless --path . --fixed-fps 72 -- --arene-test"
   run: "godot --path ."
-  smoke: "godot --headless --path . --quit-after 600"
+  smoke: "godot --headless --path . --fixed-fps 72 -- --arene-test=smoke"
 
 features:
   session_state: on
