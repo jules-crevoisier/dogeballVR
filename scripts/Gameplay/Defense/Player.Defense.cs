@@ -199,6 +199,8 @@ public partial class Player
             for (int h = 0; h < 2; h++)
             {
                 if (!HandCounts(h)) continue;
+                // En prise à une main, ne pas transférer la balle à la paume ouverte la plus proche.
+                if (IsHuman && (!HandTracked[h] || (!windowTwo && h != (int)windowFirst))) continue;
                 float d = ThrowMath.SegmentPointDist(a, b, Hands[h].Origin, out float s);
                 if (d <= D.CatchMagnet + (Arcade ? .15f : 0f) && d < bestD) { bestD = d; bestH = h; bestS = s; }
             }

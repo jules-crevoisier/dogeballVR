@@ -296,3 +296,22 @@ public sealed class TraceSmokeTest : IAreneTest
         DirAccess.RemoveAbsolute(ProjectSettings.GlobalizePath(trace.TracePath));
     }
 }
+
+public sealed class CatchHandTest : IAreneTest
+{
+    public string Suite => "vr2";
+    public string Name => "attrape_main_qui_serre";
+    public IEnumerable Run(TestContext t)
+    {
+        var p = t.AddPlayer(Team.Orange,Vector3.Zero);
+        p.IsHuman = true;
+        var left = p.Hands[0];
+        left.Origin = p.HandPos(HandSide.Right) + Vector3.Back*.1f;
+        p.SetPose(p.Head,left,p.Hands[1],GameClock.Dt);
+        p.SetButtons(false,true,false,false);
+        yield return .06f;
+        var ball = Ball.Spawn(t.Root,left.Origin);
+        var hit = p.EvaluateDefense(ball,left.Origin,left.Origin + Vector3.Up*.01f,GameClock.Now);
+        t.Check(hit.Kind == DefenseHit.Catch && hit.Hand == HandSide.Right,"main droite fermée malgré la gauche plus proche");
+    }
+}
