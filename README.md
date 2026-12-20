@@ -12,8 +12,9 @@ superposés sur la même carte. Règles : `design/gdd/eva-vr-arene-partagee.md`.
 Dans le lobby, pointe et valide à la gâchette. Le bouton Gaucher transfère le pointeur à la main gauche. Le tutoriel attend ton choix.
 
 - **Salon** (sélectionné automatiquement si la zone détectée est inférieure à 14 × 7 m). Vérifie ce réglage avant de lancer une partie. Garde les limites du casque et un espace dégagé pour les bras.
-- **Marche sur place expérimentale**. Maintiens X à gauche, regarde dans la direction voulue et fais quelques pas sur place. Le jeu détecte les oscillations verticales du casque. Relâche X pour t'arrêter. Le stick gauche est prioritaire.
-- **Stick droit**. Le bouton central des réglages alterne entre 90, 120 degrés par seconde, crans de 30 degrés et 60 degrés par seconde. Choisis les crans si la rotation fluide te gêne.
+- **Salon confort**. Tourne physiquement la tête. Les sticks, la marche simulée et les changements d’étage automatiques sont désactivés. Maintiens X, pointe le sol avec la manette gauche et relâche sur le cercle vert pour te téléporter (4 m maximum). Le bouton « Sur place » coupe aussi la téléportation.
+- **Lancer en Salon**. Serre une poignée près de la balle pour la prendre. Elle reste en main. Regarde une cible, maintiens une gâchette pour charger puis relâche pour tirer. Une pression courte donne un tir rapide. Vise un équipier libre pour une passe.
+- **Défense en Salon**. Serre la poignée au dernier moment pour attraper, puis presse et relâche la gâchette pour contrer. Les bombes demandent toujours deux mains.
 - **Arène EVA**. Déplacements et rotations physiques uniquement. Ne choisis ce mode que dans un espace adapté.
 
 ## Lancer sur PC (sans casque)
@@ -23,7 +24,7 @@ dotnet build EvaArene.csproj
 godot --path . -- --pc --mode=spectacle        # partie entre bots, caméra TV
 godot --path . -- --pc --mode=vitrine          # vitrine en 3 manches
 godot --path . -- --pc --cam=casque            # vue casque simulée
-godot --headless --path . -- --arene-test      # suite de tests (90)
+godot --headless --path . -- --arene-test      # suite de tests (suite complète)
 ```
 
 Options utiles : `--salon` (petite pièce), `--seed=N`, `--stats --log-evts` (journal des moments forts),

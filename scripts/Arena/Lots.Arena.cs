@@ -30,12 +30,12 @@ public static partial class Lots
         env.TonemapMode = Godot.Environment.ToneMapper.Filmic;
         env.TonemapExposure = 1.05f;
         env.TonemapWhite = 4.0f;
-        env.AdjustmentEnabled = true;
+        env.AdjustmentEnabled = !Main.VrActive;
         env.AdjustmentSaturation = 1.1f;
         env.AdjustmentContrast = 1.18f;
         env.SsaoEnabled = false; env.SsrEnabled = false; env.GlowEnabled = false; env.SdfgiEnabled = false;
         // Brouillard de profondeur léger, bleu-pêche (fond de place qui s'estompe ; le terrain de 15 m reste net).
-        env.FogEnabled = true;
+        env.FogEnabled = !Main.VrActive;
         env.FogLightColor = new Color("e0d3c4");
         env.FogLightEnergy = 1f;
         env.FogDensity = 0.0045f;

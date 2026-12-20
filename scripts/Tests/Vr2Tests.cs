@@ -172,3 +172,54 @@ public sealed class SalonCadenceTest : IAreneTest
         yield return null;
     }
 }
+
+public sealed class SalonArcadeTest : IAreneTest
+{
+    public string Suite => "vr2";
+    public string Name => "salon_gachette_charge_verrou_et_perte_suivi";
+    public IEnumerable Run(TestContext t)
+    {
+        var p = t.AddPlayer(Team.Orange, Vector3.Zero);
+        var target = t.AddPlayer(Team.Bleu, Vector3.Right * 6);
+        p.Arcade = true;
+        var b = Ball.Spawn(t.Root, p.HandPos(HandSide.Right));
+        p.GiveBall(b, HandSide.Right);
+        var input = new ArcadeTrigger();
+        input.Update(p, false, false, true);
+        input.Update(p, true, false, true);
+        yield return null;
+        t.Check(!p.Armed, "la validation du menu ne tire pas");
+        input.Update(p, true, false, false);
+        input.Update(p, true, false, true);
+        yield return .12f;
+        t.Check(p.Armed && p.LockTarget == target, "verrou sans geste");
+        p.HandTracked[1] = false;
+        input.Update(p, true, false, false);
+        yield return null;
+        t.Check(p.HeldBall == b, "pas de tir à la perte de suivi");
+        p.HandTracked[1] = true;
+        input.Update(p, true, false, false);
+        input.Update(p, true, true, false);
+        yield return Tuning.C.Throw.TierEvery + .1f;
+        t.Check(p.ChargeTier > 0, "charge sans mouvement");
+        input.Update(p, true, false, false);
+        t.Check(p.HeldBall == null && b.Target == target && b.Tier > 0, "tir guidé au relâchement");
+    }
+}
+
+public sealed class SalonLandingTest : IAreneTest
+{
+    public string Suite => "vr2";
+    public string Name => "salon_destination_securisee";
+    public IEnumerable Run(TestContext t)
+    {
+        var arena = t.BuildArena();
+        var head = new Vector3(-6,1.65f,0);
+        bool CanGo(float x, float z) => VrGlue.Landing(arena, head, head, (new Vector3(x,0,z)-head).Normalized(), out _);
+        t.Check(CanGo(-6,2), "couloir libre");
+        t.Check(!CanGo(-7.3f,0), "marge extérieure");
+        t.Check(!CanGo(-4.9f,0), "pas de traversée du panneau");
+        t.Check(!VrGlue.Landing(arena,head,head,Vector3.Up,out _), "jamais en visant en hauteur");
+        yield return null;
+    }
+}

@@ -12,7 +12,7 @@ public static partial class Lots
             // Espace de jeu plus petit qu'un quart d'arène : mode salon (la carte suit le joystick).
             var size = XrBoot.PlayAreaSize();
             var t = Tuning.C.Vr;
-            if (size.X > 0f && size.Y > 0f && (size.X < t.SalonAreaMinX || size.Y < t.SalonAreaMinZ)) Main.Salon = true;
+            if (size.X < t.SalonAreaMinX || size.Y < t.SalonAreaMinZ) Main.Salon = true;
         }
     }
 

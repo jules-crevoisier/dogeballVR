@@ -9,6 +9,16 @@ namespace EvaArene;
 /// </summary>
 public partial class Player
 {
+    // Le pilote VR fournit un front d’appui puis un relâchement. Aucun geste requis en salon.
+    internal bool Arcade;
+    internal bool ArcadeCharging;
+    internal void ArcadeRelease()
+    {
+        if (!Arcade || !Armed || HeldBall == null || !HandsActive || !HandTracked[(int)HeldHand]) return;
+        var aim = LockTarget != null && !LockBlocked ? (LockTarget.Torso - HeldBall.GlobalPosition).Normalized() : Gaze;
+        Release(HeldHand, aim * 10f, Vector3.Zero);
+    }
+
     // --- Armement ---
     Vector3 yawForward = Vector3.Zero;
     float frontTimer, trackLostTime, chargeTime, timeAtMax, switchTimer;
@@ -84,6 +94,13 @@ public partial class Player
             return;
         }
         trackLostTime = 0f;
+        if (Arcade)
+        {
+            if (!ArcadeCharging) { ClearThrowState(); return; }
+            if (!Armed) StartArm();
+            AdvanceCharge(dt);
+            return;
+        }
         var flat = new Vector3(Gaze.X, 0, Gaze.Z);
         if (flat.LengthSquared() > 0.04f) yawForward = flat.Normalized();
         else if (yawForward == Vector3.Zero) yawForward = Vector3.Right;

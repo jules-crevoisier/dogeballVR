@@ -19,6 +19,8 @@ public sealed class VrDriver : IPlayerDriver
     readonly bool[] trig = new bool[2];
     readonly (bool pending, Vector3 v, Vector3 spin)[] release = new (bool, Vector3, Vector3)[2];
     bool wired;
+    readonly bool[] grips = new bool[2];
+    readonly ArcadeTrigger arcade = new();
 
     public VrDriver(VrRig rig) { Rig = rig; }
 
@@ -58,14 +60,23 @@ public sealed class VrDriver : IPlayerDriver
             p.HandTracked[i] = hand.Tracked;
         }
         p.SetPose(head, hands[0], hands[1], delta);
-        p.SetButtons(active && Rig.Hands[0].Closed, active && Rig.Hands[1].Closed, active && trig[0], active && trig[1]);
+        p.Arcade = Main.Salon && p.IsHuman;
+        bool playing = active && ShowcaseDirector.Instance?.Menu == null;
+        for (int i = 0; i < 2; i++)
+        {
+            float value = Rig.Hands[i].GripValue;
+            grips[i] = p.Arcade ? p.HandTracked[i] && (grips[i] ? value > Tuning.C.Vr.GrabOff : value >= Tuning.C.Vr.GrabOn)
+                                : Rig.Hands[i].Closed;
+        }
+        p.SetButtons(playing && grips[0], playing && grips[1], playing && trig[0], playing && trig[1]);
+        arcade.Update(p, playing, trig[0], trig[1]);
         RightTrigger = trig[1];
         for (int i = 0; i < 2; i++)
         {
             if (!release[i].pending) continue;
             var r = release[i];
             release[i].pending = false;
-            if (active) p.Release((HandSide)i, r.v, r.spin);
+            if (playing && !p.Arcade) p.Release((HandSide)i, r.v, r.spin);
         }
         var hl = Rig.Camera.Transform;
         CalibrationHook?.Invoke(p, trig[0] && trig[1], hl.Origin, -hl.Basis.Z);
@@ -80,4 +91,47 @@ public sealed class VrDriver : IPlayerDriver
 
     /// <summary>Débranche les événements (fin de partie).</summary>
     public void Dispose() => GameEvents.DecorHandNear -= OnDecorNear;
+}
+
+
+/// <summary>Une nouvelle pression est requise après le menu, une attrape ou une perte du suivi.</summary>
+public sealed class ArcadeTrigger
+{
+    Ball? charging;
+    int side;
+    bool ready;
+
+    public void Update(Player p, bool playing, bool left, bool right)
+    {
+        p.ArcadeCharging = false;
+        if (!p.Arcade || !playing || !p.HandsActive || p.HeldBall == null ||
+            !p.HandTracked[(int)p.HeldHand] || (left && right && p.HeldBall.Kind == BallKind.Bomb))
+        {
+            charging = null;
+            ready = playing && !left && !right;
+            return;
+        }
+        if (charging != null)
+        {
+            if (charging != p.HeldBall || !p.HandTracked[side])
+            {
+                charging = null;
+                ready = false;
+                return;
+            }
+            if (side == 0 ? left : right) { p.ArcadeCharging = true; return; }
+            p.ArcadeRelease();
+            charging = null;
+        }
+        if (ready && (left || right))
+        {
+            side = left ? 0 : 1;
+            if (p.HandTracked[side])
+            {
+                charging = p.HeldBall;
+                p.ArcadeCharging = true;
+            }
+        }
+        ready = !left && !right;
+    }
 }

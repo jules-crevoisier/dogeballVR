@@ -6,7 +6,7 @@ namespace EvaArene;
 
 /// <summary>
 /// Menu de départ en 3D, posé autour de la tête du joueur (rayon 1,25 m, à portée du bras) : titre, trois gros boutons de mode
-/// (Tuto 30 s, Match 2 contre 2, Spectacle) et deux bascules (Arène EVA / Salon, Gaucher). Suit le regard si le joueur se retourne.
+/// (Tuto 30 s, Match 2 contre 2, Spectacle) et deux bascules (Arène EVA / Salon, Gaucher). Ancré dans la salle.
 /// Les boutons sont des <see cref="VrButton3D"/> (Area3D couche 64, IVrPressable) : le pointeur vient du lot VR.
 /// </summary>
 public partial class MenuScreen : Node3D
@@ -21,8 +21,7 @@ public partial class MenuScreen : Node3D
     VrButton3D? salonBtn, leftBtn, turnBtn;
     public bool Salon { get; private set; }
     public bool LeftHanded { get; private set; }
-    float anchorYaw;
-    double offAxisSince = -1;
+
 
     public override void _Ready()
     {
@@ -61,16 +60,16 @@ public partial class MenuScreen : Node3D
     void ToggleTurn()
     {
         if (!Salon) return;
-        ShowcaseSettings.TurnSpeed = ShowcaseSettings.TurnSpeed switch { 60 => 90, 90 => 120, 120 => 0, _ => 60 };
+        ShowcaseSettings.Blink = !ShowcaseSettings.Blink;
         UpdateToggles();
     }
 
     void UpdateToggles()
     {
         salonBtn?.SetText(Salon ? "Mode : Salon" : "Mode : Arène EVA");
-        float speed = ShowcaseSettings.TurnSpeed;
-        turnBtn?.SetText(!Salon ? "Rotation physique" : speed == 0 ? "Crans de 30°" : $"Fluide  {speed}°/s");
-        SetHint(Salon ? "X maintenu + pas sur place   /   Stick G pour marcher   /   Stick D pour tourner\nPointe puis appuie sur la gâchette pour choisir"
+        turnBtn?.SetText(!Salon ? "Marche réelle" : ShowcaseSettings.Blink ? "Téléportation" : "Sur place");
+        SetHint(Salon ? "Poignée pour attraper   /   Gâchette pour charger et lancer\n" +
+            (ShowcaseSettings.Blink ? "Maintiens X, vise le sol avec la main gauche et relâche pour te déplacer" : "Déplacements virtuels désactivés")
             : "Déplacement physique uniquement   /   Prévois une zone de 15 × 8 m\nPointe puis appuie sur la gâchette pour choisir");
         leftBtn?.SetText(LeftHanded ? "Gaucher : oui" : "Gaucher : non");
     }
@@ -80,7 +79,7 @@ public partial class MenuScreen : Node3D
     /// <summary>Place le menu autour de <paramref name="head"/>, face au lacet <paramref name="yaw"/>, à <paramref name="eyeHeight"/> du sol.</summary>
     public void Place(Vector3 head, float yaw, float eyeHeight)
     {
-        anchorYaw = yaw;
+
         var center = new Vector3(head.X, head.Y > 0.1f ? head.Y : eyeHeight, head.Z);
         GlobalTransform = new Transform3D(new Basis(Vector3.Up, yaw), center);
         foreach (var b in Buttons.Values)
@@ -91,21 +90,10 @@ public partial class MenuScreen : Node3D
         }
     }
 
-    /// <summary>Suit le regard : si le joueur tourne la tête de plus de 55° pendant 1,5 s, le menu se recale devant lui.</summary>
-    public void Follow(Vector3 head, float headYaw)
-    {
-        float diff = Mathf.Abs(Mathf.AngleDifference(anchorYaw, headYaw));
-        double now = GameClock.Now;
-        if (diff < Mathf.DegToRad(55f)) { offAxisSince = -1; return; }
-        if (offAxisSince < 0) offAxisSince = now;
-        if (now - offAxisSince > 1.5) { Place(head, headYaw, head.Y); offAxisSince = -1; }
-    }
 }
 
-/// <summary>Réglages de l'utilisateur posés par le menu et lus par les autres lots (pointeur VR, sécurité).</summary>
 public static class ShowcaseSettings
 {
-    /// <summary>Degrés par seconde en Salon. Zéro sélectionne les crans.</summary>
-    public static float TurnSpeed = 90;
+    public static bool Blink = true;
     public static bool LeftHanded;
 }

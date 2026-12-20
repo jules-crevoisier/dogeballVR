@@ -107,6 +107,24 @@ public partial class Arena
     }
 
     // Décor neutre : les glb livrés sont saturés ; on les désature à l'instanciation (seuls joueurs, balles et objets restent saturés).
+    // Quest : éclairage simple par sommet, sans tramage de proximité ni discard.
+    const string MobileDecor = @"
+shader_type spatial;
+render_mode unshaded;
+uniform sampler2D tex : source_color, filter_linear_mipmap, repeat_enable;
+uniform vec4 col : source_color = vec4(1.0);
+uniform vec3 uv_scale = vec3(1.0);
+uniform vec3 uv_off = vec3(0.0);
+uniform bool use_vc = false;
+varying vec3 tint;
+void vertex() {
+    vec3 n = normalize(MODEL_NORMAL_MATRIX * NORMAL);
+    float light = 0.52 + 0.55 * max(0.0, dot(n, vec3(-0.49, 0.78, 0.39)));
+    tint = col.rgb * light;
+    if (use_vc) tint *= COLOR.rgb;
+    UV = UV * uv_scale.xy + uv_off.xy;
+}
+void fragment() { ALBEDO = texture(tex, UV).rgb * tint; }";
     static Shader? calmShader;
     static readonly Dictionary<Material, ShaderMaterial> calmCache = new();
 
@@ -120,7 +138,7 @@ public partial class Arena
                 if (src is not StandardMaterial3D std || std.EmissionEnabled || std.Transparency != BaseMaterial3D.TransparencyEnum.Disabled) continue;
                 if (!calmCache.TryGetValue(std, out var cm))
                 {
-                    calmShader ??= new Shader { Code = @"
+                    calmShader ??= new Shader { Code = Main.VrActive ? MobileDecor : @"
 shader_type spatial;
 uniform sampler2D tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform vec4 col : source_color = vec4(1.0);
@@ -153,7 +171,7 @@ void fragment() {
                     cm.SetShaderParameter("uv_scale", std.Uv1Scale);
                     cm.SetShaderParameter("uv_off", std.Uv1Offset);
                     cm.SetShaderParameter("use_vc", std.VertexColorUseAsAlbedo);
-                    cm.SetShaderParameter("rough", Mathf.Max(std.Roughness, 0.8f));
+                    if (!Main.VrActive) cm.SetShaderParameter("rough", Mathf.Max(std.Roughness, 0.8f));
                     calmCache[std] = cm;
                 }
                 mi.SetSurfaceOverrideMaterial(i, cm);

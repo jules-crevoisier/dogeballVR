@@ -26,6 +26,16 @@ public partial class TutorialRunner : Node3D
         "Tu l'as attrapée !\nRenvoie-la : CONTRE !",
     };
 
+    static readonly string[] SalonSteps =
+    {
+        "Serre la poignée près de la balle",
+        "Regarde la cible et tiens une gâchette",
+        "Garde la gâchette enfoncée pour charger",
+        "Relâche la gâchette pour lancer",
+        "Serre la poignée juste avant l’impact",
+        "Contre ! Appuie et relâche la gâchette",
+    };
+
     public int Step { get; private set; } = -1;
     public bool Done { get; private set; }
     Main game = null!;
@@ -114,7 +124,7 @@ public partial class TutorialRunner : Node3D
         hitDummy = humanHit = humanCaught = counterDone = false;
         var drv = dummy?.Driver as BotDriver;
         if (drv != null) { drv.ForcedTarget = null; drv.PhaseOverride = null; }
-        if (text != null) text.Text = $"{s + 1}/6   {Steps[s]}";
+        if (text != null) text.Text = $"{s + 1}/6   {(human?.Arcade == true ? SalonSteps[s] : Steps[s])}";
         GameEvents.RaiseAnnounce($"tuto_{s + 1}");
         switch (s)
         {
@@ -122,7 +132,7 @@ public partial class TutorialRunner : Node3D
                 if (s == 0 || (human!.HeldBall == null)) EnsureBallOnPlot();
                 break;
             case 4:
-                if (human!.HeldBall != null) { /* la balle reste en main : le bot en reçoit une autre */ }
+                if (human!.Arcade && human.HeldBall != null) human.DropBall();
                 // Le bot ramasse une balle posée près de lui, vise l'humain et lance (vrai bot, compétence basse).
                 var b = Ball.Spawn(game, new Vector3(dummy!.Head.Origin.X + 0.45f * (human!.Team == Team.Orange ? 1f : -1f), 1.09f, dummy.Head.Origin.Z));
                 b.PlaceOnPad(b.GlobalPosition);
@@ -178,7 +188,7 @@ public partial class TutorialRunner : Node3D
             case 0: ok = human.HeldBall != null; break;
             case 1:
                 ok = human.Armed && human.LockTarget == dummy;
-                sub.Text = human.Armed ? "Bien armé : regarde le mannequin" : "";
+                sub.Text = human.Arcade ? "Tourne la tête vers la cible" : human.Armed ? "Bien armé : regarde le mannequin" : "";
                 break;
             case 2:
                 if (human.Armed) { if (armedSince < 0) armedSince = now; } else armedSince = -1;

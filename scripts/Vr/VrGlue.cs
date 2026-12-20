@@ -3,19 +3,17 @@ using Godot;
 namespace EvaArene;
 
 /// <summary>
-/// Colle du casque (intégration) : recalage aux deux gâchettes, pointeur laser des menus (main droite), déplacement salon
-/// aux joysticks avec vignette de confort, et montre ancrée au poignet gauche du rig.
+/// Colle du casque (intégration) : recalage aux deux gâchettes, pointeur laser des menus (main droite), téléportation volontaire au sol, et montre ancrée au poignet gauche du rig.
 /// </summary>
 public partial class VrGlue : Node3D
 {
     public VrRig Rig = null!;
     public Player Wearer = null!;
-    readonly SalonMove salon = new();
-    readonly StepWalk steps = new();
-    bool walking;
+    bool aiming, ready;
+    MeshInstance3D marker = null!;
     int pointerHand = 1;
     VrPointer? pointer;
-    ShaderMaterial? vignette;
+
 
     public override void _Ready()
     {
@@ -24,19 +22,32 @@ public partial class VrGlue : Node3D
         AddChild(pointer);
         pointer.Init(Rig.Controllers[1], () => VrDriver.RightTrigger);
 
-        var shader = new Shader
+        marker = new MeshInstance3D
         {
-            Code = "shader_type spatial; render_mode unshaded, cull_disabled, depth_test_disabled, blend_mix;\n" +
-                   "uniform float amount = 0.0;\n" +
-                   "void vertex() { POSITION = vec4(VERTEX.xy * 2.0, 0.0, 1.0); }\n" +
-                   "void fragment() { float r = length(UV - vec2(0.5)) * 1.41; float a = smoothstep(1.0 - 0.6 * amount, 1.0 - 0.1 * amount, r) * amount; ALBEDO = vec3(0.0); ALPHA = a; }\n",
+            Name = "Destination", Visible = false,
+            Mesh = new TorusMesh { InnerRadius = .19f, OuterRadius = .225f, Rings = 28, RingSegments = 6 },
+            MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color("27ffd2"),
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded },
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
         };
-        vignette = new ShaderMaterial { Shader = shader };
-        Rig.Camera.AddChild(new MeshInstance3D
-        {
-            Name = "Vignette", Mesh = new QuadMesh { Size = Vector2.One }, MaterialOverride = vignette,
-            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, ExtraCullMargin = 16384f,
-        });
+        AddChild(marker);
+    }
+
+    public static bool Landing(Arena arena, Vector3 head, Vector3 from, Vector3 ray, out Vector3 end)
+    {
+        end = Vector3.Zero;
+        if (ray.Y > -.15f || from.Y <= 0) return false;
+        end = from - ray * (from.Y / ray.Y);
+        var c = Tuning.C.Salon;
+        if (Mathf.Abs(end.X) > c.BoundX || Mathf.Abs(end.Z) > c.BoundZ) return false;
+        Vector3 dest = new(end.X, head.Y, end.Z);
+        float distance = head.DistanceTo(dest);
+        if (distance < .35f || distance > 4f) return false;
+        // Interdit aussi de traverser un obstacle bas ou un angle de mur.
+        int n = Mathf.CeilToInt(distance / .1f);
+        for (int i = 1; i <= n; i++)
+            if (arena.ColumnInSolid(head.Lerp(dest, (float)i / n), 0, Tuning.C.Safety.BodyColumnRadius)) return false;
+        return true;
     }
 
     public override void _PhysicsProcess(double delta)
@@ -48,26 +59,31 @@ public partial class VrGlue : Node3D
             pointer.Init(Rig.Controllers[hand], () => Rig.Hands[hand].TriggerValue >= Tuning.C.Vr.GrabOn);
         }
         if (pointer != null) pointer.Active = MatchDirector.Current == null || MatchDirector.Current.Phase is not (MatchPhase.Playing or MatchPhase.Overtime);
-        if (Main.Salon && IsInstanceValid(Wearer) && Wearer.IsHuman &&
-            Wearer.Position != PositionState.TrackingLost && ShowcaseDirector.Instance?.Menu == null)
+        marker.Visible = false;
+        var left = Rig.Controllers[0];
+        if (!Main.Salon || !ShowcaseSettings.Blink || !IsInstanceValid(Wearer) || !Wearer.IsHuman ||
+            Wearer.Position == PositionState.TrackingLost || !left.GetHasTrackingData() ||
+            ShowcaseDirector.Instance?.Menu != null || Arena.Current == null || Wearer.Level != 0)
         {
-            var move = Rig.Controllers[0].GetVector2("primary");
-            float turn = Rig.Controllers[1].GetVector2("primary").X;
-            bool held = Rig.Controllers[0].IsButtonPressed("ax_button") && Wearer.HandTracked[0]
-                && move.Length() < Tuning.C.Salon.StickDead;
-            float pace = steps.Sample((float)delta, Rig.HeadLocal.Origin.Y, held);
-            if (walking && pace == 0) salon.Stop();
-            walking = pace > 0;
-            if (walking) move = new Vector2(0, pace);
-            salon.Step(delta, move, turn, Wearer.HeadPos, Wearer.Gaze, ShowcaseSettings.TurnSpeed);
-            vignette?.SetShaderParameter("amount", salon.Vignette);
+            aiming = ready = false;
+            return;
         }
-        else
+        bool held = left.IsButtonPressed("ax_button");
+        if (!ready) { ready = !held; return; }
+        if (!held && !aiming) return;
+        bool valid = Landing(Arena.Current, Wearer.HeadPos, left.GlobalPosition, -left.GlobalBasis.Z, out var end);
+        if (held && valid)
         {
-            steps.Reset();
-            walking = false;
-            salon.Stop();
-            vignette?.SetShaderParameter("amount", 0f);
+            marker.GlobalPosition = end + Vector3.Up * .035f;
+            marker.Visible = true;
         }
+        if (!held && aiming && valid)
+        {
+            var offset = new Vector3(end.X - Wearer.HeadPos.X, 0, end.Z - Wearer.HeadPos.Z);
+            PlayArea.Translate(offset);
+            Wearer.Teleport(Wearer.HeadPos + offset);
+            Haptics.Sink?.Invoke(0, .22f, .04f);
+        }
+        aiming = held && valid;
     }
 }

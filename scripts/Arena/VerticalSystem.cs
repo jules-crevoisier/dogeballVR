@@ -131,7 +131,7 @@ public partial class VerticalSystem : Node
             if (p.Position is PositionState.Ghost or PositionState.TrackingLost) continue;
             var st = S(p);
             if (st.FadeAt >= 0) { if (now + 1e-6 >= st.FadeAt) CompleteFade(p, st, now); continue; }
-            if (IsRiding(p)) continue;
+            if (IsRiding(p) || (p.IsHuman && Main.Salon && Main.VrActive)) continue;
             switch (p.Level)
             {
                 case 0: TickGround(p, st, now); break;

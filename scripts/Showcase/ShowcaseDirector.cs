@@ -23,7 +23,7 @@ public partial class ShowcaseDirector : Node
     public bool Adaptive { get; private set; }
     /// <summary>Compétence courante des bots adverses (vitrine adaptative).</summary>
     public float EnemySkill { get; private set; }
-    double menuOpenedAt;
+    bool anchored;
     bool menuOpen;
     int frame;
 
@@ -131,11 +131,11 @@ public partial class ShowcaseDirector : Node
         Menu.ModeChosen += Start;
         Menu.SalonToggled += v =>
         {
-            if (Main.Salon != v) PlayArea.Reset();
+            if (Main.Salon != v) { PlayArea.Reset(); anchored = false; }
             Main.Salon = v;
         };
         Menu.LeftHandedToggled += v => ShowcaseSettings.LeftHanded = v;
-        menuOpen = true; menuOpenedAt = GameClock.Now;
+        menuOpen = true; anchored = false; Menu.Visible = false;
         Running = GameMode.Test;
     }
 
@@ -157,13 +157,12 @@ public partial class ShowcaseDirector : Node
     public override void _PhysicsProcess(double delta)
     {
         frame++;
-        double now = GameClock.Now;
         var human = Game.Human;
-        if (menuOpen && Menu != null && human != null)
+        if (menuOpen && !anchored && Menu != null && human != null && human.HeadPos.Y > .3f && (!Main.VrActive || VrRig.Current != null && VrRig.Current.HeadLocal.Origin.Y > .3f))
         {
             var f = -human.Head.Basis.Z; float yaw = Mathf.Atan2(-f.X, -f.Z);
-            // Le suivi du casque met un moment à se stabiliser : on recale le menu pendant la première seconde et demie.
-            if (now < menuOpenedAt + 1.5) Menu.Place(human.Head.Origin, yaw, human.Head.Origin.Y); else Menu.Follow(human.Head.Origin, yaw);
+            Menu.Place(human.Head.Origin, yaw, human.Head.Origin.Y);
+            Menu.Visible = anchored = true;
         }
         if (Adaptive && Game.Match != null && human != null && Game.Match.Phase is MatchPhase.Playing or MatchPhase.Overtime or MatchPhase.RoundEnd)
         {

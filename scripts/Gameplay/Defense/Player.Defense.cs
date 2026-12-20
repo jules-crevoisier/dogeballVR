@@ -123,12 +123,12 @@ public partial class Player
     Ball? FindFreeBallNear(HandSide h)
     {
         var D = Tuning.C.Defense;
-        Ball? best = null; float bd = D.PickupRadius;
+        Ball? best = null; float bd = Arcade ? Mathf.Max(1.15f, D.PickupRadius) : D.PickupRadius;
         foreach (var b in Ball.All)
         {
             if (!b.IsFree || b.IsReservedAgainst(this)) continue;
             float d = b.GlobalPosition.DistanceTo(Hands[(int)h].Origin);
-            if (d <= bd) { bd = d; best = b; }
+            if (d <= bd && (!Arcade || Sight.Clear(this, Hands[(int)h].Origin, b.GlobalPosition))) { bd = d; best = b; }
         }
         return best;
     }
@@ -200,10 +200,10 @@ public partial class Player
             {
                 if (!HandCounts(h)) continue;
                 float d = ThrowMath.SegmentPointDist(a, b, Hands[h].Origin, out float s);
-                if (d <= D.CatchMagnet && d < bestD) { bestD = d; bestH = h; bestS = s; }
+                if (d <= D.CatchMagnet + (Arcade ? .15f : 0f) && d < bestD) { bestD = d; bestH = h; bestS = s; }
             }
             if (bestH < 0) return none;
-            bool needTwo = ball.Kind == BallKind.Bomb || ball.Tier >= 2;
+            bool needTwo = ball.Kind == BallKind.Bomb || (!Arcade && ball.Tier >= 2);
             bool two = windowTwo && Hands[0].Origin.DistanceTo(Hands[1].Origin) <= D.TwoHandMaxDist;
             if (needTwo && !two)
                 return new DefenseHit { Kind = ball.Kind == BallKind.Bomb ? DefenseHit.BombBlow : DefenseHit.HandHit, Who = this, Hand = (HandSide)bestH, S = bestS, IsTarget = isTarget };
