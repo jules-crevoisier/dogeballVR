@@ -74,7 +74,7 @@ public sealed partial class BotDriver
     {
         var plan = new DefPlan { B = b };
         double impactAt = now + eta;
-        float react = Mathf.Lerp(Tuning.C.Bots.ReactionMax, Tuning.C.Bots.ReactionMin, Skill) * (0.85f + 0.3f * (float)rng.NextDouble());
+        float react = Tuning.C.Bots.ReactionScale * Mathf.Lerp(Tuning.C.Bots.ReactionMax, Tuning.C.Bots.ReactionMin, Skill) * (0.85f + 0.3f * (float)rng.NextDouble());
         double seenAt = Math.Max(now, b.ThrownAt + react);
         plan.SeenAt = seenAt; plan.ImpactAt = impactAt; plan.EndAt = impactAt + 0.45;
         def = plan;

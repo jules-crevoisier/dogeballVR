@@ -65,6 +65,8 @@ public sealed partial class BotDriver : IPlayerDriver
     bool liftPlan; double perchUntil, liftCrouchUntil;
     bool crouchWanted;
     Ball? fetchBall;
+    /// <summary>Balle que le bot va chercher (les coéquipiers évitent de viser la même).</summary>
+    public Ball? FetchTarget => fetchBall;
     double fetchSince;
     float crouchAmt;                 // 0 debout .. 1 accroupi
     HandSide prefHand;
@@ -190,7 +192,7 @@ public sealed partial class BotDriver : IPlayerDriver
 
         // Sans balle : menace -> abri ; sinon balle libre ; sinon rôder.
         var threat = FindThreat();
-        if (threat != null && rng.NextDouble() < Tuning.C.Bots.CoverChance + 0.3)
+        if (threat != null && rng.NextDouble() < Tuning.C.Bots.CoverChance)
         {
             Mode = BotMode.Cover;
             var (cell, crouch) = FindCover(threat);
@@ -229,7 +231,10 @@ public sealed partial class BotDriver : IPlayerDriver
             var bp = b.GlobalPosition;
             float d = new Vector2(bp.X - P.Head.Origin.X, bp.Z - P.Head.Origin.Z).Length();
             // Un adversaire bien plus proche la prendra : on laisse (sauf si c'est la seule).
-            foreach (var e in Enemies()) if (new Vector2(bp.X - e.Head.Origin.X, bp.Z - e.Head.Origin.Z).Length() + 1.5f < d) { d += 6f; break; }
+            foreach (var e in Enemies()) if (new Vector2(bp.X - e.Head.Origin.X, bp.Z - e.Head.Origin.Z).Length() + Tuning.C.Bots.EnemyCloserMargin < d) { d += Tuning.C.Bots.EnemyCloserPenalty; break; }
+            // Le coéquipier qui va déjà vers cette balle (et en est plus proche) la garde : on prend une autre balle.
+            if (Mate()?.Driver is BotDriver md && md.FetchTarget == b && md.P.HeldBall == null
+                && new Vector2(bp.X - md.P.Head.Origin.X, bp.Z - md.P.Head.Origin.Z).Length() < d) d += Tuning.C.Bots.MateBallPenalty;
             if (d < bd) { bd = d; best = b; }
         }
         return best;

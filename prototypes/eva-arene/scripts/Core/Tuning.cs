@@ -57,11 +57,11 @@ public sealed class Tuning
         public float RegenAfter = 10f;
         public float GhostMinTime = 3f, GhostMaxTime = 10f, RespawnInvuln = 2f;
         public int MaxBallsEarly = 2, MaxBalls = 3;
-        public float ThirdBallAt = 15f, PadRespawnDelay = 5f, ReserveSeconds = 2f;
+        public float ThirdBallAt = 15f, PadRespawnDelay = 3f, ReserveSeconds = 2f;
         public float SpecialAnnounceAt = 55f, SpecialAt = 60f;
         public float CrateFirstAt = 20f, CrateRespawn = 20f;
         public int ItemsFromRound = 3;
-        public float GroundFloatAfter = 1.5f, GroundHeight = 0.6f, FloatHeight = 1.0f, IdleReturnAfter = 5f;
+        public float GroundFloatAfter = 0.8f, GroundHeight = 0.6f, FloatHeight = 1.0f, IdleReturnAfter = 3.5f;
         public float HoldWarnAfter = 6f, HoldEscapeAfter = 8f;
         /// <summary>Lot match : rayon d'une marque de départ (m), pause entre la fin de manche et la pause (s), sommet du tir du lanceur central (m), seuil « immobile » (m), vitesse de remontée d'une balle flottante (m/s), marge hors carte (m).</summary>
         public float MarkRadius = 0.5f, RoundEndSeconds = 4f, LauncherApex = 2.5f, StillMove = 0.1f, RiseSpeed = 1.5f, OutOfMapMargin = 1f;
@@ -127,22 +127,22 @@ public sealed class Tuning
         /// <summary>0 = débutant, 1 = fort. Réglé par le mode vitrine pour que le joueur gagne de justesse.</summary>
         public float Skill = 0.5f;
         public float ReactionMin = 0.18f, ReactionMax = 0.45f;
-        public float CatchSuccessAtSkill1 = 0.75f, FeintChance = 0.15f, PassChance = 0.25f;
-        public float WalkSpeed = 2.2f;
+        public float CatchSuccessAtSkill1 = 0.9f, FeintChance = 0.15f, PassChance = 0.25f;
+        public float WalkSpeed = 1.9f;
 
         // --- Ajouts du lot Bots (valeurs de réglage des bots, pas des règles) ---
         /// <summary>Vitesse d'un pas de côté d'esquive (m/s), sous la limite de course de 2 m/s.</summary>
-        public float DodgeSpeed = 2.6f;
-        public float ThrowSpeedMin = 11f, ThrowSpeedMax = 16f, PassSpeed = 8f;
+        public float DodgeSpeed = 1.95f;
+        public float ThrowSpeedMin = 10f, ThrowSpeedMax = 15f, PassSpeed = 8f;
         /// <summary>Durée du geste de lancer vers l'avant (s).</summary>
         public float SwingTime = 0.15f;
         /// <summary>Garde du bras armé avant le geste (s) : min/max, selon la situation (0 = tir vif, max = charge palier 2).</summary>
-        public float ChargeMin = 0f, ChargeMax = 1.2f;
+        public float ChargeMin = 0f, ChargeMax = 0.6f;
         public float ThinkInterval = 0.15f;
         public float NavCell = 0.25f, AgentRadius = 0.2f;
-        public float LeftHandedChance = 0.1f, LiftChance = 0.12f, CoverChance = 0.6f, StepOutDistance = 0.8f;
+        public float LeftHandedChance = 0.1f, LiftChance = 0.12f, CoverChance = 0.5f, StepOutDistance = 0.8f;
         /// <summary>Délai (s) avant de rejouer après un tir sans que la balle ait quitté la main (garde-fou).</summary>
-        public float RecoverTime = 0.4f;
+        public float RecoverTime = 0.25f;
         /// <summary>Vitesse angulaire max du regard (°/s) et du corps (°/s).</summary>
         public float GazeTurnRate = 260f, BodyTurnRate = 200f;
         /// <summary>Hauteur de la tête accroupie, en part de la taille debout (sous CrouchRatio).</summary>
@@ -153,10 +153,14 @@ public sealed class Tuning
         /// <summary>Portée de détection d'un lancer adverse (m) et distance de tir préférée (min, max).</summary>
         public float ShootMin = 3f, ShootMax = 10f;
         /// <summary>Durée max (s) de recherche de verrou avant de tirer quand même.</summary>
-        public float LockWait = 0.7f;
+        public float LockWait = 0.35f;
         /// <summary>Montée de la balle par la main ouverte (s) : durée d'une prise/relâche.</summary>
         public float GrabTime = 0.25f;
         public float PerchSeconds = 6f;
+        /// <summary>Lot live : un adversaire plus proche de la balle d'au moins cette marge (m) la prendra, d'où une pénalité de distance ; pénalité si le coéquipier la vise déjà.</summary>
+        public float EnemyCloserMargin = 1.5f, EnemyCloserPenalty = 3f, MateBallPenalty = 8f;
+        /// <summary>Lot live : facteur sur le temps de réaction à une balle lancée (le bot suit le verrou adverse, il anticipe).</summary>
+        public float ReactionScale = 0.6f;
     }
 
     /// <summary>Mode vitrine (1 humain + 3 bots) : format express et difficulté adaptative (le joueur gagne de justesse).</summary>
