@@ -48,6 +48,7 @@ public partial class FxDirector : Node3D
         GameEvents.KnockedOut += OnKnockedOut;
         GameEvents.Stunned += OnStunned;
         GameEvents.CounterHit += OnCounterHit;
+        GameEvents.BallBounced += Bounce;
         GameEvents.Caught += OnCaught;
         GameEvents.Announce += OnAnnounce;
         GameEvents.BombExploded += OnBomb;
@@ -66,6 +67,7 @@ public partial class FxDirector : Node3D
         GameEvents.KnockedOut -= OnKnockedOut;
         GameEvents.Stunned -= OnStunned;
         GameEvents.CounterHit -= OnCounterHit;
+        GameEvents.BallBounced -= Bounce;
         GameEvents.Caught -= OnCaught;
         GameEvents.Announce -= OnAnnounce;
         GameEvents.BombExploded -= OnBomb;
@@ -213,8 +215,15 @@ public partial class FxDirector : Node3D
 
     void OnCounterHit(Player by, Player victim) { Banner("CONTRE !", FxKit.TeamColor(by.Team), 1.4f, 1.2f); CounterMoment(by, victim); }
 
+    void Bounce(Ball ball, Vector3 at, Vector3 normal, float speed)
+    {
+        if (speed < 3 || NearViewer(at)) return;
+        Wave(at + normal * .03f, new Color("ffcb44"), .07f, .52f, .24f, normal.Y > .9f);
+    }
+
     void OnCaught(Player p, Player? from, Ball b, bool perfect, bool pass)
     {
+        if (Main.VrActive && p.IsHuman) return; // retour local préalloué dans MatchOverlay
         if (perfect) { if (p.IsHuman || p == HeadsetCam.Viewer) Banner("PARFAIT !", FxKit.Lime, 1.2f, 1f); PerfectMoment(p, b); }   // un seul « PARFAIT ! » à l'image : bandeau pour soi, texte monde pour les autres
     }
 
@@ -239,6 +248,7 @@ public partial class FxDirector : Node3D
         if (lastBanner.TryGetValue(text, out var t) && now - t < 0.6) return null;
         lastBanner[text] = now;
         BannerLog.Add(text);
+        if (RoomHost.Wanted) return null;
         Player? h = HeadsetCam.Viewer ?? Main.Instance?.Human;
         if (h == null) foreach (var p in Player.All) if (p.IsHuman) { h = p; break; }
         // Ancre = caméra active (casque XR, vue casque simulée, caméra TV) : le bandeau reste au centre de ce qu'on voit,
@@ -262,12 +272,13 @@ public partial class FxDirector : Node3D
         }
         Vector3 pos = Anchor() ?? new Vector3(0, 3.2f + up, 0);
         var n = Spawn(pos, seconds);
-        var l = FxKit.MakeLabel(text, color, 96, 0.0042f * size, 28);   // ~30° de large à 3,5 m : lisible sans boucher un champ de 90°
+        n.AddToGroup("BandeauxMatch");
+        var l = ArenaUi.Text(n, text, Vector3.Zero, .376f * size, color, true);
+        l.OutlineSize = 17;   // ~30° de large à 3,5 m : lisible sans boucher un champ de 90°
         l.Billboard = BaseMaterial3D.BillboardModeEnum.Enabled;
         l.NoDepthTest = true;
         l.RenderPriority = 50;
         l.OutlineRenderPriority = 49;
-        n.AddChild(l);
         n.Tick = (nd, k) =>
         {
             float pop = k < 0.15f ? Mathf.Lerp(0.3f, 1.12f, k / 0.15f) : k < 0.25f ? Mathf.Lerp(1.12f, 1f, (k - 0.15f) / 0.1f) : 1f;
@@ -341,7 +352,7 @@ public partial class FxDirector : Node3D
         // Cercles de verrou
         foreach (var p in Player.All)
         {
-            bool want = (p.IsHuman || ShowAllLocks) && p.LockTarget != null && IsInstanceValid(p.LockTarget);
+            bool want = (ShowAllLocks || (p.IsHuman && !RoomHost.Wanted && !MatchOverlay.HasLocalView)) && p.LockTarget != null && IsInstanceValid(p.LockTarget);
             locks.TryGetValue(p, out var lv);
             if (!want) { if (lv != null) lv.Node.Visible = false; continue; }
             if (lv == null)

@@ -52,7 +52,7 @@ public partial class TvCamera : Node3D
         Camera = new Camera3D { Name = "CameraTV", Fov = Tuning.C.Tv.Fov, Near = 0.1f, Far = 60f };
         AddChild(Camera);
         bool tvIsMain = Main.Mode == GameMode.Spectacle && !Main.VrActive || Main.Flags.Contains("tv");
-        if (tvIsMain && !HeadsetCam.Wanted) { Camera.Current = true; AddChild(new TvScoreOverlay { Name = "BandeauScore" }); }
+        if (tvIsMain && !HeadsetCam.Wanted) { Camera.Current = true; if (!RoomHost.Wanted) AddChild(new TvScoreOverlay { Name = "BandeauScore" }); }
         GameEvents.Caught += OnCaught;
         GameEvents.CounterReady += OnCounterReady;
         GameEvents.CounterHit += OnCounterHit;
@@ -139,11 +139,12 @@ public partial class TvCamera : Node3D
     /// <summary>Position utilisable : dans le décor de fond, hors des volumes de la carte, à plus de <see cref="Margin"/> de tout collider Decor et d'un joueur.</summary>
     bool Free(Vector3 pos)
     {
+        if (Arena.Current?.Station == true && pos.Y>5.38f) return false;
         if (!Map.InBounds(pos.X, pos.Z, -1.5f)) return false;
         foreach (var s in Map.Solids)
             if (pos.Y < s.Height + 1.7f && s.Contains(pos.X, pos.Z, 0.9f)) return false;   // les garde-corps vitrés (visuels, sans collider) montent à ~1,2 m au-dessus des terrasses
         var cw = Map.Layout.Catwalk;
-        if (pos.Y < Tuning.C.Tv.CatwalkHeight + 2.5f && DistToSegment2D(pos, cw.From, cw.To) < 1.8f) return false;
+        if (Map.Layout.Towers.Count > 0 && pos.Y < Tuning.C.Tv.CatwalkHeight + 2.5f && DistToSegment2D(pos, cw.From, cw.To) < 1.8f) return false;
         foreach (var p in Player.All)
         {
             var d = pos - p.Head.Origin; d.Y = 0;

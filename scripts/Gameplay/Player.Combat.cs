@@ -9,6 +9,24 @@ namespace EvaArene;
 /// </summary>
 public partial class Player
 {
+    // Le pilote VR fournit un front d’appui puis un relâchement. Aucun geste requis en salon.
+    internal bool Compact;
+    internal bool Arcade;
+    internal bool ArcadeCharging;
+    internal bool Assisted => IsHuman && (Compact || Arcade);
+    internal float Charge01 => RoomClient.Current != null ? RemoteCharge :
+        Mathf.Clamp(chargeTime / Mathf.Max(.001f, Tuning.C.Throw.TierEvery * Tuning.C.Throw.ChargeMaxTier), 0, 1);
+    internal float RemoteCharge;
+    internal bool RemoteHuman;
+    internal bool PassPossible(Player mate) => HeldBall != null && HandsActive && IsMateLockable(mate)
+        && mate.HeldBall == null && HandTracked[(int)HeldHand] && HasLos(mate);
+    internal void ArcadeRelease()
+    {
+        if (!Arcade || !Armed || HeldBall == null || !HandsActive || !HandTracked[(int)HeldHand]) return;
+        var aim = LockTarget != null && !LockBlocked ? (LockTarget.Torso - HeldBall.GlobalPosition).Normalized() : Gaze;
+        Release(HeldHand, aim * 10f, Vector3.Zero);
+    }
+
     // --- Armement ---
     Vector3 yawForward = Vector3.Zero;
     float frontTimer, trackLostTime, chargeTime, timeAtMax, switchTimer;
@@ -84,6 +102,20 @@ public partial class Player
             return;
         }
         trackLostTime = 0f;
+        // En petit espace, garder la balle suffit. Pas de pose obligatoire ni de perte de charge.
+        if (Compact && IsHuman)
+        {
+            if (!Armed) StartArm();
+            if (ChargeTier < T.ChargeMaxTier) AdvanceCharge(dt);
+            return;
+        }
+        if (Arcade)
+        {
+            if (!ArcadeCharging) { ClearThrowState(); return; }
+            if (!Armed) StartArm();
+            AdvanceCharge(dt);
+            return;
+        }
         var flat = new Vector3(Gaze.X, 0, Gaze.Z);
         if (flat.LengthSquared() > 0.04f) yawForward = flat.Normalized();
         else if (yawForward == Vector3.Zero) yawForward = Vector3.Right;
@@ -94,7 +126,7 @@ public partial class Player
 
         if (!Armed)
         {
-            if (behind >= T.ArmBehind && heightOk) StartArm();
+            if (behind >= (Compact ? -.09f : T.ArmBehind) && heightOk) StartArm();
         }
         else if (!heightOk) Disarm(now);
         else
@@ -134,7 +166,7 @@ public partial class Player
         if (tier >= T.ChargeMaxTier)
         {
             timeAtMax += dt;
-            if (timeAtMax > T.OverheatAfter)
+            if (!Assisted && timeAtMax > T.OverheatAfter)
             {
                 // surchauffe : retombe d'un palier, la montée reprend
                 tier = T.ChargeMaxTier - 1; chargeTime = T.TierEvery * tier; timeAtMax = 0f;
@@ -214,9 +246,43 @@ public partial class Player
         return best;
     }
 
+    // La tête ou le torse servent de point de visée. Le lancer de passe utilise un bouton dédié.
+    float AimAngle(Player p) => Mathf.Min(ThrowMath.AngleDeg(Gaze, p.Torso - HeadPos),
+        ThrowMath.AngleDeg(Gaze, p.HeadPos - HeadPos));
+
+    void AssistedLock(float dt)
+    {
+        Player? best = null;
+        bool blocked = false;
+        float score = float.MaxValue;
+        foreach (var other in All)
+        {
+            if (!IsEnemyLockable(other)) continue;
+            float d = HeadPos.DistanceTo(other.Torso);
+            if (d < .65f || d > Tuning.C.Throw.LockMaxDist) continue;
+            float angle = AimAngle(other);
+            if (angle > (other == LockTarget ? 32f : 24f)) continue;
+            bool hidden = !HasLos(other);
+            float s = angle + .22f*d + (hidden ? 50 : 0) - (other == LockTarget ? 4 : 0);
+            if (s >= score) continue;
+            score = s;
+            best = other;
+            blocked = hidden;
+        }
+        if (LockTarget == best) { switchTimer = 0; SetLock(best, blocked); return; }
+        if (LockTarget is { } old && IsEnemyLockable(old) && AimAngle(old) < 40 && HasLos(old))
+        {
+            switchTimer += dt;
+            if (switchTimer < .075f) return;
+        }
+        switchTimer = 0;
+        SetLock(best, blocked);
+    }
+
     void TickLock(double now, float dt)
     {
         var T = Tuning.C.Throw;
+        if (Assisted && Armed) { AssistedLock(dt); return; }
         bool assist = AssistLive(now) && !Armed;
         bool searching = Armed && !chargeFrozen;
         if (!searching && !assist)
@@ -265,6 +331,24 @@ public partial class Player
         return best;
     }
 
+    internal bool PassToMate()
+    {
+        if (HeldBall == null || !HandsActive || IsGhost || !HandTracked[(int)HeldHand]) return false;
+        foreach (var mate in All)
+        {
+            if (!PassPossible(mate)) continue;
+            var dir = (mate.Torso - HeldBall.GlobalPosition).Normalized();
+            if (dir == Vector3.Zero) continue;
+            CounterTarget = null;
+            SetLock(mate, false);
+            throwGraceUntil = GameClock.Now + .1;
+            var b = HeldBall;
+            Release(HeldHand, dir * Tuning.C.Throw.PassVMax, Vector3.Zero);
+            return b.IsPass;
+        }
+        return false;
+    }
+
     partial void OnRelease(HandSide hand, Vector3 velocity, Vector3 spin)
     {
         var ball = HeldBall;
@@ -272,8 +356,42 @@ public partial class Player
         var T = Tuning.C.Throw; double now = GameClock.Now;
         var v = velocity;
         float gesture = v.Length();
+        if (IsHuman && !Arcade && gesture < .01f)
+        {
+            // Ouvrir la main au repos, même en charge, ne crée ni tir ni touche.
+            DropBall();
+            CounterTarget = null;
+            return;
+        }
         if (gesture < 0.01f) { v = Vector3.Down * 0.1f; gesture = 0.1f; }
         var dir = v / gesture;
+        // Une ouverture tardive garde le verrou si le lancer était armé et pointé.
+        bool shortThrow = Compact && IsHuman && !Arcade && gesture >= 1.2f && dir.Dot(Gaze) > .30f;
+        if (shortThrow && LockTarget == null && CounterTarget == null)
+        {
+            // Un petit geste à hauteur de poitrine n'a pas toujours le temps d'armer.
+            AssistedLock(0);
+            var quick = LockTarget;
+            bool obscured = LockBlocked;
+            if (quick != null && !obscured)
+            {
+                SetLock(quick, false);
+                throwGraceUntil = now + .05;
+            }
+        }
+        if ((shortThrow || ((Compact || IsHuman) && !Arcade && gesture >= 1.5f && dir.Dot(Gaze) > .32f)) &&
+            (CounterTarget != null || (LockTarget != null && !LockBlocked)))
+        {
+            gesture = Mathf.Max(gesture, T.VMinLocked + .1f);
+            if (LockTarget != null)
+                dir = dir.Lerp((LockTarget.Torso - ball.GlobalPosition).Normalized(), .55f).Normalized();
+        }
+        else if (shortThrow && LockTarget == null)
+        {
+            // Sans cible, conserver le geste libre et donner de la portée aux petits tirs.
+            dir = dir.Lerp(Gaze, .50f).Normalized();
+            gesture = Mathf.Max(gesture, 8.5f + ChargeTier * 1.65f);
+        }
         var origin = ball.GlobalPosition;
 
         bool armedNow = Armed || now <= throwGraceUntil;
@@ -302,18 +420,18 @@ public partial class Player
             target = lt; pass = true; guided = true; tier = Mathf.Min(tier, 1); speed = ThrowMath.PassSpeed(gesture);
             vel = (lt.Torso - origin).Normalized() * speed;
         }
-        else if (lt != null && lt.Team != Team && !blocked && gesture >= T.VMinLocked && (dTarget = (lt.Torso - origin).Length()) >= T.LockMinDist
+        else if (lt != null && lt.Team != Team && !blocked && gesture >= T.VMinLocked && (dTarget = (lt.Torso - origin).Length()) >= (Assisted ? .55f : T.LockMinDist)
                  && ThrowMath.AngleDeg(dir, lt.Torso - origin) <= T.ReleaseKeepLockCone)
         {
             target = lt;
-            speed = ThrowMath.LockedSpeed(gesture, tier, dTarget);
+            speed = Assisted ? ThrowMath.HomeSpeed(gesture, tier) : ThrowMath.LockedSpeed(gesture, tier, dTarget);
             vel = (ball.Anticipate(origin, target, speed) - origin).Normalized() * speed;
         }
         else
         {
             // physique pure, ralentie pour l'adversaire le plus proche dans 30°
             var near = NearestInCone(origin, dir, T.SlowdownCone, out float dMin);
-            speed = ThrowMath.FreeSpeed(gesture, near != null ? dMin : float.MaxValue);
+            speed = ThrowMath.FreeSpeed(gesture, !Assisted && near != null ? dMin : float.MaxValue);
             vel = dir * speed;
             if (near != null) ball.PendingThreat = near;
         }

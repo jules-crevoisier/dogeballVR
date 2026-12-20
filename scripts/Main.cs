@@ -8,7 +8,7 @@ namespace EvaArene;
 /// Point d'entrée : lit les arguments, charge réglages et carte, crée les 4 joueurs, branche les lots via <see cref="Lots"/>.
 /// Arguments (après « -- » sur PC ; intégrés à l'APK sur Quest, Godot 4.3 Android ne lit pas ceux de l'intent) :
 ///   --mode=vitrine|spectacle|tuto   (défaut : tuto puis vitrine au casque, spectacle sans casque)
-///   --salon                          mode petit espace : déplacement au joystick (sinon free-roam EVA)
+///   --salon                          mode salon à la gâchette et téléportation sur cible
 ///   --pc                             sans casque (clavier-souris / caméra libre)
 ///   --arene-test[=suite]             tests automatiques sans casque, puis quitte
 ///   --cam=casque|tv                  vue : caméra première personne simulée du joueur 0 (bot) ou caméra TV (défaut en Spectacle)
@@ -47,6 +47,12 @@ public partial class Main : Node3D
         VrActive = vr;
         if (!Args.ContainsKey("mode")) Mode = VrActive ? GameMode.Tuto : GameMode.Spectacle;
 
+        if (RoomHost.Wanted) Mode = GameMode.Spectacle;
+        if (RoomClient.Pending != null)
+        {
+            Mode = GameMode.Vitrine;
+            Salon = ShowcaseSettings.Physical = true;
+        }
         StartGame();
     }
 
@@ -55,7 +61,7 @@ public partial class Main : Node3D
     {
         Arena = new Arena { Name = "Arena" };
         AddChild(Arena);
-        Arena.Build(MapLayout.Load());
+        Arena.Build(Flags.Contains("classic") ? MapLayout.Load() : MapLayout.Load(Flags.Contains("rooftop") ? "res://maps/toits.json" : "res://maps/halle10.json"));
         Lots.SetupEnvironment(this);
 
         string[] names = { "Toi", "Léa", "Max", "Inès" };
@@ -63,7 +69,7 @@ public partial class Main : Node3D
         {
             var team = i < 2 ? Team.Orange : Team.Bleu;
             var p = new Player { Name = $"Joueur{i}", Id = i, Team = team, Slot = i % 2, DisplayName = names[i] };
-            p.IsHuman = i == 0 && (Mode != GameMode.Spectacle || HeadsetCam.Wanted);   // --cam=casque : le joueur 0 reste un bot mais l'interface VR (verrou, anneaux, montre) est affichée pour lui
+            p.IsHuman = i == (RoomClient.Pending?.seat ?? 0) && (Mode != GameMode.Spectacle || HeadsetCam.Wanted);   // --cam=casque : le joueur 0 reste un bot mais l'interface VR (verrou, anneaux, montre) est affichée pour lui
             AddChild(p);
             var mark = Arena.StartMark(team, p.Slot);
             p.Teleport(mark + new Vector3(0, p.StandingHeight, 0));
@@ -88,6 +94,7 @@ public partial class Main : Node3D
         Lots.SetupPresentation(this);
         bool showcaseStartsMatch = false;
         Lots.SetupShowcase(this, ref showcaseStartsMatch);
+        if (Human != null) AddChild(new MatchOverlay { Name = "Pause", Viewer = Human });
         if (!showcaseStartsMatch) Match.StartMatch();
     }
 

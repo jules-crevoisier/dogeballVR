@@ -33,12 +33,40 @@ public partial class AvatarBody : Node3D
     public bool Ghosted { get; private set; }
 
     Node3D? model;
+    bool athlete;
+    ShaderMaterial? raceSuit;
+    MeshInstance3D? shadow;
     Node3D? gear;
     MeshInstance3D? mesh;
     StandardMaterial3D[] solidMats = new StandardMaterial3D[0];
     StandardMaterial3D[] ghostMats = new StandardMaterial3D[0];
 
-    int bPelvis, bNeck, bHead;
+    int bPelvis, bNeck, bHead, bChest;
+    Transform3D restChest;
+    float wind, twist, recoil, brace;
+    Vector3 lastRoot;
+    bool placed;
+    readonly Vector3[] plants = new Vector3[2], fromFoot = new Vector3[2], swingTo = new Vector3[2];
+    int stepping = -1;
+    float stepProgress;
+    double thrownAt = -10;
+    float thrownSide;
+
+    void Thrown(Ball b, Player by, Player? target, int level, bool pass, bool counter)
+    {
+        if (by != Subject) return;
+        thrownAt = GameClock.Now;
+        thrownSide = by.HeldHand == HandSide.Right ? 1f : -1f;
+        if (pass) thrownSide *= .55f;
+    }
+    void Hit(Player victim, Player? by, Ball ball, Vector3 at) { if (victim == Subject) recoil = 1; }
+    void Caught(Player p, Player? by, Ball b, bool perfect, bool pass) { if (p == Subject) brace = 1; }
+    public override void _ExitTree()
+    {
+        GameEvents.BallThrown -= Thrown;
+        GameEvents.Hit -= Hit;
+        GameEvents.Caught -= Caught;
+    }
     readonly int[] bUpper = new int[2], bLower = new int[2], bHand = new int[2], bThigh = new int[2], bCalf = new int[2], bFoot = new int[2];
     Transform3D restPelvis, restNeck, restHead;
     readonly Transform3D[] restUpper = new Transform3D[2], restLower = new Transform3D[2], restHand = new Transform3D[2];
@@ -54,9 +82,11 @@ public partial class AvatarBody : Node3D
     {
         string team = p.Team == Team.Orange ? "orange" : "bleu";
         string suffix = p.Slot == 1 ? "2" : "";
-        var scene = GD.Load<PackedScene>($"res://assets/models/avatars/avatar_{team}{suffix}_rig_quest.glb");
+        bool useAthlete = Arena.Current?.Station == true;
+        var scene = GD.Load<PackedScene>(useAthlete ? Halle.Athlete(p.Slot) : $"res://assets/models/avatars/avatar_{team}{suffix}_rig_quest.glb");
         if (scene == null) { GD.PushWarning($"[Avatar] glb introuvable pour {p.DisplayName}"); return null; }
         var a = new AvatarBody { Name = "Avatar" };
+        a.athlete=useAthlete;
         a.Subject = p;
         p.AddChild(a);
         a.model = scene.Instantiate<Node3D>();
@@ -75,6 +105,11 @@ public partial class AvatarBody : Node3D
         var meshes = model.FindChildren("*", "MeshInstance3D", true, false);
         if (meshes.Count > 0) mesh = (MeshInstance3D)meshes[0];
 
+        bChest = Skel.FindBone("chest");
+        if (bChest >= 0) restChest = Skel.GetBoneGlobalRest(bChest);
+        GameEvents.BallThrown += Thrown;
+        GameEvents.Hit += Hit;
+        GameEvents.Caught += Caught;
         bPelvis = Skel.FindBone("pelvis"); bNeck = Skel.FindBone("neck_01"); bHead = Skel.FindBone("Head");
         string[] sides = { "l", "r" };
         for (int i = 0; i < 2; i++)
@@ -93,7 +128,13 @@ public partial class AvatarBody : Node3D
 
         BuildMaterials();
         ApplyLayers();
-        if (Subject != null)
+        if (athlete && mesh != null && Subject != null)
+        {
+            raceSuit=Halle.Finish(false,Subject.Team);
+            mesh.MaterialOverride=raceSuit;
+            shadow=Halle.Shadow(this,appliedLayer);
+        }
+        else if (Subject != null)
         {
             float unit = 1f / Mathf.Max(Skel.GlobalTransform.Basis.Scale.X, 1e-3f);
             gear = AvatarGear.Build(Skel, Subject.Team, Subject.Slot, mesh?.Layers ?? 1u, unit);
@@ -153,6 +194,7 @@ public partial class AvatarBody : Node3D
         if (want == appliedLayer) return;
         appliedLayer = want;
         mesh.Layers = want;
+        if (shadow!=null) shadow.Layers=want;
         if (gear != null) foreach (var a in GearNodes()) SetLayers(a, want);
     }
 
@@ -174,6 +216,8 @@ public partial class AvatarBody : Node3D
     {
         if (ghost == Ghosted || mesh == null) return;
         Ghosted = ghost;
+        if (shadow!=null) shadow.Visible=!ghost;
+        if (athlete) mesh.MaterialOverride=ghost ? null : raceSuit;
         if (gear != null) foreach (var a in GearNodes()) a.Visible = !ghost;
         for (int i = 0; i < solidMats.Length; i++)
             if (solidMats[i] != null) mesh.SetSurfaceOverrideMaterial(i, ghost ? ghostMats[i] : solidMats[i]);
@@ -214,7 +258,10 @@ public partial class AvatarBody : Node3D
         const float maxTwist = 0.7f;
         if (Mathf.Abs(diff) > maxTwist) bodyYaw += diff - Mathf.Sign(diff) * maxTwist;
         var hv = new Vector3(p.HeadVelocity.X, 0, p.HeadVelocity.Z);
-        velSmooth = velSmooth.Lerp(hv, Mathf.Min(1f, dt * 8f));
+        bool warped = !placed || lastRoot.DistanceSquaredTo(GlobalPosition) > .36f;
+        lastRoot = GlobalPosition;
+        if (warped) { placed = false; bodyYaw = headYaw; velSmooth = Vector3.Zero; }
+        else velSmooth = velSmooth.Lerp(hv.LimitLength(4f), 1f-Mathf.Exp(-dt*12f));
         speedSmooth = velSmooth.Length();
         if (speedSmooth > 0.2f) bodyYaw += Mathf.AngleDifference(bodyYaw, headYaw) * Mathf.Min(1f, dt * 3f);
         var yawB = new Basis(Vector3.Up, bodyYaw);
@@ -222,16 +269,36 @@ public partial class AvatarBody : Node3D
         // --- Accroupi : buste penché, genoux fléchis (les pieds restent au sol) ---
         float h = p.Head.Origin.Y - p.FloorY;
         float crouch = Mathf.Clamp((p.StandingHeight - h) / (p.StandingHeight * 0.4f), 0f, 1f);
-        var rb = yawB * Rot(Vector3.Right, -crouch * 0.45f);
+        // Les appuis et les épaules tournent séparément. La tête reste contrainte au casque.
+        float run = Mathf.Clamp(speedSmooth / 2f, 0, 1);
+        gaitPhase += dt * (1.3f + run * 7f);
+        float side = p.HeldHand == HandSide.Right ? 1 : -1;
+        float back = p.HeldBall == null ? 0 : (p.HeadPos - p.HandPos(p.HeldHand)).Dot(-yawB.Z);
+        float windGoal = p.HeldBall == null ? 0 : side * Mathf.Clamp((back+.09f)*2.8f,0,1);
+        wind = Mathf.Lerp(wind, windGoal, 1f-Mathf.Exp(-dt*17));
+        float after = Mathf.Clamp((float)(GameClock.Now-thrownAt)/.39f,0,1);
+        float follow = Mathf.Sin(Mathf.Pow(after,.65f)*Mathf.Pi);
+        recoil = Mathf.MoveToward(recoil,0,dt*3.2f);
+        brace = Mathf.MoveToward(brace,0,dt*4.5f);
+        float rotation = -.48f*wind + .49f*thrownSide*follow + run*.09f*Mathf.Sin(gaitPhase);
+        twist = Mathf.Lerp(twist,rotation,1f-Mathf.Exp(-dt*22));
+        float bend = -.36f*crouch - .11f*run + .14f*recoil + .075f*brace - .135f*follow;
+        bend += .012f*Mathf.Sin(gaitPhase + p.Id*1.7f);
+        var hips = yawB * Rot(Vector3.Up,twist*.19f) * Rot(Vector3.Right,bend*.46f);
+        var rb = yawB * Rot(Vector3.Up,twist) * Rot(Vector3.Right,bend) *
+            Rot(Vector3.Back, .052f*velSmooth.Dot(yawB.X) + .075f*wind);
+        if (bChest < 0) hips = rb;
 
         // --- Bassin : placé pour que l'os de la tête tombe sur la tête du casque ---
         var headB = p.Head.Basis;
         var headBone = p.Head.Origin - headB * new Vector3(0, EyeUp, -EyeForward);
         var v = restHead.Origin - restPelvis.Origin;
-        var pelvisSk = ToSk(headBone) - rb * v;
+        Vector3 waist = bChest < 0 ? Vector3.Zero : restChest.Origin - restPelvis.Origin;
+        var pelvisSk = ToSk(headBone) - hips * waist - rb * (v-waist);
         var rootGlobal = Skel.GetBoneGlobalPose(Skel.GetBoneParent(bPelvis));
         Skel.SetBonePosePosition(bPelvis, rootGlobal.AffineInverse() * pelvisSk);
-        SetRot(bPelvis, rb * restPelvis.Basis);
+        SetRot(bPelvis, hips * restPelvis.Basis);
+        if (bChest >= 0) SetRot(bChest, rb * restChest.Basis);
 
         // --- Cou et tête : la tête suit le casque, le cou répartit la moitié ---
         var headWant = headB * restHead.Basis;
@@ -242,7 +309,7 @@ public partial class AvatarBody : Node3D
         for (int i = 0; i < 2; i++) ArmIk(i, rb);
 
         // --- Jambes ---
-        LegsIk(dt, yawB, rb);
+        LegsIk(dt, yawB);
         Skel.ForceUpdateAllBoneTransforms();
     }
 
@@ -297,7 +364,7 @@ public partial class AvatarBody : Node3D
         var lowerDir = (wristTarget - elbow);
         lowerDir = (d > a + b ? (shoulder + u * (a + b) - elbow) : lowerDir).Normalized();
 
-        var upperNew = new Basis(new Quaternion(restUpper[i].Basis.Y, upperDir)) * restUpper[i].Basis;
+        var upperNew = new Basis(new Quaternion(rb * restUpper[i].Basis.Y, upperDir)) * rb * restUpper[i].Basis;
         SetRot(bUpper[i], upperNew);
         var relRest = restUpper[i].Basis.Inverse() * restLower[i].Basis;
         var straight = upperNew * relRest;
@@ -307,28 +374,52 @@ public partial class AvatarBody : Node3D
         SetRot(bHand[i], HandBasis(i, hand) * Basis.Identity);
     }
 
-    void LegsIk(float dt, Basis yawB, Basis rb)
+    void LegsIk(float dt, Basis yawB)
     {
         var skT = Skel!.GlobalTransform;
         float S = skT.Basis.Scale.X;
-        float spd = speedSmooth;
-        float move = Mathf.Clamp(spd / 0.3f, 0f, 1f);
-        if (spd > 0.05f) gaitPhase += spd * dt * Mathf.Tau / 1.25f;
-        var dir = spd > 0.05f ? velSmooth / spd : Vector3.Zero;
-        float half = Mathf.Clamp(spd * 0.2f, 0f, 0.3f);   // demi-foulée en mètres
-        for (int i = 0; i < 2; i++)
+        Vector3 ankleBase = skT.Origin + Vector3.Up*restFoot[0].Origin.Y*S;
+        Vector3 Stance(int i)
         {
-            float side = i == 0 ? -1f : 1f;
-            float ph = gaitPhase + (i == 0 ? 0f : Mathf.Pi);
-            var stance = yawB * new Vector3(side * 0.11f, 0f, 0f);
-            var step = dir * (half * Mathf.Sin(ph) * move);
-            float lift = 0.09f * Mathf.Max(0f, Mathf.Cos(ph)) * move;
-            var ankleWorld = skT.Origin + new Vector3(0, 0, 0);     // sol sous le corps : y du modèle = sol virtuel
-            ankleWorld += stance + step;
-            float ankleY = restFoot[i].Origin.Y * S + lift;
-            ankleWorld.Y = skT.Origin.Y + ankleY;
-            var target = (ankleWorld - skT.Origin) / S;
-
+            float s = i == 0 ? -1 : 1;
+            return ankleBase + yawB * new Vector3(s*(.139f+.034f*Mathf.Abs(wind)),0,s*(.042f+.078f*wind));
+        }
+        // Un pied reste au sol pendant que l'autre fait un pas. Recaler les deux sur un saut de poste.
+        if (!placed)
+        {
+            for (int i=0;i<2;i++) plants[i] = Stance(i);
+            placed = true; stepping = -1;
+        }
+        float duration = Mathf.Clamp(.295f-.062f*speedSmooth,.145f,.295f);
+        if (stepping < 0)
+        {
+            float a = plants[0].DistanceTo(Stance(0)), b = plants[1].DistanceTo(Stance(1));
+            if (Mathf.Max(a,b) > .095f)
+            {
+                stepping = a > b ? 0 : 1;
+                fromFoot[stepping] = plants[stepping];
+                swingTo[stepping] = Stance(stepping) + (velSmooth*duration*1.27f).LimitLength(.33f);
+                Vector3 across = yawB.X * (stepping == 0 ? -1 : 1);
+                float gap = (swingTo[stepping] - plants[1-stepping]).Dot(across);
+                if (gap < .17f) swingTo[stepping] += across * (.17f-gap);
+                stepProgress = 0;
+            }
+        }
+        if (stepping >= 0)
+        {
+            int k = stepping;
+            stepProgress = Mathf.Min(1f,stepProgress+dt/duration);
+            float a = stepProgress;
+            plants[k] = fromFoot[k].Lerp(swingTo[k], a*a*(3-2*a));
+            plants[k].Y += Mathf.Sin(a*Mathf.Pi) * Mathf.Clamp(fromFoot[k].DistanceTo(swingTo[k])*.21f,.028f,.105f);
+            if (a >= 1f) stepping = -1;
+        }
+        for (int i=0;i<2;i++)
+        {
+            float side = i == 0 ? -1 : 1;
+            bool moving = stepping == i;
+            if (!moving) plants[i].Y = ankleBase.Y;
+            var target = (plants[i]-skT.Origin)/S;
             var hip = Skel.GetBoneGlobalPose(bThigh[i]).Origin;
             float a = restLegA, b = restLegB;
             var toT = target - hip;
@@ -345,13 +436,14 @@ public partial class AvatarBody : Node3D
             var calfDir = (hip + u * dd - knee).Normalized();
             if (d > a + b) calfDir = (hip + u * (a + b) - knee).Normalized();
 
-            var thighNew = new Basis(new Quaternion(restThigh[i].Basis.Y, thighDir)) * restThigh[i].Basis;
+            var thighNew = new Basis(new Quaternion(yawB * restThigh[i].Basis.Y, thighDir)) * yawB * restThigh[i].Basis;
             SetRot(bThigh[i], thighNew);
             var straight = thighNew * (restThigh[i].Basis.Inverse() * restCalf[i].Basis);
             float cosT = Mathf.Clamp(thighDir.Dot(calfDir), -1f, 1f);
             var calfNew = Rot(thighDir.Cross(calfDir), Mathf.Acos(cosT)) * straight;
             SetRot(bCalf[i], calfNew);
-            SetRot(bFoot[i], yawB * restFoot[i].Basis);
+            float roll = moving ? -.23f * Mathf.Sin(stepProgress*Mathf.Tau) : 0;
+            SetRot(bFoot[i], yawB * Rot(Vector3.Up,-side*.1f) * Rot(Vector3.Right, roll) * restFoot[i].Basis);
         }
     }
 

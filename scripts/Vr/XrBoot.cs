@@ -12,7 +12,11 @@ public static class XrBoot
     {
         var xr = XRServer.FindInterface("OpenXR");
         if (xr == null || !xr.IsInitialized()) return false;
+        if (OpenXr != null && OpenXr == xr && viewport.UseXR) return true;
         DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
+        // Réduire la charge par œil avant la première image du viewport XR.
+        if (xr is OpenXRInterface device && OS.HasFeature("android"))
+            device.RenderTargetSizeMultiplier = .75;
         viewport.UseXR = true;
         // Pas de MSAA 3D (le GPU du Quest 2 tombait à 52 i/s) ; ombres dures, atlas réduit.
         viewport.Msaa3D = Viewport.Msaa.Disabled;

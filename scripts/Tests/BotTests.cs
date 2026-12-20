@@ -140,6 +140,15 @@ public sealed class BotMenuTest : IAreneTest
         var menu = new MenuScreen();
         t.Root.AddChild(menu);
         yield return null;
+        if (!menu.Salon) menu.Buttons["salon"].Press();
+        bool initial = ShowcaseSettings.Physical;
+        menu.Buttons["turn"].Press();
+        t.Check(ShowcaseSettings.Physical != initial, "sélection du lancer en salon");
+        menu.Buttons["salon"].Press();
+        bool previous = ShowcaseSettings.Physical;
+        menu.Buttons["turn"].Press();
+        t.Check(ShowcaseSettings.Physical == previous, "aucun réglage du lancer en EVA");
+        ShowcaseSettings.Physical = initial;
         GameMode? chosen = null;
         menu.ModeChosen += m => chosen = m;
         menu.Buttons["spectacle"].Press();

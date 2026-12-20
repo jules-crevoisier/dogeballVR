@@ -18,6 +18,10 @@ public partial class Ball
 
     // --- vol ---
     float cmdSpeed;
+    bool homeShot;
+    internal float Bend;
+    Vector3 bendSide;
+    float bendLength;
     bool guidedPass;
     Vector3 passStart; float passDur, passElapsed; HandSide passHand;
     Vector3 targetVelSmooth;
@@ -45,14 +49,17 @@ public partial class Ball
         var aim = target.Torso + Vector3.Up * Tuning.C.Throw.AimAboveTorso;
         float t = aim.DistanceTo(from) / Mathf.Max(speed, 1f);
         var hv = target.HeadVelocity; hv.Y = 0;
+        hv = hv.LimitLength(3.2f);
         return aim + hv * t;
     }
 
     internal void BeginFlight(float speed, bool guided, HandSide hand)
     {
         targetWasOutAtThrow = Target != null && Target.Position is PositionState.OutOfPlay or PositionState.OutOfZone;
+        Bend = 0;
+        homeShot = LastThrower?.Assisted == true && !IsPass;
         cmdSpeed = speed; guidedPass = guided; losLost = 0; decorBounces = 0; ballistic = false; resting = false; passElapsed = 0;
-        var hv = Target != null ? Target.HeadVelocity : Vector3.Zero; hv.Y = 0; targetVelSmooth = hv;
+        var hv = Target != null ? Target.HeadVelocity : Vector3.Zero; hv.Y = 0; targetVelSmooth = hv.LimitLength(3.2f);
         if (guided && Target != null)
         {
             var T = Tuning.C.Throw;
@@ -60,6 +67,16 @@ public partial class Ball
             float dist = passStart.DistanceTo(Target.Hands[(int)passHand].Origin);
             passDur = Mathf.Max(dist / Mathf.Max(speed, 0.5f), 0.15f);
         }
+    }
+
+    internal void Curve(float input)
+    {
+        if (Target == null || IsPass || IsCounter || Mathf.Abs(input) < .45f) return;
+        var line = Target.Torso - GlobalPosition;
+        if (line.Length() < 3) return;
+        bendLength = line.Length();
+        bendSide = line.Cross(Vector3.Up).Normalized();
+        Bend = Mathf.Sign(input) * Mathf.Min(1.35f, bendLength * .125f);
     }
 
     static HandSide NearestHand(Player p, Vector3 from) =>
@@ -88,14 +105,65 @@ public partial class Ball
     partial void OnPhysics(double delta)
     {
         float dt = (float)delta;
+        var before = GlobalPosition;
         switch (State)
         {
             case BallState.Held: FollowHand(); break;
             case BallState.Flying: StepFlying(dt); break;
             case BallState.Loose: StepLoose(dt); break;
         }
+        if (State is BallState.Flying or BallState.Loose) CheckClashes(before);
         if (ThreatVictim != null && State != BallState.Flying) EndThreat();
         UpdateVisual();
+    }
+
+    // Deux masses égales. Chaque déplacement est testé contre les autres sphères
+    // et seules les paires qui se rapprochent échangent une impulsion.
+    internal double IgnoreClashesUntil;
+    internal void CheckClashes(Vector3 before)
+    {
+        foreach (var other in All)
+        {
+            if (Now < IgnoreClashesUntil || Now < other.IgnoreClashesUntil || other == this || other.State is not (BallState.Flying or BallState.Loose)) continue;
+            var diff = GlobalPosition - other.GlobalPosition;
+            float size = Radius + other.Radius;
+            if (diff.LengthSquared() > size * size || diff.Dot(Velocity - other.Velocity) >= 0)
+            {
+                // Une balle rapide peut parcourir plus d'un diamètre par pas de physique.
+                var step = GlobalPosition - before;
+                float len = step.Length();
+                if (len < .0001f) continue;
+                var dir = step / len;
+                var start = before - other.GlobalPosition;
+                float along = -start.Dot(dir);
+                float disc = along * along - start.LengthSquared() + size * size;
+                if (disc < 0) continue;
+                float at = along - Mathf.Sqrt(disc);
+                if (at < 0 || at > len) continue;
+                diff = start + dir * at;
+                if (diff.Dot(Velocity - other.Velocity) >= 0) continue;
+                GlobalPosition = before + dir * at;
+            }
+            var relative = Velocity - other.Velocity;
+            var n = diff.IsZeroApprox() ? -relative.Normalized() : diff.Normalized();
+            float closing = -relative.Dot(n);
+            if (closing <= .01f) continue;
+            var push = n * ((size - diff.Length()) * .5f);
+            GlobalPosition += push;
+            other.GlobalPosition -= push;
+            var impulse = n * (.91f * closing);
+            Deflect(impulse);
+            other.Deflect(-impulse);
+            if (closing > 1.5f) GameEvents.RaiseBallBounced(this, GlobalPosition - n * Radius, n, closing);
+        }
+    }
+
+    void Deflect(Vector3 impulse)
+    {
+        Velocity += impulse;
+        resting = ballistic = guidedPass = IsPass = IsCounter = false;
+        Target = null;
+        EndThreat();
     }
 
     void FollowHand()
@@ -181,7 +249,7 @@ public partial class Ball
         else losLost = 0f;
 
         var rawV = tgt.HeadVelocity; rawV.Y = 0;
-        targetVelSmooth = targetVelSmooth.Lerp(rawV, 1f - Mathf.Exp(-dt / Mathf.Max(T.TargetVelSmoothing, 1e-3f)));
+        targetVelSmooth = targetVelSmooth.Lerp(rawV.LimitLength(3.2f), 1f - Mathf.Exp(-dt / Mathf.Max(T.TargetVelSmoothing, 1e-3f)));
 
         var toAim = aim - pos;
         float dRest = toAim.Length();
@@ -190,7 +258,7 @@ public partial class Ball
 
         // vitesse : F3 en vol, la cible qui fonce sur le lanceur ne raccourcit pas le vol sous t_min
         float speed = cmdSpeed;
-        if (!IsCounter)
+        if (!IsCounter && !homeShot)
         {
             float tau = Mathf.Max(T.TMin - (float)(Now - ThrownAt), dt);
             var away = toAim.LengthSquared() > 1e-6f ? -toAim.Normalized() : Vector3.Zero;
@@ -199,7 +267,14 @@ public partial class Ball
             speed = Mathf.Clamp(Mathf.Min(cmdSpeed, cap), 1f, Mathf.Max(cmdSpeed, 1f));   // cmdSpeed peut être nul (balle lâchée sans élan)
         }
         float tRest = dRest / speed;
-        if (tRest > T.FreeTime)
+        if (Bend != 0 && dRest > .7f)
+        {
+            // Déviation latérale décroissante avec arrivée libre sur les derniers 70 cm.
+            float progress = Mathf.Clamp((float)(Now - ThrownAt) * cmdSpeed / bendLength, 0, 1);
+            var side = bendSide * (4 * Bend * (1 - progress) * (1 - progress));
+            Velocity = (toAim + side + targetVelSmooth * tRest).Normalized() * speed;
+        }
+        else if (tRest > T.FreeTime)
         {
             var anticipated = aim + targetVelSmooth * tRest;
             var want = (anticipated - pos).Normalized();
@@ -268,17 +343,13 @@ public partial class Ball
     {
         var T = Tuning.C.Throw;
         float speed = Velocity.Length();
-        if (speed > 1.5f) GameEvents.RaiseBallBounced(this, GlobalPosition - n * Radius, n, speed);
-        if (Target != null || guidedPass)
+        if (Mathf.Abs(Velocity.Dot(n)) > 1.5f) GameEvents.RaiseBallBounced(this, GlobalPosition - n * Radius, n, speed);
+        if (Target != null || guidedPass || IsPass)
         {
-            // la balle verrouillée est arrêtée par le décor : elle tombe
-            Target = null; guidedPass = false; IsPass = false;
-            var vt = Velocity - n * Velocity.Dot(n);
-            Velocity = vt * 0.15f + n * Mathf.Min(speed * 0.1f, 1.5f);
-            State = BallState.Loose; EndThreat();
-            return;
+            Target = null; guidedPass = IsPass = IsCounter = false;
+            EndThreat();
         }
-        float e = floorHit ? T.FloorRestitution : T.Restitution;
+        float e = floorHit ? .70f : .82f;
         var vn = n * Velocity.Dot(n); var tan = Velocity - vn;
         Velocity = tan * 0.92f - vn * e;
         ballistic = false;
@@ -303,8 +374,8 @@ public partial class Ball
         {
             float speed = Velocity.Length();
             var n = sweep.Normal;
-            if (speed > 1.5f) GameEvents.RaiseBallBounced(this, GlobalPosition - n * Radius, n, speed);
-            float e = sweep.Floor ? T.FloorRestitution : T.Restitution;
+            if (Mathf.Abs(Velocity.Dot(n)) > 1.5f) GameEvents.RaiseBallBounced(this, GlobalPosition - n * Radius, n, speed);
+            float e = sweep.Floor ? .70f : .82f;
             var vn = n * Velocity.Dot(n); var tan = Velocity - vn;
             Velocity = tan * 0.97f - vn * e;
             ballistic = false;
@@ -357,7 +428,7 @@ public partial class Ball
 
         // 2. touches du corps : capsule tête → bassin (+ rayon de balle), passes inoffensives
         if (IsPass || thrower == null && Kind != BallKind.Bomb) return false;
-        if (!IsCounter && ThrowOrigin.DistanceTo(b) < T.IntangibleFirst) return false;     // intangible sur le premier 1,2 m
+        if (!IsCounter && ThrowOrigin.DistanceTo(b) < (homeShot ? .24f : T.IntangibleFirst)) return false;     // intangible sur le premier 1,2 m
         float reach = D.BodyRadius + Radius;
         Player? hit = null; float hitS = float.MaxValue;
         bool onlyTarget = Target != null && Target.Torso.DistanceTo(b) < D.TargetOnlyNear;
@@ -437,7 +508,11 @@ public partial class Ball
     {
         float r = Radius;
         const string glb = "res://assets/models/props/balle.glb";
-        if (ResourceLoader.Exists(glb) && GD.Load(glb) is PackedScene ps)
+        if (Arena.Current?.Station == true)
+        {
+            bodyNode = Halle.Model(this,Kind==BallKind.Normal?"flux":"surcharge");
+        }
+        else if (ResourceLoader.Exists(glb) && GD.Load(glb) is PackedScene ps)
         {
             bodyNode = ps.Instantiate<Node3D>();
             AddChild(bodyNode);

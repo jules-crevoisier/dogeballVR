@@ -1,0 +1,163 @@
+{
+  "name": "Halle 10",
+  "size": [
+    15.0,
+    8.0
+  ],
+  "playMargin": 0.5,
+  "levels": [
+    0.0,
+    1.2,
+    2.4
+  ],
+  "starts": [
+    {
+      "team": "Orange",
+      "band": [
+        -7.0,
+        -5.6
+      ],
+      "marks": [
+        [
+          -5.9,
+          -2.2
+        ],
+        [
+          -5.9,
+          2.2
+        ]
+      ]
+    },
+    {
+      "team": "Bleu",
+      "band": [
+        5.6,
+        7.0
+      ],
+      "marks": [
+        [
+          5.9,
+          2.2
+        ],
+        [
+          5.9,
+          -2.2
+        ]
+      ]
+    }
+  ],
+  "blocks": [
+    {
+      "id": "tour_o",
+      "kind": "tour",
+      "min": [
+        -3.73,
+        0.67
+      ],
+      "max": [
+        -2.87,
+        2.01
+      ],
+      "height": 2.13
+    },
+    {
+      "id": "rail_o",
+      "kind": "rail",
+      "min": [
+        -2.01,
+        -2.78
+      ],
+      "max": [
+        -0.43,
+        -2.12
+      ],
+      "height": 0.93
+    },
+    {
+      "id": "aile_o",
+      "kind": "aile",
+      "min": [
+        -5.08,
+        -1.64
+      ],
+      "max": [
+        -4.36,
+        -0.42
+      ],
+      "height": 1.14
+    },
+    {
+      "id": "tour_b",
+      "kind": "tour",
+      "min": [
+        2.87,
+        -2.01
+      ],
+      "max": [
+        3.73,
+        -0.67
+      ],
+      "height": 2.13
+    },
+    {
+      "id": "rail_b",
+      "kind": "rail",
+      "min": [
+        0.43,
+        2.12
+      ],
+      "max": [
+        2.01,
+        2.78
+      ],
+      "height": 0.93
+    },
+    {
+      "id": "aile_b",
+      "kind": "aile",
+      "min": [
+        4.36,
+        0.42
+      ],
+      "max": [
+        5.08,
+        1.64
+      ],
+      "height": 1.14
+    }
+  ],
+  "terraces": [],
+  "towers": [],
+  "lifts": [],
+  "catwalk": {},
+  "launcher": {
+    "id": "lanceur",
+    "model": "lanceur",
+    "pos": [
+      0.0,
+      0.0
+    ],
+    "height": 0
+  },
+  "pads": [
+    {
+      "team": "Orange",
+      "model": "plot",
+      "pos": [
+        -5.22,
+        2.42
+      ],
+      "height": 1.1
+    },
+    {
+      "team": "Bleu",
+      "model": "plot",
+      "pos": [
+        5.22,
+        -2.42
+      ],
+      "height": 1.1
+    }
+  ],
+  "backdrop": {}
+}

@@ -5,10 +5,10 @@ using Godot;
 namespace EvaArene;
 
 /// <summary>
-/// Chef d'orchestre de la vitrine : menu de départ, tuto de 30 s, match Vitrine (1 humain + 3 bots, format express, difficulté
+/// Chef d'orchestre de la vitrine : menu de départ, atelier de sept gestes, match Vitrine (1 humain + 3 bots, format express, difficulté
 /// adaptative), match Spectacle (4 bots) et caméra TV. Implémente <c>Lots.SetupShowcaseImpl</c> : il lance lui-même
 /// <c>Main.Match.StartMatch()</c> (startsMatch = vrai).
-/// Flux : Mode Tuto (défaut au casque) → menu (démarrage automatique du tuto après Vitrine.AutoStartSeconds) → tuto → match Vitrine.
+/// Flux : Mode Tuto (défaut au casque) → menu (attente du choix) → atelier → retour au menu.
 /// </summary>
 public partial class ShowcaseDirector : Node
 {
@@ -23,7 +23,7 @@ public partial class ShowcaseDirector : Node
     public bool Adaptive { get; private set; }
     /// <summary>Compétence courante des bots adverses (vitrine adaptative).</summary>
     public float EnemySkill { get; private set; }
-    double menuOpenedAt, menuAutoAt;
+    bool anchored;
     bool menuOpen;
     int frame;
 
@@ -40,6 +40,18 @@ public partial class ShowcaseDirector : Node
         if (HeadsetCam.Wanted) m.AddChild(new HeadsetCam { Name = "CameraCasque" });
         GameEvents.MatchEnded += d.OnMatchEnded;
         startsMatch = true;      // c'est nous qui lançons le match (ou le tuto)
+        if (RoomHost.Wanted)
+        {
+            m.AddChild(new RoomHost { Name = "Serveur", Game = m });
+            return;
+        }
+        if (RoomClient.Pending is { } seat)
+        {
+            RoomClient.Pending = null;
+            d.Running = GameMode.Vitrine;
+            m.AddChild(new RoomClient { Name = "Salle", Game = m, Wire = seat.wire });
+            return;
+        }
         switch (Main.Mode)
         {
             case GameMode.Spectacle: d.BeginSpectacle(); break;
@@ -66,7 +78,12 @@ public partial class ShowcaseDirector : Node
         var human = Game.Human;
         foreach (var b in Bots())
         {
-            if (!vitrine) { b.SkillOverride = Tuning.C.Vitrine.SpectacleSkill; b.PassBias = 1f; continue; }
+            if (!vitrine)
+            {
+                b.SkillOverride = RoomHost.Wanted ? Tuning.C.Vitrine.StartSkill : Tuning.C.Vitrine.SpectacleSkill;
+                b.PassBias = RoomHost.Wanted ? .45f : 1f;
+                continue;
+            }
             bool mate = human != null && b.P.Team == human.Team;
             b.SkillOverride = mate ? Tuning.C.Vitrine.MateSkill : Tuning.C.Vitrine.StartSkill;
             b.PassBias = mate ? 1.5f : 0.4f;      // le coéquipier de l'humain fait des passes
@@ -78,6 +95,13 @@ public partial class ShowcaseDirector : Node
     public void BeginVitrine()
     {
         CloseMenu();
+        if (Main.Salon && VrRig.Current is { } rig && Game.Human is { } human)
+        {
+            var local = rig.HeadLocal;
+            PlayArea.Calibrate(local.Origin, -local.Basis.Z, Calibration.MarkOf(human), Vector3.Right);
+            rig.PlaceOrigin(0);
+            foreach (var hand in rig.Hands) hand.ResetMotion();
+        }
         Running = GameMode.Vitrine;
         ApplyExpressFormat();
         SetSkills(true);
@@ -91,7 +115,7 @@ public partial class ShowcaseDirector : Node
         Running = GameMode.Spectacle;
         // Le joueur choisi « Spectacle » depuis le menu : son corps est confié à un bot (4 bots sur la carte).
         foreach (var p in Game.Players)
-            if (p.IsHuman && p.Driver is not BotDriver) { p.IsHuman = false; p.Driver = new BotDriver(p); }
+            if (!RoomHost.Wanted && p.IsHuman && p.Driver is not BotDriver) { p.IsHuman = false; p.Driver = new BotDriver(p); }
         ApplyExpressFormat();
         SetSkills(false);
         Adaptive = false;
@@ -101,11 +125,17 @@ public partial class ShowcaseDirector : Node
     public void BeginTuto()
     {
         CloseMenu();
+        if (Main.Salon && VrRig.Current is { } rig && Game.Human is { } human)
+        {
+            var local = rig.HeadLocal;
+            PlayArea.Calibrate(local.Origin, -local.Basis.Z, Calibration.MarkOf(human), Vector3.Back);
+            rig.PlaceOrigin(0);
+        }
         Running = GameMode.Tuto;
         Adaptive = false;
         Tuto?.QueueFree();
         Tuto = new TutorialRunner { Name = "Tuto" };
-        Tuto.Finished += () => { Tuto?.QueueFree(); Tuto = null; BeginVitrine(); };
+        Tuto.Finished += () => { Tuto?.QueueFree(); Tuto = null; OpenMenu(); };
         AddChild(Tuto);
     }
 
@@ -124,17 +154,25 @@ public partial class ShowcaseDirector : Node
     public void OpenMenu()
     {
         if (Menu != null) return;
+        if (Game.Arena != null) Game.Arena.Visible = false;
+        foreach (var player in Game.Players) player.Visible = false;
         Menu = new MenuScreen { Name = "Menu" };
         AddChild(Menu);
         Menu.ModeChosen += Start;
-        Menu.SalonToggled += v => Main.Salon = v;
+        Menu.SalonToggled += v =>
+        {
+            if (Main.Salon != v) { PlayArea.Reset(); anchored = false; }
+            Main.Salon = v;
+        };
         Menu.LeftHandedToggled += v => ShowcaseSettings.LeftHanded = v;
-        menuOpen = true; menuOpenedAt = GameClock.Now; menuAutoAt = menuOpenedAt + Tuning.C.Vitrine.AutoStartSeconds;
+        menuOpen = true; anchored = false; Menu.Visible = false;
         Running = GameMode.Test;
     }
 
     void CloseMenu()
     {
+        if (Game.Arena != null) Game.Arena.Visible = true;
+        foreach (var player in Game.Players) player.Visible = true;
         menuOpen = false;
         if (Menu != null) { Menu.QueueFree(); Menu = null; }
     }
@@ -149,16 +187,12 @@ public partial class ShowcaseDirector : Node
     public override void _PhysicsProcess(double delta)
     {
         frame++;
-        double now = GameClock.Now;
         var human = Game.Human;
-        if (menuOpen && Menu != null && human != null)
+        if (menuOpen && !anchored && Menu != null && human != null && human.HeadPos.Y > .3f && (!Main.VrActive || VrRig.Current != null && VrRig.Current.HeadLocal.Origin.Y > .3f))
         {
             var f = -human.Head.Basis.Z; float yaw = Mathf.Atan2(-f.X, -f.Z);
-            // Le suivi du casque met un moment à se stabiliser : on recale le menu pendant la première seconde et demie.
-            if (now < menuOpenedAt + 1.5) Menu.Place(human.Head.Origin, yaw, human.Head.Origin.Y); else Menu.Follow(human.Head.Origin, yaw);
-            int left = Mathf.CeilToInt((float)(menuAutoAt - now));
-            Menu.SetHint(left > 0 ? $"Choisis avec la main droite (gâchette) — le tuto démarre dans {left} s" : "");
-            if (now >= menuAutoAt) Start(GameMode.Tuto);
+            Menu.Place(human.Head.Origin, yaw, human.Head.Origin.Y);
+            Menu.Visible = anchored = true;
         }
         if (Adaptive && Game.Match != null && human != null && Game.Match.Phase is MatchPhase.Playing or MatchPhase.Overtime or MatchPhase.RoundEnd)
         {

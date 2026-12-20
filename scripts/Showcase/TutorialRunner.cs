@@ -1,263 +1,366 @@
 using System;
-using System.Collections.Generic;
 using Godot;
 
 namespace EvaArene;
 
-/// <summary>
-/// Tuto de 30 s en 6 étapes courtes, texte en grand dans le monde, chacune validée par l'action et passable :
-/// ① ramasse la balle sur le plot ② regarde le mannequin cible et arme le bras (le cercle s'allume) ③ garde le bras en arrière (anneaux)
-/// ④ lance → touche ⑤ un bot te lance une balle : ferme la main au dernier moment (indicateur de timing)
-/// ⑥ « Tu l'as attrapée : renvoie-la, CONTRE ! » puis « Place au match ! ». Le mannequin est un vrai bot adverse immobile.
-/// Une étape qu'on ne réussit pas se passe d'elle-même (StepMaxSeconds) : le patron ne reste jamais coincé.
-/// </summary>
+/// <summary>Atelier sur la ligne de départ. Le joueur peut recommencer ou passer, sans limite de temps.</summary>
 public partial class TutorialRunner : Node3D
 {
     public event Action? Finished;
-
-    /// <summary>Intitulés des étapes (le texte affiché, voix annonceur : clé « tuto_N »).</summary>
-    public static readonly string[] Steps =
-    {
-        "Ramasse la balle sur le plot",
-        "Regarde le mannequin et arme le bras\n(main en arrière, au-dessus de la taille)",
-        "Garde le bras en arrière :\nles anneaux montent",
-        "Lance vers le mannequin !",
-        "Un bot te lance une balle :\nferme la main au dernier moment",
-        "Tu l'as attrapée !\nRenvoie-la : CONTRE !",
-    };
-
-    public int Step { get; private set; } = -1;
+    public int Step { get; private set; }
     public bool Done { get; private set; }
+    Player human = null!, dummy = null!;
     Main game = null!;
-    Player? human, dummy;
-    Label3D? text, sub, indicator;
-    VrButton3D? skip;
-    MeshInstance3D? plot, ringBall, ringTarget;
+    IPlayerDriver? savedDriver;
+    Transform3D original;
+    Player mate = null!;
+    IPlayerDriver? mateDriver;
+    Transform3D mateOriginal, teachingPose;
+    HandSide? firstHand;
+    Label3D coach = null!;
+    Label3D controls = null!;
+    bool previousRetry, previousSkip, previousPass;
     Ball? ball;
-    double stepT0, armedSince = -1, doneAt = -1, thrownAt = -1;
-    bool hitDummy, humanHit, humanCaught, counterDone;
-    int tries;
-    float anchorYaw; double offAxisSince = -1;
+    Label3D title = null!, hint = null!;
+    readonly ShaderMaterial[] progress = new ShaderMaterial[7];
+    int shownStep = -1;
+    Vector3 spot;
+    bool caught, success, released;
+    double next, thrown;
+    bool Arcade => human.Arcade;
 
     public override void _Ready()
     {
         game = Main.Instance!;
-        human = game.Human;
-        foreach (var p in game.Players) if (p.Team != human?.Team) { dummy = p; break; }
-        if (human == null || dummy == null) { Finish(); return; }
-
+        game.Arena!.UsePracticeCourt(true);
+        AddChild(new PracticeCourt { Name = "Atelier" });
+        human = game.Human!;
+        mate = game.Players.Find(p => p.Team == human.Team && p != human)!;
+        mateDriver = mate.Driver;
+        mateOriginal = mate.Head;
+        mate.Driver = null;
+        dummy = game.Players.Find(p => p.Team != human.Team)!;
         var mark = game.Arena!.StartMark(human.Team, human.Slot);
-        var toDummy = new Vector3(0, 0, Tuning.C.Tuto.TargetDistance * (mark.Z < 0 ? 1f : -1f));
-        // Mannequin : un adversaire immobile, en face (même bande de départ : aucun décor entre les deux).
-        dummy.Teleport(mark + toDummy + new Vector3(0, dummy.StandingHeight, 0));
-        // Plot d'entraînement devant le joueur (est pour l'orange, ouest pour le bleu).
-        float dir = human.Team == Team.Orange ? 1f : -1f;
-        var plotPos = mark + new Vector3(0.85f * dir, 0, 0);
-        plot = new MeshInstance3D { Name = "PlotTuto", Mesh = new CylinderMesh { TopRadius = 0.16f, BottomRadius = 0.2f, Height = 1.0f, RadialSegments = 12 }, Position = plotPos + new Vector3(0, 0.5f, 0),
-            MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color("3b2a1c") } };
-        AddChild(plot);
-        ringBall = MakeRing(new Color("ffd24a"), 0.22f);
-        ringTarget = MakeRing(TeamColors.Of(human.Team), 0.42f);
-        AddChild(ringBall); AddChild(ringTarget);
+        Vector3 forward = mark.Z < 0 ? Vector3.Back : Vector3.Forward;
+        if (human.Driver is PcDriver pc && !pc.Manual)
+        {
+            pc.Yaw = forward.Z > 0 ? Mathf.Pi : 0;
+            pc.Pitch = 0;
+        }
+        var center = mark + Vector3.Up * Mathf.Clamp(human.HeadPos.Y, 1.15f, 2.1f);
+        savedDriver = dummy.Driver;
+        original = dummy.Head;
+        dummy.Driver = null;
+        var pose = new Transform3D(Basis.LookingAt(-forward,Vector3.Up),
+            mark + forward * Tuning.C.Tuto.TargetDistance + Vector3.Up * dummy.StandingHeight);
+        teachingPose = pose;
+        var hand = pose.Translated(-forward * .32f - Vector3.Up * .38f);
+        dummy.SetPose(pose,hand.Translated(-pose.Basis.X*.19f),hand.Translated(pose.Basis.X*.19f),1);
+        dummy.SetPose(pose,hand.Translated(-pose.Basis.X*.19f),hand.Translated(pose.Basis.X*.19f),1); // vitesse de départ nulle
+        dummy.SetButtons(false,false,false,false);
+        foreach (var p in game.Players)
+            if (p != human && p != dummy) { p.Visible = false; p.Invulnerable = true; }
+        spot = center + forward * .63f - Vector3.Up * .29f;
+        var board = new Node3D {
+            Name = "Guide", Position = center + forward * 1.48f,
+            Rotation = new(0, forward.Z > 0 ? Mathf.Pi : 0, 0)
+        };
+        AddChild(board);
+        ArenaUi.Plate(board, new(1.65f, .434f), new(0, .475f, -.012f), ArenaUi.Ink, 0, 7);
+        for (int i = 0; i < progress.Length; i++)
+            progress[i] = (ShaderMaterial)ArenaUi.Plate(board, new(.194f, .017f),
+                new((i - 3f) * .214f, .634f, 0), ArenaUi.Soft, 4, 8).MaterialOverride;
+        title = ArenaUi.Text(board, "", new(0, .538f, 0), .096f, Colors.White, true, 9);
+        hint = ArenaUi.Text(board, "", new(0, .422f, 0), .055f, ArenaUi.Lime, false, 9);
+        hint.Name = "Consigne";
+        controls = ArenaUi.Text(board, "", new(0, .318f, 0), .043f, ArenaUi.Soft, false, 9);
+        coach = ArenaUi.Text(board, "", new(0, .136f, 0), .072f, ArenaUi.Lime, true, 10);
+        coach.Name = "Signal";
+        coach.OutlineSize = 14;
+        coach.OutlineModulate = ArenaUi.Ink;
+        coach.OutlineRenderPriority = 9;
+        GameEvents.Parried += Parry;
+        GameEvents.Hit += Hit;
+        GameEvents.Caught += Catch;
+        GameEvents.BallThrown += Throw;
+        Retry();
+    }
 
-        text = new Label3D { FontSize = 110, PixelSize = 0.0016f, OutlineSize = 18, Modulate = Colors.White, OutlineModulate = new Color("120a04"), LineSpacing = 6f };
-        sub = new Label3D { FontSize = 56, PixelSize = 0.0014f, OutlineSize = 10, Modulate = new Color("ffd24a"), OutlineModulate = Colors.Black };
-        indicator = new Label3D { FontSize = 140, PixelSize = 0.0018f, OutlineSize = 22, Modulate = Colors.White, OutlineModulate = Colors.Black, Visible = false };
-        AddChild(text); AddChild(sub); AddChild(indicator);
-        skip = new VrButton3D { Id = "passer", Text = "Passer ▸", Size = new Vector2(0.4f, 0.13f), Tint = new Color("5a6b7a"), Pressed = () => Advance(true) };
-        AddChild(skip);
-
-        GameEvents.Hit += OnHit;
-        GameEvents.Caught += OnCaught;
-        GameEvents.BallThrown += OnThrown;
-        GameEvents.CounterHit += OnCounterHit;
-        var f = -human.Head.Basis.Z; anchorYaw = Mathf.Atan2(-f.X, -f.Z);
-        EnterStep(0);
+    void ShowStep()
+    {
+        if (shownStep == Step) return;
+        shownStep = Step;
+        title.Text = Step switch {
+            0 => "01    PRENDS LA BALLE",
+            1 => "02    TOUCHE LA CIBLE BLEUE",
+            2 => "03    ATTRAPE LA BALLE",
+            3 => "04    ATTRAPE ET RENVOIE",
+            4 => "05    DÉVIE LA BALLE",
+            5 => "06    CHANGE DE MAIN",
+            _ => "07    PASSE À TON ÉQUIPIER"
+        };
+        controls.Text = Main.VrActive ? Step == 6 ? "Y   Refaire       A   Faire la passe       Clic stick gauche   Pause" :
+            "Y   Refaire       A   Sauter l’exercice       Clic stick gauche   Pause" :
+            "R   Refaire       Entrée   Passer       P   Pause";
+        for (int i = 0; i < progress.Length; i++)
+            progress[i].SetShaderParameter("accent", i <= Step ? ArenaUi.Lime : new Color("375068"));
     }
 
     public override void _ExitTree()
     {
-        GameEvents.Hit -= OnHit; GameEvents.Caught -= OnCaught; GameEvents.BallThrown -= OnThrown; GameEvents.CounterHit -= OnCounterHit;
+        GameEvents.Parried -= Parry;
+        GameEvents.Hit -= Hit;
+        GameEvents.Caught -= Catch;
+        GameEvents.BallThrown -= Throw;
     }
 
-    static MeshInstance3D MakeRing(Color c, float r)
+    void ClearBall()
     {
-        var m = new StandardMaterial3D { AlbedoColor = c, EmissionEnabled = true, Emission = c, EmissionEnergyMultiplier = 1.6f, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded };
-        return new MeshInstance3D { Mesh = new TorusMesh { InnerRadius = r * 0.88f, OuterRadius = r, Rings = 24, RingSegments = 6 }, MaterialOverride = m, Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-    }
-
-    // ------------------------------------------------------------------ événements
-    void OnHit(Player victim, Player? by, Ball b, Vector3 at)
-    {
-        if (victim == dummy && by == human) hitDummy = true;
-        if (victim == human) humanHit = true;
-    }
-    void OnCaught(Player p, Player? from, Ball b, bool perfect, bool pass) { if (p == human) humanCaught = true; }
-    void OnThrown(Ball b, Player by, Player? target, int tier, bool pass, bool counter)
-    {
-        if (by == human) { thrownAt = GameClock.Now; if (counter) counterDone = true; }
-    }
-    void OnCounterHit(Player by, Player victim) { if (by == human) counterDone = true; }
-
-    // ------------------------------------------------------------------ étapes
-    Vector3 BallSpot() => human == null ? Vector3.Zero : new Vector3(plot!.Position.X, 1.09f, plot.Position.Z);
-
-    void EnsureBallOnPlot()
-    {
-        if (ball == null || !GodotObject.IsInstanceValid(ball)) ball = Ball.Spawn(game, BallSpot());
-        if (ball.IsFree || ball.State == BallState.Loose) ball.PlaceOnPad(BallSpot());
-    }
-
-    void EnterStep(int s)
-    {
-        Step = s; stepT0 = GameClock.Now; doneAt = -1; armedSince = -1; thrownAt = -1;
-        hitDummy = humanHit = humanCaught = counterDone = false;
-        var drv = dummy?.Driver as BotDriver;
-        if (drv != null) { drv.ForcedTarget = null; drv.PhaseOverride = null; }
-        if (text != null) text.Text = $"{s + 1}/6   {Steps[s]}";
-        GameEvents.RaiseAnnounce($"tuto_{s + 1}");
-        switch (s)
+        if (IsInstanceValid(ball) && !ball!.IsQueuedForDeletion())
         {
-            case 0: case 1: case 2: case 3:
-                if (s == 0 || (human!.HeldBall == null)) EnsureBallOnPlot();
-                break;
-            case 4:
-                if (human!.HeldBall != null) { /* la balle reste en main : le bot en reçoit une autre */ }
-                // Le bot ramasse une balle posée près de lui, vise l'humain et lance (vrai bot, compétence basse).
-                var b = Ball.Spawn(game, new Vector3(dummy!.Head.Origin.X + 0.45f * (human!.Team == Team.Orange ? 1f : -1f), 1.09f, dummy.Head.Origin.Z));
-                b.PlaceOnPad(b.GlobalPosition);
-                dummyBall = b;
-                if (drv != null) { drv.ForcedTarget = human; drv.PhaseOverride = MatchPhase.Playing; drv.SkillOverride = 0.3f; }
-                break;
-            case 5:
-                if (drv != null) { drv.PhaseOverride = null; drv.ForcedTarget = null; }
-                break;
+            ball.EndThreat();
+            ball.Despawn();
         }
+        ball = null;
     }
-    Ball? dummyBall;
 
-    /// <summary>Étape suivante (<paramref name="skipped"/> : bouton « Passer » ou délai dépassé).</summary>
+    void Serve()
+    {
+        ClearBall();
+        ball = Ball.Spawn(this,spot);
+        ball.PlaceOnPad(spot);
+        released = false;
+    }
+
+    public void Retry()
+    {
+        if (Done) return;
+        ClearBall();
+        success = released = caught = false;
+        next = GameClock.Now + 1.5;
+        human.Hearts = dummy.Hearts = 2;
+        human.CounterTarget = null;
+        hint.Text = "";
+        firstHand = null;
+        coach.Text = "";
+        dummy.Visible = Step != 6;
+        dummy.Invulnerable = Step == 6;
+        mate.Visible = Step == 6;
+        mate.Invulnerable = Step != 6;
+        if (Step == 6)
+        {
+            dummy.Teleport(mateOriginal.Origin);
+            var grip = teachingPose.Translated(-teachingPose.Basis.Z * .32f - Vector3.Up * .38f);
+            mate.SetPose(teachingPose, grip.Translated(-teachingPose.Basis.X*.16f), grip.Translated(teachingPose.Basis.X*.16f), 1);
+            mate.SetPose(teachingPose, grip.Translated(-teachingPose.Basis.X*.16f), grip.Translated(teachingPose.Basis.X*.16f), 1);
+            mate.SetButtons(false, false, false, false);
+        }
+        if (Step < 2 || Step >= 5) Serve();
+    }
+
     public void Advance(bool skipped = false)
     {
-        if (Done) return;
-        if (Step >= 5) { Finish(); return; }
-        EnterStep(Step + 1);
+        if (Done || (!skipped && !success)) return;
+        if (Step == progress.Length - 1)
+        {
+            Done = true;
+            ClearBall();
+            game.Arena!.UsePracticeCourt(false);
+            mate.Driver = mateDriver;
+            mate.Teleport(mateOriginal.Origin);
+            dummy.Driver = savedDriver;
+            dummy.Teleport(original.Origin);
+            foreach (var p in game.Players) { p.Visible = true; p.Invulnerable = false; p.Hearts = 2; }
+            human.CounterTarget = null;
+            Finished?.Invoke();
+            return;
+        }
+        Step++;
+        if (Step == 1 && human.HeldBall == ball && ball != null)
+        {
+            success = false;
+            hint.Text = "";
+        }
+        else Retry();
     }
 
-    void Finish()
+    void Win(string message)
     {
-        if (Done) return;
-        Done = true;
-        GameEvents.RaiseAnnounce("tuto_fin");
-        var drv = dummy?.Driver as BotDriver;
-        if (drv != null) { drv.ForcedTarget = null; drv.PhaseOverride = null; drv.SkillOverride = null; }
-        foreach (var b in new List<Ball>(Ball.All)) if (b.Kind == BallKind.Normal && b.GetParent() == game && b.State is BallState.OnPad or BallState.Loose or BallState.Floating) b.Despawn();
-        Finished?.Invoke();
+        success = true;
+        coach.Text = "RÉUSSI";
+        hint.Text = message;
+        next = GameClock.Now + .85;
+    }
+
+    void Hit(Player victim, Player? by, Ball b, Vector3 pos)
+    {
+        if (b != ball) return;
+        victim.Hearts = 2;
+        if (victim == dummy && by == human && Step == 1) Win("Cible touchée !");
+        if (victim == human)
+        {
+            coach.Text = "";
+            hint.Text = Step == 4 ? "Frappe plus tôt, sans serrer." : "Trop tard. Main devant toi.";
+        }
+    }
+
+    void Catch(Player p, Player? by, Ball b, bool perfect, bool pass)
+    {
+        if (b != ball) return;
+        if (Step == 6 && p == mate && pass) { Win("Passe reçue ! Retour au lobby."); return; }
+        if (p != human || Step < 2) return;
+        if (Step == 4) { coach.Text = ""; caught = true; hint.Text = "Garde la main ouverte pour dévier."; next = GameClock.Now + 1; return; }
+        coach.Text = "";
+        caught = true;
+        if (Step == 2) Win("Bien reçu !");
+        else hint.Text = Arcade ? "Gâchette, puis relâche !" : "Renvoie-la maintenant !";
+    }
+
+    void Parry(Player p, Ball b)
+    {
+        if (b != ball || p != human) return;
+        if (Step == 4) Win("Parade réussie, la balle repart.");
+        else { coach.Text = ""; hint.Text = "Parade ! Serre pour garder la balle."; }
+    }
+
+    void Throw(Ball b, Player by, Player? target, int tier, bool pass, bool counter)
+    {
+        if (b != ball || by != human) return;
+        if (Step == 0) { Step = 1; success = false; }
+        released = true;
+        thrown = GameClock.Now;
+        if (Step == 3 && counter) Win("Contre réussi !");
+    }
+
+    // Même vol et même défense que le match. La vitesse d’exercice laisse le temps de voir le signal.
+    void Feed(double now)
+    {
+        ClearBall();
+        var origin = dummy.Torso + (human.Torso - dummy.Torso).Normalized() * .42f;
+        ball = Ball.Spawn(this,origin);
+        ball.State = BallState.Flying;
+        ball.LastThrower = dummy;
+        ball.Target = ball.ThreatVictim = human;
+        ball.ThrownAt = now;
+        ball.ThrowOrigin = origin;
+        ball.Velocity = (human.Torso - origin).Normalized() * 4.5f;
+        ball.BeginFlight(4.5f,false,HandSide.Right);
+        GameEvents.RaiseThreatStarted(human,dummy);
+        GameEvents.RaiseBallThrown(ball,dummy,human,0,false,false);
+        next = now + 2.6;
+    }
+
+    void Exchange(double now)
+    {
+        if (released)
+        {
+            if (now - thrown > 1.7) Retry();
+            return;
+        }
+        if (human.HeldBall == null)
+        {
+            if (ball?.State == BallState.Loose) Retry();
+            hint.Text = Main.VrActive ? "Prends la balle avec la poignée." : "Maintiens le clic droit.";
+            return;
+        }
+        if (Step == 6)
+        {
+            hint.Text = Main.VrActive ? "Garde la balle en main et appuie sur A." : "Appuie sur F pour faire la passe.";
+            return;
+        }
+        firstHand ??= human.HeldHand;
+        if (human.HeldHand != firstHand) { Win("La balle a changé de main."); return; }
+        if (!Main.VrActive) { hint.Text = "Appuie sur F pour changer de main."; return; }
+        string other = human.HeldHand == HandSide.Right ? "gauche" : "droite";
+        if (human.Hands[0].Origin.DistanceTo(human.Hands[1].Origin) > .32f)
+            hint.Text = "Rapproche tes mains devant toi.";
+        else if (!human.Grip[1 - (int)human.HeldHand]) hint.Text = $"Serre la poignée {other}.";
+        else hint.Text = human.HeldHand == HandSide.Right ? "Relâche la poignée droite." : "Relâche la poignée gauche.";
+    }
+
+    void Keyboard()
+    {
+        bool skip = Input.IsKeyPressed(Key.Enter), retry = Input.IsKeyPressed(Key.R), pass = Input.IsKeyPressed(Key.F);
+        if (skip && !previousSkip) Advance(true);
+        else if (retry && !previousRetry) Retry();
+        else if (pass && !previousPass && human.HeldBall != null && !success)
+        {
+            if (Step == 6) human.PassToMate();
+            else if (Step == 5) human.GiveBall(human.HeldBall, (HandSide)(1 - (int)human.HeldHand));
+        }
+        previousRetry = retry; previousSkip = skip; previousPass = pass;
     }
 
     public override void _PhysicsProcess(double delta)
     {
-        if (Done || human == null || text == null) return;
+        if (!Main.VrActive && !Done) Keyboard();
+        if (Done) return;
         double now = GameClock.Now;
-        double dt = now - stepT0;
-        PlacePanel(now);
-        ringBall!.Visible = Step == 0 && ball != null && GodotObject.IsInstanceValid(ball) && ball.State is BallState.OnPad or BallState.Floating or BallState.Loose;
-        if (ringBall.Visible) ringBall.GlobalPosition = ball!.GlobalPosition;
-        ringBall.Scale = Vector3.One * (1f + 0.12f * Mathf.Sin((float)now * 6f));
-        ringBall.RotationDegrees = new Vector3(90, 0, 0);
-        ringTarget!.Visible = Step is 1 or 2 or 3 && dummy != null;
-        if (ringTarget.Visible) { ringTarget.GlobalPosition = dummy!.Head.Origin + new Vector3(0, 0.55f, 0); ringTarget.RotationDegrees = new Vector3(90, 0, 0); }
-        indicator!.Visible = false;
-        sub!.Text = "";
-
-        if (doneAt > 0) { if (now >= doneAt) { if (Step >= 5) Finish(); else Advance(); } return; }
-
-        bool ok = false;
-        switch (Step)
+        ShowStep();
+        if (success) { if (now >= next) Advance(); return; }
+        if (Step >= 5) { Exchange(now); return; }
+        if (Step == 0)
         {
-            case 0: ok = human.HeldBall != null; break;
-            case 1:
-                ok = human.Armed && human.LockTarget == dummy;
-                sub.Text = human.Armed ? "Bien armé : regarde le mannequin" : "";
-                break;
-            case 2:
-                if (human.Armed) { if (armedSince < 0) armedSince = now; } else armedSince = -1;
-                ok = armedSince > 0 && now - armedSince >= Tuning.C.Tuto.ArmHold && human.ChargeTier >= 1;
-                sub.Text = human.Armed ? $"Anneaux : {human.ChargeTier}/{Tuning.C.Throw.ChargeMaxTier}" : "";
-                break;
-            case 3:
-                ok = hitDummy;
-                if (!ok && thrownAt > 0 && now - thrownAt > 2.8)
-                {
-                    // raté : on repose la balle et on recommence (deux essais), puis on passe
-                    thrownAt = -1;
-                    if (++tries < 3) { text.Text = "Raté, pas grave : essaie encore"; EnsureBallOnPlot(); stepT0 = now; }
-                    else ok = true;
-                }
-                break;
-            case 4:
-                ok = humanCaught;
-                UpdateCatchIndicator();
-                if (humanHit)
-                {
-                    humanHit = false;
-                    if (++tries < 5) { text.Text = "Raté ! Ferme la main plus tard"; if (dummyBall != null && GodotObject.IsInstanceValid(dummyBall)) dummyBall.PlaceOnPad(new Vector3(dummy!.Head.Origin.X + 0.45f * (human.Team == Team.Orange ? 1f : -1f), 1.09f, dummy.Head.Origin.Z)); stepT0 = now; }
-                    else ok = true;
-                }
-                break;
-            case 5:
-                ok = counterDone || dt > Tuning.C.Throw.CounterWindow + 1.5;
-                break;
-        }
-        // Délai dépassé : l'étape se passe d'elle-même (jamais coincé).
-        if (!ok && dt > Tuning.C.Tuto.StepMaxSeconds * 1.8) ok = true;
-        if (ok)
-        {
-            text.Text = Step == 5 ? "Place au match !" : text.Text;
-            sub.Text = Step == 5 ? "" : "Bien joué !";
-            doneAt = now + Tuning.C.Tuto.StepDoneSeconds;
-            if (Step == 5) GameEvents.RaiseAnnounce("tuto_fin");
-        }
-    }
-
-    /// <summary>Indicateur de timing de l'étape 5 : « attends » puis « FERME ! » dans la fenêtre de 0,45 s, doré à moins de 0,2 s.</summary>
-    void UpdateCatchIndicator()
-    {
-        foreach (var b in Ball.All)
-        {
-            if (b.State != BallState.Flying || b.LastThrower == null || b.LastThrower.Team == human!.Team) continue;
-            float speed = Mathf.Max(0.5f, b.Velocity.Length());
-            float eta = Mathf.Max(0f, ((human.Torso - b.GlobalPosition).Length() - 0.3f) / speed);
-            indicator!.Visible = true;
-            if (eta > Tuning.C.Defense.Window) { indicator.Text = "Attends…"; indicator.Modulate = new Color("9fb4c8"); }
-            else if (eta > Tuning.C.Defense.Perfect) { indicator.Text = "FERME !"; indicator.Modulate = new Color("46e06b"); }
-            else { indicator.Text = "MAINTENANT !"; indicator.Modulate = new Color("ffd24a"); }
+            hint.Text = !Main.VrActive ? "Maintiens le clic droit." : Arcade ? "Serre la poignée." : "Maintiens la poignée serrée.";
+            if (human.HeldBall == ball && ball != null) { success = true; Advance(); }
             return;
         }
+        if (Step == 1)
+        {
+            if (ball != null && ball.State == BallState.Loose && !released) Serve();
+            if (released)
+            {
+                hint.Text = "Tir en cours…";
+                if (now - thrown > 1.6) { Serve(); hint.Text = "Raté. Reprends la balle."; }
+            }
+            else if (human.HeldBall == null) hint.Text = "Reprends la balle avec la poignée.";
+            else if (!human.HandTracked[(int)human.HeldHand]) hint.Text = "Ramène la main devant toi.";
+            else if (!Main.VrActive) hint.Text = human.Armed ? "Relâche le clic gauche." : "Vise et tiens le clic gauche.";
+            else if (human.Compact && !human.Grip[(int)human.HeldHand]) hint.Text = "Vise et presse la gâchette de la main porteuse.";
+            else if (!human.Armed) hint.Text = Arcade ? "Regarde la cible et tiens la gâchette." : "Vise et amène la main à l’épaule.";
+            else if (human.LockTarget != dummy || human.LockBlocked) hint.Text = "Vise le torse jusqu’au verrouillage.";
+            else if (human.Compact && human.ChargeTier < 2) hint.Text = "Cible verrouillée. Garde la poignée serrée pour charger.";
+            else hint.Text = Arcade ? "Relâche la gâchette." : human.Compact ? "Relâche la poignée ou presse la gâchette." : "Avance la main et relâche la poignée.";
+            return;
+        }
+        if (caught)
+        {
+            if (Step == 4) { if (now >= next) Retry(); return; }
+            if (released || human.CounterTarget == null || now > human.CounterUntil)
+            {
+                Retry();
+                hint.Text = "Délai dépassé. On recommence.";
+            }
+            return;
+        }
+        if (now >= next)
+        {
+            if (human.Grip[0] || human.Grip[1] || !human.HandsActive)
+            {
+                hint.Text = "Ouvre les mains pour recevoir.";
+                return;
+            }
+            Feed(now);
+        }
+        if (ball == null)
+        {
+            if (hint.Text == "") hint.Text = Step == 4 ? (Main.VrActive ? "Frappe vers la balle sans appuyer." : "Espace pour parer au signal.") : "Main ouverte devant toi.";
+            return;
+        }
+        if (ball.State == BallState.Flying && ball.Target == human)
+        {
+            float eta = (ball.GlobalPosition.DistanceTo(human.Torso) - .45f) / 4.5f;
+            if (Step == 4)
+            {
+                coach.Text = eta < .21f ? "FRAPPE" : "";
+                hint.Text = Main.VrActive ? "Main ouverte, pousse vers la balle." : "Appuie sur Espace au signal.";
+                return;
+            }
+            coach.Text = eta <= human.CatchWindow * .88f && !human.GuardOpen ? "MAINTENANT" : "";
+            hint.Text = human.GuardOpen ? (Main.VrActive ? "Garde la poignée serrée !" : "Garde le clic droit enfoncé !") :
+                eta <= human.CatchWindow * .88f ? (Main.VrActive ? "SERRE LA POIGNÉE !" : "CLIC DROIT !") : "Attends le signal…";
+        }
+        else if (human.HandsState == HandsState.Disarmed) hint.Text = "Trop tôt. Attends le signal.";
     }
 
-    void PlacePanel(double now)
-    {
-        var head = human!.Head;
-        var f = -head.Basis.Z; float yaw = Mathf.Atan2(-f.X, -f.Z);
-        float diff = Mathf.Abs(Mathf.AngleDifference(anchorYaw, yaw));
-        if (diff > Mathf.DegToRad(50f)) { if (offAxisSince < 0) offAxisSince = now; if (now - offAxisSince > 1.2) { anchorYaw = yaw; offAxisSince = -1; } }
-        else offAxisSince = -1;
-        if (now - stepT0 < 0.5 && Step == 0) anchorYaw = yaw;     // le suivi du casque se stabilise : on se cale sur le regard
-        var fwd = new Basis(Vector3.Up, anchorYaw) * Vector3.Forward;
-        float d = Tuning.C.Tuto.PanelDistance;
-        var center = new Vector3(head.Origin.X, head.Origin.Y, head.Origin.Z);
-        Place(text!, center + fwd * d + new Vector3(0, 0.30f, 0), center);
-        Place(sub!, center + fwd * d + new Vector3(0, -0.02f, 0), center);
-        Place(indicator!, center + fwd * d + new Vector3(0, -0.2f, 0), center);
-        var right = new Basis(Vector3.Up, anchorYaw) * Vector3.Right;
-        Place(skip!, center + fwd * (d - 0.15f) + right * 0.55f + new Vector3(0, -0.35f, 0), center);
-    }
-
-    static void Place(Node3D n, Vector3 pos, Vector3 look)
-    {
-        n.GlobalPosition = pos;
-        var away = pos + (pos - new Vector3(look.X, pos.Y, look.Z));
-        if ((away - pos).LengthSquared() > 1e-4f) n.LookAt(away, Vector3.Up);
-    }
 }

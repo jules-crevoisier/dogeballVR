@@ -142,3 +142,176 @@ public sealed class Vr2SalonSnap : IAreneTest
         PlayArea.LocalToMap = PlayArea.Default();
     }
 }
+
+public sealed class SalonCadenceTest : IAreneTest
+{
+    public string Suite => "vr2";
+    public string Name => "salon_marche_et_rotation";
+    public IEnumerable Run(TestContext t)
+    {
+        const float dt = 1f/72;
+        var walk = new StepWalk();
+        float pace = 0;
+        for (int i=0; i<144; i++)
+            pace += walk.Sample(dt, 1.65f + .004f*Mathf.Sin(i), true);
+        t.Check(pace == 0, "pas de dérive au repos");
+        for (int i=0; i<144; i++)
+            pace = walk.Sample(dt, 1.65f + .022f*Mathf.Sin(Mathf.Tau*i/36), true);
+        t.Check(pace > .5f && pace < .85f, "marche à deux pas par seconde");
+        t.Check(walk.Sample(dt, 1.65f, false) == 0, "relâcher X arrête la marche");
+        for (int i=0; i<144; i++)
+            t.Check(walk.Sample(dt, 1.65f - .4f*Mathf.Sin(Mathf.Pi*i/144), true) == 0, "flexion isolée");
+        var saved = PlayArea.LocalToMap;
+        PlayArea.LocalToMap = Transform3D.Identity;
+        var head = new Vector3(.3f,1.7f,.5f);
+        var move = new SalonMove();
+        for (int i=0; i<72; i++) move.Step(dt,Vector2.Zero,1,head,Vector3.Forward,90);
+        t.Near(PlayArea.ToMap(head).DistanceTo(head),0,.001f,"pivot sur la tête");
+        t.Near((PlayArea.LocalToMap.Basis*Vector3.Forward).X,1,.001f,"quart de tour à droite");
+        PlayArea.LocalToMap = saved;
+        yield return null;
+    }
+}
+
+public sealed class SalonArcadeTest : IAreneTest
+{
+    public string Suite => "vr2";
+    public string Name => "salon_gachette_charge_verrou_et_perte_suivi";
+    public IEnumerable Run(TestContext t)
+    {
+        var p = t.AddPlayer(Team.Orange, Vector3.Zero);
+        var target = t.AddPlayer(Team.Bleu, Vector3.Right * 6);
+        p.Arcade = true;
+        var b = Ball.Spawn(t.Root, p.HandPos(HandSide.Right));
+        p.GiveBall(b, HandSide.Right);
+        var input = new ArcadeTrigger();
+        input.Update(p, false, false, true);
+        input.Update(p, true, false, true);
+        yield return null;
+        t.Check(!p.Armed, "la validation du menu ne tire pas");
+        input.Update(p, true, false, false);
+        input.Update(p, true, false, true);
+        yield return .12f;
+        t.Check(p.Armed && p.LockTarget == target, "verrou sans geste");
+        p.HandTracked[1] = false;
+        input.Update(p, true, false, false);
+        yield return null;
+        t.Check(p.HeldBall == b, "pas de tir à la perte de suivi");
+        p.HandTracked[1] = true;
+        input.Update(p, true, false, false);
+        input.Update(p, true, true, false);
+        yield return Tuning.C.Throw.TierEvery + .1f;
+        t.Check(p.ChargeTier > 0, "charge sans mouvement");
+        input.Update(p, true, false, false);
+        t.Check(p.HeldBall == null && b.Target == target && b.Tier > 0, "tir guidé au relâchement");
+    }
+}
+
+public sealed class SalonLandingTest : IAreneTest
+{
+    public string Suite => "vr2";
+    public string Name => "salon_destination_securisee";
+    public IEnumerable Run(TestContext t)
+    {
+        var arena = t.BuildArena();
+        var head = new Vector3(-6,1.65f,0);
+        bool CanGo(float x, float z) => VrGlue.Landing(arena, head, head, (new Vector3(x,0,z)-head).Normalized(), out _);
+        t.Check(CanGo(-6,2), "couloir libre");
+        t.Check(!CanGo(-7.3f,0), "marge extérieure");
+        t.Check(!CanGo(-4.9f,0), "pas de traversée du panneau");
+        t.Check(!VrGlue.Landing(arena,head,head,Vector3.Up,out _), "jamais en visant en hauteur");
+        yield return null;
+    }
+}
+
+public sealed class CompactStationsTest : IAreneTest
+{
+    public string Suite => "vr2";
+    public string Name => "test_2m_sortie_et_retour";
+    public IEnumerable Run(TestContext t)
+    {
+        var arena = t.BuildArena();
+        var p = t.AddPlayer(Team.Orange,VrGlue.Stations[0]);
+        p.IsHuman = true;
+        p.Compact = true;
+        int n = VrGlue.Stations.Length;
+        var match = new MatchDirector();
+        t.Root.AddChild(match);
+        match.Setup(arena,new[]{p});
+        for (int i=0; i<n; i++)
+        {
+            int j = VrGlue.NextStation(arena,i,1,1.7f);
+            t.Check(j == (i+1)%n, $"poste après {i} accessible");
+            t.Check(VrGlue.NextStation(arena,j,-1,1.7f)==i, "trajet inverse");
+            p.Teleport(VrGlue.Stations[j]+Vector3.Up*1.7f);
+            t.Check(match.OnMark(p), "aucune marche imposée au changement de manche");
+            yield return null;
+        }
+        p.Compact = false;
+        p.Teleport(VrGlue.Stations[1]+Vector3.Up*1.7f);
+        t.Check(!match.OnMark(p),"la règle EVA reste active");
+    }
+}
+
+public sealed class CompactThrowTest : IAreneTest
+{
+    public string Suite => "vr2";
+    public string Name => "test_2m_geste_court";
+    public IEnumerable Run(TestContext t)
+    {
+        var p = t.AddPlayer(Team.Orange,Vector3.Zero);
+        var target = t.AddPlayer(Team.Bleu,Vector3.Right*5);
+        var ball = Ball.Spawn(t.Root,p.HandPos(HandSide.Right));
+        p.Compact = true;
+        p.GiveBall(ball,HandSide.Right);
+        var palm = p.Hands[1];
+        palm.Origin = p.HeadPos + new Vector3(.04f,-.15f,.2f);
+        p.SetPose(p.Head,p.Hands[0],palm,GameClock.Dt);
+        yield return .12f;
+        t.Check(p.Armed && p.LockTarget==target,"armement à hauteur d’épaule");
+        p.Release(HandSide.Right,Vector3.Right*3,Vector3.Zero);
+        t.Check(ball.Target==target && ball.State==BallState.Flying,"petit geste guidé");
+    }
+}
+
+public sealed class TraceSmokeTest : IAreneTest
+{
+    public string Suite => "vr2";
+    public string Name => "trace_locale_sur_demande";
+    public IEnumerable Run(TestContext t)
+    {
+        var rig = new VrRig { Simulated = true };
+        t.Root.AddChild(rig);
+        var p = t.AddPlayer(Team.Orange,Vector3.Zero);
+        var trace = new PlayTrace { Rig = rig, Human = p };
+        t.Root.AddChild(trace);
+        t.Check(!trace.Recording && trace.TracePath == "", "aucune capture au démarrage");
+        trace.Start();
+        yield return .12f;
+        trace.Stop();
+        var rows = FileAccess.GetFileAsString(trace.TracePath).Trim().Split('\n');
+        t.Check(rows.Length >= 3 && rows[1].Contains(",start,"), "début et échantillons enregistrés");
+        foreach (var row in rows) t.Check(row.Split(',').Length==rows[0].Split(',').Length,"colonnes cohérentes");
+        t.Check(!trace.Recording, "capture arrêtée");
+        DirAccess.RemoveAbsolute(ProjectSettings.GlobalizePath(trace.TracePath));
+    }
+}
+
+public sealed class CatchHandTest : IAreneTest
+{
+    public string Suite => "vr2";
+    public string Name => "attrape_main_qui_serre";
+    public IEnumerable Run(TestContext t)
+    {
+        var p = t.AddPlayer(Team.Orange,Vector3.Zero);
+        p.IsHuman = true;
+        var left = p.Hands[0];
+        left.Origin = p.HandPos(HandSide.Right) + Vector3.Back*.1f;
+        p.SetPose(p.Head,left,p.Hands[1],GameClock.Dt);
+        p.SetButtons(false,true,false,false);
+        yield return .06f;
+        var ball = Ball.Spawn(t.Root,left.Origin);
+        var hit = p.EvaluateDefense(ball,left.Origin,left.Origin + Vector3.Up*.01f,GameClock.Now);
+        t.Check(hit.Kind == DefenseHit.Catch && hit.Hand == HandSide.Right,"main droite fermée malgré la gauche plus proche");
+    }
+}

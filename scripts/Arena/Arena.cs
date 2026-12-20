@@ -10,6 +10,8 @@ namespace EvaArene;
 /// </summary>
 public partial class Arena : Node3D
 {
+    public bool Station => Layout.Name == "Halle 10";
+    public bool GroundCourt => Station || Rooftop;
     public static Arena? Current { get; private set; }
     public MapLayout Layout { get; private set; } = new();
 
@@ -36,7 +38,7 @@ public partial class Arena : Node3D
         return Vector3.Zero;
     }
 
-    public Vector3 LauncherMuzzle => MapLayout.V(Layout.Launcher.Pos, Layout.Launcher.Height);
+    public Vector3 LauncherMuzzle => MapLayout.V(Layout.Launcher.Pos, GroundCourt ? .2f : Layout.Launcher.Height);
 
     public Vector3 StartMark(Team t, int slot)
     {

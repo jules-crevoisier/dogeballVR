@@ -23,7 +23,8 @@ public partial class Scoreboard : Node3D
     public override void _Ready()
     {
         Position = new Vector3(0f, 4f, -7f);
-        AddChild(new MeshInstance3D { Name = "Panneau", Mesh = new QuadMesh { Size = new Vector2(4.4f, 2.2f) }, MaterialOverride = FxKit.Flat(new Color(0.05f, 0.05f, 0.08f)), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        Visible=Arena.Current?.Visible ?? true;
+        AddChild(new MeshInstance3D { Name = "Panneau", Mesh = new QuadMesh { Size = new Vector2(4.4f, 2.2f) }, MaterialOverride = FxKit.Flat(new Color(0.028f, 0.055f, 0.093f)), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
         for (int i = 0; i < 2; i++)
         {
             var team = (Team)i;
@@ -32,9 +33,9 @@ public partial class Scoreboard : Node3D
             Names[i] = Put(TeamColors.Name(team), TeamColors.Of(team), 64, 0.0038f, new Vector3(i == 0 ? -1.62f : 1.62f, 0.5f, 0.02f));
             Wins[i] = Put("0", TeamColors.Of(team), 120, 0.0075f, new Vector3(i == 0 ? -1.62f : 1.62f, -0.15f, 0.02f));
         }
-        Title = Put("DOGEBALL EVA", FxKit.Lime, 64, 0.0048f, new Vector3(0, 0.88f, 0.02f));
-        RoundLabel = Put("MANCHE 1", FxKit.Neutral, 64, 0.0038f, new Vector3(0, 0.45f, 0.02f));
-        TimeLabel = Put("2:00", FxKit.Lime, 96, 0.007f, new Vector3(0, 0.0f, 0.02f));
+        Title = Put(Arena.Current?.Station==true?"H A L L E    /    1 0":"DOGEBALL VR", new Color("aed3ed"), 64, 0.00287f, new Vector3(0, 0.88f, 0.02f));
+        RoundLabel = Put("MANCHE 1", FxKit.Lime, 64, 0.0031f, new Vector3(0, 0.54f, 0.02f));
+        TimeLabel = Put("2:00", Colors.White, 96, 0.0079f, new Vector3(0, -0.07f, 0.02f));
         InfoLabel = Put("", FxKit.Neutral, 64, 0.0026f, new Vector3(0, -0.8f, 0.02f));
     }
 
@@ -48,6 +49,7 @@ public partial class Scoreboard : Node3D
 
     public override void _Process(double delta)
     {
+        Visible=(Arena.Current?.Visible ?? true) && ShowcaseDirector.Instance?.Tuto==null;
         double now = GameClock.Now;
         if (now < next) return;
         next = now + 0.1;
@@ -64,6 +66,7 @@ public partial class Scoreboard : Node3D
             MatchPhase.Playing => Clock(m.RoundTimeLeft),
             _ => Clock(Tuning.C.Match.RoundSeconds),
         };
+        TimeLabel.PixelSize=TimeLabel.Text.Length>5?.0026f:.0079f;
         InfoLabel.Text = $"KO {m.RoundKo[0]}-{m.RoundKo[1]}   ATTRAPES {m.RoundCatches[0]}-{m.RoundCatches[1]}";
     }
 }

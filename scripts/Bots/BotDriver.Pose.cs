@@ -95,11 +95,12 @@ public sealed partial class BotDriver
         var tgt = new Vector3[2];
         var dir = new Vector3[2];
         var fwd = FwdFlat;
-        float swing = Mathf.Sin(gait) * Mathf.Min(1f, sp) * 0.06f;
+        float swing = Mathf.Sin(gait) * Mathf.Min(1f, sp) * .155f;
         for (int i = 0; i < 2; i++)
         {
             float s = SideSign(i);
-            tgt[i] = Local(head, s * 0.24f, -0.62f, 0.05f + s * swing);
+            float ready = Mathf.Min(1,sp);
+            tgt[i] = Local(head, s * (.267f-.035f*ready), -.59f+.15f*ready+s*swing*.38f, .14f + s*swing);
             dir[i] = (fwd * 0.5f + Vector3.Down * 0.8f).Normalized();
         }
         bool[] grip = new bool[2];
@@ -115,7 +116,7 @@ public sealed partial class BotDriver
             var arm = Local(head, s * 0.28f, -0.05f, -0.30f);
             var apex = Local(head, s * 0.20f, 0.20f, 0.20f);
             var rel = Local(head, s * 0.12f, -0.12f, 0.48f);
-            var follow = Local(head, s * 0.10f, -0.50f, 0.30f);
+            var follow = Local(head, -s * .15f, -.47f, .33f);
             double t = now - actT0;
             // main libre : pointe vers la cible (équilibre du geste)
             tgt[oi] = Local(head, -s * 0.12f, -0.15f, 0.50f);
@@ -140,7 +141,8 @@ public sealed partial class BotDriver
                 case ThrowAct.Follow:
                 {
                     float u = Mathf.Clamp((float)(t / 0.25), 0f, 1f);
-                    tgt[ti] = rel.Lerp(follow, u); dir[ti] = fwd + Vector3.Down * 0.4f;
+                    tgt[oi] = Local(head, -s*(.12f+.17f*u), -.15f-.34f*u, .5f-.46f*u);
+                    tgt[ti] = rel.Lerp(follow, u*(2-u)); dir[ti] = fwd + Vector3.Down * 0.4f;
                     smooth = false; grip[ti] = false;
                     break;
                 }
