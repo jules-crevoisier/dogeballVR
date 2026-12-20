@@ -30,6 +30,13 @@ public partial class TvCamera : Node3D
     MapQuery? map;
 
     // Positions de plan large : au-dessus de la carte, à l'intérieur du décor de fond.
+    // Réalisation (visuel, pas règle de jeu) : champ serré 25-40°, plans tenus 3-6 s, marge contre les modèles.
+    const float FovMin = 25f, FovMax = 40f, HoldMin = 3f, HoldMax = 6f, Margin = 0.7f;
+    Vector3 focusNow;
+    float fovWanted = 32f, occludedFor;
+    double lastReframe;
+    Player? primary;
+
     static readonly Vector3[] WideSpots = { new(-3.2f, 5.4f, 5.0f), new(3.2f, 5.4f, -5.0f), new(0f, 6.2f, 5.2f), new(-0.5f, 5.6f, -5.2f) };
 
     public override void _Ready()
@@ -45,6 +52,7 @@ public partial class TvCamera : Node3D
         GameEvents.BallThrown += OnThrown;
         GameEvents.Announce += OnAnnounce;
         GameEvents.Hit += OnHit;
+        Camera.Fov = fovWanted;
         Cut(TvShot.Wide, null, GameClock.Now);
     }
 
@@ -76,6 +84,7 @@ public partial class TvCamera : Node3D
         curPriority = priority;
         subject2 = other;
         Cut(s, subject, now);
+        hold = Mathf.Max(hold, HoldMin);
         lockUntil = now + hold * 0.8;
         shotUntil = now + hold;
     }
@@ -88,81 +97,202 @@ public partial class TvCamera : Node3D
         {
             // Plan impossible (décor devant) : repli sur un plan large dégagé.
             Shot = TvShot.Wide; PlaceShot(TvShot.Wide, null);
+            Subject = null;
         }
-        shotUntil = now + Mathf.Lerp(Tuning.C.Tv.CutMin, Tuning.C.Tv.CutMax, (float)rng.NextDouble());
+        shotUntil = now + Mathf.Lerp(HoldMin, HoldMax, (float)rng.NextDouble());
     }
 
     // ------------------------------------------------------------------ cadrage
-    bool Clear(Vector3 pos, Vector3 target)
+    PhysicsDirectSpaceState3D? Space => IsInsideTree() ? GetWorld3D()?.DirectSpaceState : null;
+
+    /// <summary>Position utilisable : dans le décor de fond, hors des volumes de la carte, à plus de <see cref="Margin"/> de tout collider Decor et d'un joueur.</summary>
+    bool Free(Vector3 pos)
     {
-        if (!Map.InBounds(pos.X, pos.Z, -1.5f)) return false;                          // reste dans le décor de fond
+        if (!Map.InBounds(pos.X, pos.Z, -1.5f)) return false;
         foreach (var s in Map.Solids)
-            if (pos.Y < s.Height + 0.15f && s.Contains(pos.X, pos.Z, Tuning.C.Tv.ClearRadius)) return false;   // jamais dans un volume
-        return !Map.SegmentBlocked(pos, target);                                       // et rien entre l'objectif et le sujet
+            if (pos.Y < s.Height + 1.7f && s.Contains(pos.X, pos.Z, 0.9f)) return false;   // les garde-corps vitrés (visuels, sans collider) montent à ~1,2 m au-dessus des terrasses
+        var cw = Map.Layout.Catwalk;
+        if (pos.Y < Tuning.C.Tv.CatwalkHeight + 2.5f && DistToSegment2D(pos, cw.From, cw.To) < 1.8f) return false;
+        foreach (var p in Player.All)
+        {
+            var d = pos - p.Head.Origin; d.Y = 0;
+            if (d.Length() < 1.0f && pos.Y < p.Head.Origin.Y + 0.5f && pos.Y > p.FloorY - 0.2f) return false;   // dans un avatar
+        }
+        var sp = Space;
+        if (sp == null) return true;
+        var q = new PhysicsShapeQueryParameters3D { Shape = new SphereShape3D { Radius = Margin }, Transform = new Transform3D(Basis.Identity, pos), CollisionMask = Layers.Decor };
+        return sp.IntersectShape(q, 1).Count == 0;
     }
+
+    static float DistToSegment2D(Vector3 p, float[] a, float[] b)
+    {
+        var A = new Vector2(a[0], a[1]); var B = new Vector2(b[0], b[1]); var P = new Vector2(p.X, p.Z);
+        var ab = B - A; float t = ab.LengthSquared() < 1e-6f ? 0f : Mathf.Clamp((P - A).Dot(ab) / ab.LengthSquared(), 0f, 1f);
+        return (P - (A + ab * t)).Length();
+    }
+
+    /// <summary>Vrai si aucun collider Decor (mur, garde-corps vitré) entre l'objectif et la cible.</summary>
+    bool Sees(Vector3 pos, Vector3 target)
+    {
+        var sp = Space;
+        if (sp == null) return !Map.SegmentBlocked(pos, target);
+        var q = PhysicsRayQueryParameters3D.Create(pos, target, Layers.Decor);
+        return sp.IntersectRay(q).Count == 0 && !Map.SegmentBlocked(pos, target);
+    }
+
+    Ball? ActiveBall()
+    {
+        Ball? best = null;
+        foreach (var b in Ball.All)
+        {
+            if (!IsInstanceValid(b)) continue;
+            if (b.State == BallState.Flying) return b;
+            if (best == null || b.State == BallState.Held) best = b;
+        }
+        return best;
+    }
+
+    /// <summary>Points à cadrer pour le plan en cours (le premier est le sujet principal, toujours visible).</summary>
+    void KeyPoints(TvShot s, List<Vector3> keys)
+    {
+        keys.Clear();
+        switch (s)
+        {
+            case TvShot.Thrower: case TvShot.Receiver:
+                if (Subject != null) keys.Add(Subject.Torso + Vector3.Up * 0.15f);
+                if (subject2 != null && !subject2.IsGhost) keys.Add(subject2.Torso);
+                if (s == TvShot.Receiver) { var b = ActiveBall(); if (b != null && b.State == BallState.Flying) keys.Add(b.GlobalPosition); }
+                return;
+            case TvShot.FollowBall:
+                if (followBall != null && IsInstanceValid(followBall)) keys.Add(followBall.GlobalPosition);
+                if (subject2 != null && !subject2.IsGhost) keys.Add(subject2.Torso);
+                return;
+        }
+        // Plan d'action : la balle et les trois joueurs en jeu les plus proches d'elle.
+        var ball = ActiveBall();
+        var c = ActionCenter();
+        var anchor = ball != null ? ball.GlobalPosition : c;
+        var near = new List<Player>();
+        foreach (var p in Player.All) if (!p.IsGhost && p.GetParent() != null) near.Add(p);
+        near.Sort((x, y) => (x.Torso - anchor).LengthSquared().CompareTo((y.Torso - anchor).LengthSquared()));
+        for (int i = 0; i < near.Count && i < 3; i++) keys.Add(near[i].Torso);
+        if (ball != null) keys.Add(anchor);
+        if (keys.Count == 0) keys.Add(c);
+        primary = near.Count > 0 ? near[0] : null;
+    }
+
+    static Vector3 Centroid(List<Vector3> k)
+    {
+        var sum = Vector3.Zero; foreach (var v in k) sum += v; return k.Count == 0 ? Vector3.Zero : sum / k.Count;
+    }
+
+    /// <summary>Note une position d'objectif : -1 si inutilisable, sinon (sujets dans le cadre) avec le champ idéal en sortie.</summary>
+    float Score(Vector3 pos, List<Vector3> keys, out float fov, int minShown)
+    {
+        fov = FovMax;
+        if (!Free(pos) || (Centroid(keys) - pos).Length() < 3.0f) return -1f;
+        var focus = Centroid(keys);
+        if (!Sees(pos, keys[0])) return -1f;                       // sujet principal : jamais masqué
+        var axis = (focus - pos).Normalized();
+        float maxAng = 0.05f;
+        foreach (var k in keys) maxAng = Mathf.Max(maxAng, axis.AngleTo((k - pos).Normalized()));
+        fov = Mathf.Clamp(Mathf.RadToDeg(maxAng) * 2f * 1.7f, FovMin, FovMax);
+        float score = 0f; int shown = 0;
+        for (int i = 0; i < keys.Count; i++)
+        {
+            float ang = Mathf.RadToDeg(axis.AngleTo((keys[i] - pos).Normalized()));
+            bool inFrame = ang < fov * 0.5f * 0.8f;
+            if (inFrame && (i == 0 || Sees(pos, keys[i]))) { score += 10f; shown++; }
+        }
+        if (shown < Mathf.Min(minShown, keys.Count)) return -1f;
+        score += 6f * Mathf.Min(1f, 1f / Mathf.Max(0.5f, (focus - pos).Length() * 0.12f));   // préfère un peu plus près
+        return score;
+    }
+
+    /// <summary>Choisit le meilleur objectif parmi des candidats ; faux si aucun ne convient.</summary>
+    bool Compose(List<Vector3> cands, List<Vector3> keys, int minShown = 2)
+    {
+        if (keys.Count == 0) return false;
+        float best = -1f, bestFov = 32f; Vector3 bestPos = Vector3.Zero;
+        foreach (var c in cands)
+        {
+            float sc = Score(c, keys, out float f, minShown);
+            if (sc > best) { best = sc; bestPos = c; bestFov = f; }
+        }
+        if (best < 0f) return false;
+        fovWanted = bestFov; Camera.Fov = bestFov;
+        Apply(bestPos, Centroid(keys));
+        return true;
+    }
+
+    /// <summary>Candidats en anneau autour d'un point : distances et hauteurs relatives données, angles tirés dans [a0, a1] (rad) autour de la direction « dir ».</summary>
+    List<Vector3> Ring(Vector3 center, Vector3 dir, float spread, float d0, float d1, float h0, float h1, int n, float floorY)
+    {
+        var l = new List<Vector3>();
+        dir.Y = 0; dir = dir.LengthSquared() < 1e-4f ? Vector3.Right : dir.Normalized();
+        float baseA = Mathf.Atan2(dir.Z, dir.X);
+        for (int i = 0; i < n; i++)
+        {
+            float a = baseA + ((float)rng.NextDouble() * 2f - 1f) * spread;
+            float d = Mathf.Lerp(d0, d1, (float)rng.NextDouble());
+            float h = Mathf.Lerp(h0, h1, (float)rng.NextDouble());
+            l.Add(new Vector3(center.X + Mathf.Cos(a) * d, floorY + h, center.Z + Mathf.Sin(a) * d));
+        }
+        return l;
+    }
+
+    readonly List<Vector3> keysBuf = new();
 
     bool PlaceShot(TvShot s, Player? subject)
     {
-        var focus = ActionCenter();
+        KeyPoints(s, keysBuf);
+        if (keysBuf.Count == 0) return false;
+        var focus = Centroid(keysBuf);
+        float floorY = subject != null ? subject.FloorY : 0f;
         switch (s)
         {
-            case TvShot.Wide:
-                for (int i = 0; i < WideSpots.Length; i++)
-                {
-                    var spot = WideSpots[(wideIdx + i) % WideSpots.Length];
-                    if (Clear(spot, focus)) { wideIdx = (wideIdx + i + 1) % WideSpots.Length; Apply(spot, focus); return true; }
-                }
-                Apply(new Vector3(0, 7.0f, 0.2f), focus); return true;
-            case TvShot.Catwalk:
+            case TvShot.Wide:   // hauteur d'homme à légère plongée, 4-8 m de l'action
             {
-                var c = Map.Layout.Catwalk;
-                var mid = new Vector3((c.From[0] + c.To[0]) * 0.5f, Tuning.C.Tv.CatwalkHeight, (c.From[1] + c.To[1]) * 0.5f);
-                Apply(mid + new Vector3(0, 0, 0.6f), focus); return true;       // plongée depuis la passerelle
+                // Cap : autour de l'action, on évite le côté du décor de fond le plus proche (candidats sur tout le cercle).
+                var cands = Ring(focus, Vector3.Right, Mathf.Pi, 4.5f, 8f, 1.8f, 3.0f, 28, 0f);
+                if (Compose(cands, keysBuf) || Compose(cands, keysBuf, 1)) return true;
+                foreach (var spot in WideSpots) if (Free(spot) && Sees(spot, focus)) { fovWanted = FovMax; Camera.Fov = FovMax; Apply(spot, focus); return true; }
+                return false;
             }
-            case TvShot.Thrower:
+            case TvShot.Catwalk:   // plongée plus haute (≈ 45°)
+            {
+                var cands = Ring(focus, Vector3.Right, Mathf.Pi, 5f, 8.5f, 3.6f, 5.2f, 28, 0f);
+                return Compose(cands, keysBuf);
+            }
+            case TvShot.Thrower:   // par-dessus l'épaule du lanceur, vers sa cible
+            {
                 if (subject == null) return false;
-                foreach (float side in new[] { 1f, -1f })
-                {
-                    var right = new Basis(Vector3.Up, Mathf.Atan2(-subject.Gaze.X, -subject.Gaze.Z)).X;
-                    var pos = subject.Head.Origin + right * (side * 0.9f) + subject.Gaze * 1.5f;
-                    pos.Y = subject.Head.Origin.Y + 0.1f;
-                    var look = subject.Head.Origin + new Vector3(0, -0.25f, 0) - subject.Gaze * 0.15f;
-                    if (Clear(pos, look)) { Apply(pos, look); return true; }
-                }
-                return false;
-            case TvShot.Receiver:
+                var toward = subject2 != null ? subject2.Torso - subject.Torso : subject.Gaze;
+                var cands = Ring(subject.Torso, -toward, 1.2f, 2.8f, 4.2f, 1.7f, 2.4f, 24, subject.FloorY);
+                return Compose(cands, keysBuf);
+            }
+            case TvShot.Receiver:   // de trois quarts face au receveur, côté lanceur : on voit le visage et la balle arriver
+            {
                 if (subject == null) return false;
-                {
-                    var from = subject2 != null ? subject2.Head.Origin : focus;
-                    var dir = (subject.Head.Origin - from); dir.Y = 0;
-                    dir = dir.LengthSquared() < 0.01f ? Vector3.Right : dir.Normalized();
-                    var side = new Vector3(-dir.Z, 0, dir.X);
-                    foreach (float sg in new[] { 1f, -1f })
-                    {
-                        var pos = subject.Head.Origin + side * (sg * Tuning.C.Tv.CloseDistance) - dir * 0.6f + new Vector3(0, 0.3f, 0);
-                        var look = subject.Head.Origin + new Vector3(0, -0.2f, 0) + dir * 0.4f;
-                        if (Clear(pos, look)) { Apply(pos, look); return true; }
-                    }
-                }
-                return false;
-            case TvShot.FollowBall:
+                var toward = subject2 != null ? subject2.Torso - subject.Torso : Vector3.Right;
+                var cands = Ring(subject.Torso, toward, 1.0f, 3.0f, 4.5f, 1.5f, 2.3f, 24, subject.FloorY);
+                return Compose(cands, keysBuf);
+            }
+            case TvShot.FollowBall:   // derrière et au-dessus de la balle, balle et cible au cadre
+            {
                 if (followBall == null || !IsInstanceValid(followBall)) return false;
-                {
-                    var v = followBall.Velocity; v.Y = 0;
-                    var dir = v.LengthSquared() < 0.1f ? Vector3.Right : v.Normalized();
-                    var bp = followBall.GlobalPosition;
-                    var pos = bp - dir * 2.4f + new Vector3(0, 0.9f, 0) + new Vector3(-dir.Z, 0, dir.X) * 0.7f;
-                    var look = bp + dir * 3f;
-                    if (Clear(pos, bp)) { Apply(pos, look); return true; }
-                }
-                return false;
+                var v = followBall.Velocity; v.Y = 0;
+                var cands = Ring(followBall.GlobalPosition, -v, 0.8f, 3.5f, 6f, 1.0f, 2.2f, 24, 0f);
+                for (int i = 0; i < cands.Count; i++) cands[i] = new Vector3(cands[i].X, Mathf.Max(cands[i].Y, 1.7f), cands[i].Z);
+                return Compose(cands, keysBuf);
+            }
         }
         return false;
     }
 
     void Apply(Vector3 pos, Vector3 look)
     {
-        camPos = pos; lookAt = look;
+        camPos = pos; lookAt = look; focusNow = look; occludedFor = 0f;
         GlobalPosition = pos;
         Camera.LookAt(look, Vector3.Up);
     }
@@ -175,19 +305,48 @@ public partial class TvCamera : Node3D
         return n == 0 ? new Vector3(0, 1.0f, 0) : sum / n;
     }
 
+    TvShot NextShot(double now)
+    {
+        // Alternance : action au sol, lanceur armé, plongée ; jamais deux fois le même plan.
+        Player? holder = null;
+        foreach (var b in Ball.All) if (IsInstanceValid(b) && b.State == BallState.Held && b.Holder != null && !b.Holder.IsGhost) { holder = b.Holder; break; }
+        double r = rng.NextDouble();
+        TvShot next = r < 0.5 ? TvShot.Wide : r < 0.8 && holder != null ? TvShot.Thrower : TvShot.Catwalk;
+        if (next == Shot) next = Shot == TvShot.Wide ? TvShot.Catwalk : TvShot.Wide;
+        if (next == TvShot.Thrower && holder != null)
+        {
+            Player? target = null; float bd = 1e9f;
+            foreach (var p in Player.All) if (p.Team != holder.Team && !p.IsGhost) { float d = (p.Torso - holder.Torso).LengthSquared(); if (d < bd) { bd = d; target = p; } }
+            subject2 = target; Subject = holder;
+        }
+        return next;
+    }
+
     public override void _PhysicsProcess(double delta)
     {
         double now = GameClock.Now;
-        // Suivi interne au plan (pas de travelling : la caméra reste, elle pivote seulement vers son sujet).
-        if (Shot == TvShot.FollowBall && followBall != null && IsInstanceValid(followBall)) PlaceShot(TvShot.FollowBall, null);
-        else if (Shot is TvShot.Wide or TvShot.Catwalk) lookAt = lookAt.Lerp(ActionCenter(), 1f - Mathf.Exp(-(float)delta * 3f));
-        if (Shot is TvShot.Wide or TvShot.Catwalk) Camera.LookAt(lookAt, Vector3.Up);
-        else if (Shot is TvShot.Thrower or TvShot.Receiver && Subject != null) Camera.LookAt(Subject.Head.Origin + new Vector3(0, -0.2f, 0), Vector3.Up);
-        if (now < shotUntil) return;
-        // Plan terminé : le suivant (alternance large / plongée, jamais deux fois le même).
+        float dt = (float)delta;
+        // Suivi interne au plan : la caméra reste, elle pivote vers son sujet et resserre le champ ; plan masqué > 0,6 s : on coupe.
+        KeyPoints(Shot, keysBuf);
+        if (keysBuf.Count > 0)
+        {
+            focusNow = focusNow.Lerp(Centroid(keysBuf), 1f - Mathf.Exp(-dt * 6f));
+            Camera.LookAt(focusNow, Vector3.Up);
+            if (!Sees(GlobalPosition, keysBuf[0])) occludedFor += dt; else occludedFor = 0f;
+            float ang = 0.05f; var axis = (focusNow - GlobalPosition).Normalized();
+            foreach (var k in keysBuf) ang = Mathf.Max(ang, axis.AngleTo((k - GlobalPosition).Normalized()));
+            fovWanted = Mathf.Clamp(Mathf.RadToDeg(ang) * 3.4f, FovMin, FovMax);
+            Camera.Fov = Mathf.Lerp(Camera.Fov, fovWanted, 1f - Mathf.Exp(-dt * 3f));
+        }
+        bool lost = occludedFor > 0.6f;
+        if (Shot == TvShot.FollowBall && (followBall == null || !IsInstanceValid(followBall))) lost = true;
+        if (Shot == TvShot.FollowBall && followBall != null && IsInstanceValid(followBall) && now - lastReframe > 1.0
+            && ((followBall.GlobalPosition - GlobalPosition).Length() > 12f || occludedFor > 0.2f))
+        { lastReframe = now; if (PlaceShot(TvShot.FollowBall, null)) { Cuts++; return; } }
+        if (now < shotUntil && !lost) return;
         curPriority = 0;
-        var next = Shot == TvShot.Wide ? TvShot.Catwalk : TvShot.Wide;
-        if (Shot is TvShot.Thrower or TvShot.Receiver or TvShot.FollowBall) next = rng.NextDouble() < 0.5 ? TvShot.Wide : TvShot.Catwalk;
-        Cut(next, null, now);
+        subject2 = null;
+        var next = NextShot(now);
+        Cut(next, next == TvShot.Thrower ? Subject : null, now);
     }
 }

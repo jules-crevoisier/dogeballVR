@@ -95,23 +95,38 @@ public partial class AvatarBody : Node3D
         if (Subject != null) bodyYaw = YawOf(Subject.Head.Basis);
     }
 
+    /// <summary>Couleur franche du corps (sRGB, comme la DA : orange #FF6A1A / bleu #2E9BFF).</summary>
+    public static Color TeamColor(Team t) => t == Team.Orange ? new Color(1.0f, 0.4157f, 0.1020f) : new Color(0.1804f, 0.6078f, 1.0f);
+
     void BuildMaterials()
     {
-        if (mesh?.Mesh == null) return;
+        if (mesh?.Mesh == null || Subject == null) return;
         int n = mesh.Mesh.GetSurfaceCount();
         solidMats = new StandardMaterial3D[n]; ghostMats = new StandardMaterial3D[n];
+        var team = TeamColor(Subject.Team);
+        var neon = team.Lerp(Colors.White, 0.5f);
         for (int i = 0; i < n; i++)
         {
             var src = mesh.Mesh.SurfaceGetMaterial(i) as StandardMaterial3D;
-            if (src == null) continue;
-            var solid = (StandardMaterial3D)src.Duplicate();
-            // Fondu par distance caméra (dithering) : invisible sous 0,25 m, opaque à Remap.AvatarFadeDistance.
-            solid.DistanceFadeMode = BaseMaterial3D.DistanceFadeModeEnum.PixelDither;
-            solid.DistanceFadeMinDistance = 0.25f;
-            solid.DistanceFadeMaxDistance = Tuning.C.Remap.AvatarFadeDistance;
-            var ghost = (StandardMaterial3D)src.Duplicate();
+            bool isNeon = src != null && (src.ResourceName.Contains("neon") || src.EmissionEnabled);
+            // Corps : opaque, couleur d'équipe franche, léger auto-éclairage pour rester lisible de loin sous toutes les lumières.
+            var solid = new StandardMaterial3D
+            {
+                AlbedoColor = isNeon ? neon : team,
+                Roughness = isNeon ? 0.35f : 0.55f, Metallic = 0f,
+                EmissionEnabled = true, Emission = isNeon ? neon : team,
+                EmissionEnergyMultiplier = isNeon ? 1.6f : 0.35f,
+                RimEnabled = true, Rim = 0.35f, RimTint = 0.6f,
+                CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+                // Fondu par distance caméra (dithering) : invisible sous 0,25 m, opaque dès Remap.AvatarFadeDistance (0,6 m).
+                DistanceFadeMode = BaseMaterial3D.DistanceFadeModeEnum.PixelDither,
+                DistanceFadeMinDistance = 0.25f,
+                DistanceFadeMaxDistance = Tuning.C.Remap.AvatarFadeDistance,
+            };
+            var ghost = (StandardMaterial3D)solid.Duplicate();
+            ghost.DistanceFadeMode = BaseMaterial3D.DistanceFadeModeEnum.Disabled;
             ghost.Transparency = BaseMaterial3D.TransparencyEnum.Alpha;
-            ghost.AlbedoColor = new Color(ghost.AlbedoColor, GhostAlpha);
+            ghost.AlbedoColor = new Color(solid.AlbedoColor, GhostAlpha);
             ghost.EmissionEnergyMultiplier *= 0.5f;
             ghost.CullMode = BaseMaterial3D.CullModeEnum.Back;
             solidMats[i] = solid; ghostMats[i] = ghost;
