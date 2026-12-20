@@ -1,0 +1,44 @@
+{
+  "_doc": "Carte « Les Pans de Bois » (GDD § 5). Repère : origine au centre, x vers l'est, z vers le sud, mètres. Symétrie de rotation 180° (x,z) -> (-x,-z). min/max = coins [x,z] au sol. Le code construit les collisions depuis ce fichier ; les modèles Blender (assets/models/arena/<model>.glb) s'y calent, origine du modèle = centre du bloc au sol.",
+  "name": "Les Pans de Bois",
+  "size": [15.0, 8.0],
+  "playMargin": 0.5,
+  "levels": [0.0, 1.2, 2.4],
+  "starts": [
+    { "team": "Orange", "band": [-7.0, -5.6], "marks": [[-5.9, -2.2], [-5.9, 2.2]] },
+    { "team": "Bleu", "band": [5.6, 7.0], "marks": [[5.9, 2.2], [5.9, -2.2]] }
+  ],
+  "blocks": [
+    { "id": "pan_ouest", "kind": "woodPanel", "model": "pan_de_bois_long", "min": [-5.4, -1.1], "max": [-5.05, 1.1], "height": 2.2 },
+    { "id": "pan_est", "kind": "woodPanel", "model": "pan_de_bois_long", "min": [5.05, -1.1], "max": [5.4, 1.1], "height": 2.2, "rotY": 180 },
+    { "id": "pan_centre_o", "kind": "woodPanel", "model": "pan_de_bois_court", "min": [-1.6, -0.2], "max": [-1.25, 1.6], "height": 2.2 },
+    { "id": "pan_centre_e", "kind": "woodPanel", "model": "pan_de_bois_court", "min": [1.25, -1.6], "max": [1.6, 0.2], "height": 2.2, "rotY": 180 },
+    { "id": "etal_o1", "kind": "stall", "model": "etal", "min": [-3.4, 0.9], "max": [-2.0, 1.4], "height": 1.2 },
+    { "id": "etal_e1", "kind": "stall", "model": "etal", "min": [2.0, -1.4], "max": [3.4, -0.9], "height": 1.2, "rotY": 180 },
+    { "id": "etal_o2", "kind": "stall", "model": "etal_long", "min": [-1.6, -2.8], "max": [0.0, -2.4], "height": 1.2 },
+    { "id": "etal_e2", "kind": "stall", "model": "etal_long", "min": [0.0, 2.4], "max": [1.6, 2.8], "height": 1.2, "rotY": 180 }
+  ],
+  "terraces": [
+    { "id": "terrasse_nord", "model": "terrasse", "min": [0.6, -3.0], "max": [3.4, -1.6], "height": 1.2,
+      "pipe": { "id": "tuyau_nord", "model": "tuyau_joueur", "min": [0.6, -2.2], "max": [1.2, -1.6] },
+      "ballMouth": { "id": "bouche_nord", "model": "bouche_balle", "pos": [3.1, -2.3], "linkedTo": "bouche_sud" } },
+    { "id": "terrasse_sud", "model": "terrasse", "min": [-3.4, 1.6], "max": [-0.6, 3.0], "height": 1.2, "rotY": 180,
+      "pipe": { "id": "tuyau_sud", "model": "tuyau_joueur", "min": [-1.2, 1.6], "max": [-0.6, 2.2] },
+      "ballMouth": { "id": "bouche_sud", "model": "bouche_balle", "pos": [-3.1, 2.3], "linkedTo": "bouche_nord" } }
+  ],
+  "towers": [
+    { "id": "tour_orange", "team": "Orange", "model": "tour", "min": [-4.6, -2.9], "max": [-2.4, -0.7], "height": 2.4, "crate": [-3.5, -1.8] },
+    { "id": "tour_bleu", "team": "Bleu", "model": "tour", "min": [2.4, 0.7], "max": [4.6, 2.9], "height": 2.4, "crate": [3.5, 1.8], "rotY": 180 }
+  ],
+  "lifts": [
+    { "id": "monte_charge_orange", "team": "Orange", "tower": "tour_orange", "model": "monte_charge", "min": [-4.6, -0.7], "max": [-3.4, 0.5], "top": 2.4 },
+    { "id": "monte_charge_bleu", "team": "Bleu", "tower": "tour_bleu", "model": "monte_charge", "min": [3.4, -0.5], "max": [4.6, 0.7], "top": 2.4, "rotY": 180 }
+  ],
+  "catwalk": { "id": "passerelle", "model": "passerelle", "from": [-2.4, -0.7], "to": [2.4, 0.7], "width": 1.0, "height": 2.4 },
+  "launcher": { "id": "lanceur", "model": "lanceur", "pos": [0.0, 0.0], "height": 1.1 },
+  "pads": [
+    { "team": "Orange", "model": "plot", "pos": [-4.2, 2.5], "height": 1.1 },
+    { "team": "Bleu", "model": "plot", "pos": [4.2, -2.5], "height": 1.1 }
+  ],
+  "backdrop": { "model": "place_troyes", "_doc": "Décor hors terrain (façades à pans de bois, tribunes, ciel) : purement visuel, à 2 m au moins au-delà du bord de la carte." }
+}

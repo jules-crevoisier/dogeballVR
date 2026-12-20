@@ -1,0 +1,40 @@
+; Prototype « Lancer VR » : une salle vide, deux mains gantées, des ballons.
+; Projet Godot à part (dossier prototypes/, hors du jeu) : rien du jeu DogeballVR n'est chargé ici.
+
+config_version=5
+
+[application]
+
+config/name="Dogeball Lancer (prototype)"
+config/description="Prototype VR : ramasser, tenir, lancer et se faire des passes avec un ballon."
+run/main_scene="res://scenes/Lancer.tscn"
+config/features=PackedStringArray("4.3", "C#", "Mobile")
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+
+[dotnet]
+
+project/assembly_name="LancerVR"
+
+[physics]
+
+common/physics_ticks_per_second=72
+3d/default_linear_damp=0.0
+3d/default_angular_damp=0.2
+
+[rendering]
+
+renderer/rendering_method="mobile"
+textures/vram_compression/import_etc2_astc=true
+lights_and_shadows/directional_shadow/size=2048
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=1
+
+[xr]
+
+openxr/enabled=true
+openxr/foveation_level=2
+openxr/foveation_dynamic=true
+shaders/enabled=true
