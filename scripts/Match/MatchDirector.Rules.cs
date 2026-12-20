@@ -218,6 +218,14 @@ public partial class MatchDirector
         RoundsWon[(int)winner]++;
         LastRoundWinner = winner;
         SetPhase(MatchPhase.RoundEnd);
+        // Le recyclage au plot ne tourne plus pendant les écrans de score.
+        foreach (var b in Ball.All.ToArray())
+        {
+            if (b.IsQueuedForDeletion()) continue;
+            b.EndThreat();
+            b.SetPhysicsProcess(false);
+            b.Despawn();
+        }
         GameEvents.RaiseRoundEnded(Round, winner);
         GameEvents.RaiseAnnounce(winner == Team.Orange ? "point_orange" : "point_bleu");
     }

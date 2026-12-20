@@ -143,7 +143,7 @@ public partial class TvCamera : Node3D
         foreach (var s in Map.Solids)
             if (pos.Y < s.Height + 1.7f && s.Contains(pos.X, pos.Z, 0.9f)) return false;   // les garde-corps vitrés (visuels, sans collider) montent à ~1,2 m au-dessus des terrasses
         var cw = Map.Layout.Catwalk;
-        if (pos.Y < Tuning.C.Tv.CatwalkHeight + 2.5f && DistToSegment2D(pos, cw.From, cw.To) < 1.8f) return false;
+        if (Map.Layout.Towers.Count > 0 && pos.Y < Tuning.C.Tv.CatwalkHeight + 2.5f && DistToSegment2D(pos, cw.From, cw.To) < 1.8f) return false;
         foreach (var p in Player.All)
         {
             var d = pos - p.Head.Origin; d.Y = 0;

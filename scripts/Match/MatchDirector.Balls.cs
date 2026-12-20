@@ -92,6 +92,7 @@ public partial class MatchDirector
         void Consider(float h) { if (h <= p.Y + 0.15f && h > best) best = h; }
         foreach (var t in l.Terraces) if (t.ContainsXZ(p)) Consider(t.Height);
         foreach (var t in l.Towers) if (t.ContainsXZ(p)) Consider(t.Height);
+        if (arena.Rooftop) return best;
         var a = new Vector2(l.Catwalk.From[0], l.Catwalk.From[1]);
         var b = new Vector2(l.Catwalk.To[0], l.Catwalk.To[1]);
         var q = new Vector2(p.X, p.Z);
