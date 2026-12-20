@@ -27,7 +27,7 @@ public sealed class VrDriver : IPlayerDriver
     Ball? owned;
     int side = -1;
     double obtained;
-    bool triggerReady, gripped;
+    bool triggerReady, gripped, heldByIndex;
     // Un tir réseau peut arriver avant son écho. Ne jamais tirer deux fois la même possession.
     Ball? sent;
     double sentAt;
@@ -97,7 +97,7 @@ public sealed class VrDriver : IPlayerDriver
             owned = p.HeldBall;
             side = (int)p.HeldHand;
             obtained = now;
-            triggerReady = gripped = false;
+            triggerReady = gripped = heldByIndex = false;
             graceBall = sent = null;
         }
         for (int i = 0; i < 2; i++)
@@ -172,6 +172,10 @@ public sealed class VrDriver : IPlayerDriver
         if (!canClick || passing) triggerReady = false;
         else if (Rig.Hands[side].TriggerValue <= Tuning.C.Vr.GrabOff && (!gripped || now-obtained >= .11))
             triggerReady = true;
+        // Une réception peut être faite uniquement à l'index. Dans ce cas il n'y
+        // aura pas de nouveau front de pression avant l'ouverture de la main.
+        if (canClick && trig[side] && Rig.Hands[side].Closed && !blockTrigger[side])
+            heldByIndex = true;
         bool click = triggerReady && p.Trigger[side];
         if (click)
         {
@@ -215,8 +219,8 @@ public sealed class VrDriver : IPlayerDriver
                 }
                 // Une ouverture volontaire face à une cible en 2 m reste un tir même si le
                 // pic de vitesse a été manqué. Sortir du verrou permet de poser la balle.
-                if (p.Compact && ball.Kind == BallKind.Normal && r.v == Vector3.Zero &&
-                    gripped && Rig.Hands[i].Tracked && now-obtained >= .11 &&
+                bool weak = r.v == Vector3.Zero || (r.v.Length() < 1.8f && r.v.Dot(p.Gaze) < .45f);
+                if (canClick && weak && (gripped || heldByIndex) && now-obtained >= .11 &&
                     (p.CounterTarget != null || p.LockTarget != null && !p.LockBlocked))
                 {
                     Shoot(p, ball, p.Gaze * 9.5f, Vector3.Zero, "ouverture");

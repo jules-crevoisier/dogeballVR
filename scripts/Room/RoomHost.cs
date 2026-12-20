@@ -22,11 +22,11 @@ public partial class RoomHost : Node
     void Parry(Player p, Ball b) => events.Add((3, p, null, b.GetInstanceId()));
     void Hit(Player p, Player? by, Ball b, Vector3 at) => events.Add((4, p, by, b.GetInstanceId()));
     void Pick(Ball b, Player p) => events.Add((5, p, null, b.GetInstanceId()));
-    int pin;
     string address = "";
     BroadcastPanel info = null!;
     Camera3D wide = null!;
     bool space;
+    readonly RoomRecorder recorder = new();
     ulong beginAt, restartAt;
     bool started;
     int previousCount = -1;
@@ -131,8 +131,7 @@ public partial class RoomHost : Node
         info.Wide = true;
         try
         {
-            pin = System.Security.Cryptography.RandomNumberGenerator.GetInt32(1000, 10000);
-            address = lan ? $"CODE   {pin}     /     " + string.Join("   ", Dns.GetHostAddresses(Dns.GetHostName()).Where(a =>
+            address = lan ? "WI-FI    /    " + string.Join("   ", Dns.GetHostAddresses(Dns.GetHostName()).Where(a =>
                 RoomWire.Private(a) && !IPAddress.IsLoopback(a)).OrderByDescending(a => a.GetAddressBytes()[0] == 192)) : "USB";
             server = new TcpListener(lan ? IPAddress.Any : IPAddress.Loopback, RoomWire.Port);
             server.Start(8);
@@ -155,8 +154,6 @@ public partial class RoomHost : Node
     {
         if (peer.Player != null) { peer.Input(r); return; }
         if (r.ReadInt32() != RoomWire.Protocol) throw new InvalidDataException();
-        int entered = r.ReadInt32();
-        if (!peer.Wire.Local && entered != pin) throw new InvalidDataException();
         int id = order.FirstOrDefault(i => !peers.Any(c => c.Player?.Id == i), -1);
         if (id < 0) throw new IOException("Salle complète");
         var p = Game.Players[id];
@@ -189,6 +186,7 @@ public partial class RoomHost : Node
         GameEvents.Hit -= Hit;
         GameEvents.BallPicked -= Pick;
         discovery?.Dispose();
+        recorder.Dispose();
         server?.Stop();
         foreach (var peer in peers) peer.Wire.Dispose();
         peers.Clear();
@@ -227,6 +225,7 @@ public partial class RoomHost : Node
             info.Connection = address;
             previousCount = count;
         }
+        info.Recording = recorder.Update(count > 0);
         bool pressed = Input.IsKeyPressed(Key.Space);
         if (pressed && !space && started)
         {

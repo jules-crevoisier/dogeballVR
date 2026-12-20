@@ -8,7 +8,7 @@ using Godot;
 
 namespace EvaArene;
 
-/// <summary>Découverte IPv4 limitée au LAN. Ni le code ni les données de partie ne passent par UDP.</summary>
+/// <summary>Découverte IPv4 limitée au LAN. Une même salle peut répondre sur plusieurs interfaces.</summary>
 internal sealed class RoomDiscovery : IDisposable
 {
     readonly Socket socket;
@@ -33,7 +33,9 @@ internal sealed class RoomDiscovery : IDisposable
     {
         host = server;
         query = Encoding.ASCII.GetBytes("DBVR?"+RoomWire.Protocol.ToString("X8")+Guid.NewGuid().ToString("N"));
-        reply = (byte[])query.Clone();
+        reply = new byte[query.Length + 16];
+        query.CopyTo(reply, 0);
+        if (host) Guid.NewGuid().TryWriteBytes(reply.AsSpan(query.Length));
         reply[4] = (byte)'!';
         socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
         try
@@ -85,7 +87,7 @@ internal sealed class RoomDiscovery : IDisposable
         catch (SocketException) { } // Réseau changé, interface indisponible ou diffusion bloquée.
     }
 
-    internal void Poll(Action<string>? onRoom = null)
+    internal void Poll(Action<Guid,string>? onRoom = null)
     {
         ulong now = Time.GetTicksMsec();
         if (!host && attempts < 5 && now >= next)
@@ -102,19 +104,35 @@ internal sealed class RoomDiscovery : IDisposable
                 EndPoint src = new IPEndPoint(IPAddress.Any, 0);
                 int n = socket.ReceiveFrom(data, ref src);
                 var from = (IPEndPoint)src;
-                if (n != query.Length || !RoomWire.Private(from.Address) || IPAddress.IsLoopback(from.Address)) continue;
+                if (n != (host ? query.Length : reply.Length) || !RoomWire.Private(from.Address) || IPAddress.IsLoopback(from.Address)) continue;
                 if (host)
                 {
                     if (!data.AsSpan(0,13).SequenceEqual(query.AsSpan(0,13))) continue;
                     data.AsSpan(13,n-13).CopyTo(reply.AsSpan(13));
                     Send(reply, src);
                 }
-                else if (from.Port == RoomWire.Port && data.AsSpan(0,n).SequenceEqual(reply) && found.Count < 8 && found.Add(from.Address))
-                    onRoom?.Invoke(from.Address.ToString());
+                else if (from.Port == RoomWire.Port && data.AsSpan(0,query.Length).SequenceEqual(reply.AsSpan(0,query.Length)) && found.Count < 8 && found.Add(from.Address))
+                    onRoom?.Invoke(new Guid(data.AsSpan(query.Length,16)), from.Address.ToString());
             }
             catch (SocketException) { break; }
         }
     }
 
     public void Dispose() => socket.Dispose();
+}
+
+/// <summary>Une seule destination par salle, même si le PC a aussi un adaptateur virtuel.</summary>
+internal sealed class RoomList
+{
+    readonly List<(Guid Id, string Ip)> entries = new();
+    public int Count => entries.Count;
+    public string this[int i] => entries[i].Ip;
+    public void Add(Guid id, string ip)
+    {
+        int i = entries.FindIndex(e => e.Id == id);
+        if (i < 0) entries.Add((id,ip));
+        else if (ip.StartsWith("192.168.", StringComparison.Ordinal)) entries[i] = (id,ip);
+    }
+    public string? Single => Count == 1 ? this[0] : null;
+    public void Clear() => entries.Clear();
 }

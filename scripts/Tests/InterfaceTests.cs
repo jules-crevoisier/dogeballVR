@@ -324,6 +324,15 @@ public sealed class HomeMotionTest : IAreneTest
         t.Check(Late(.5f,2f)==Vector3.Zero && Late(-.04f,-1.7f)==Vector3.Zero, "saut de poste et retour du bras exclus");
         t.Check(VrDriver.FollowThrough(f*3,f*.05f,f*4,f) == f*3, "un tir valide reste immédiat");
         var ip = System.Net.IPAddress.Parse("192.168.10.37");
+        var list = new RoomList();
+        var id = System.Guid.NewGuid();
+        t.Check(list.Single == null, "pas de connexion sans réponse");
+        list.Add(id,"10.0.0.4");
+        list.Add(id,ip.ToString());
+        t.Check(list.Count == 1 && list.Single == ip.ToString(), "un PC, deux interfaces, connexion directe");
+        list.Add(System.Guid.NewGuid(),"192.168.10.44");
+        t.Check(list.Count == 2 && list.Single == null, "deux PC demandent un choix");
+        t.Check(!RoomWire.Private(System.Net.IPAddress.Parse("203.0.113.1")), "pas de salle Internet");
         var mask = System.Net.IPAddress.Parse("255.255.254.0");
         t.Check(RoomDiscovery.Broadcast(ip,mask).ToString()=="192.168.11.255","diffusion sur un réseau /23");
         yield break;
@@ -415,6 +424,37 @@ public sealed class IndependentHandsTest : IAreneTest
             rig.Hands[1].SimTrigger = 1;
             yield return .04f;
             t.Check(next.State == BallState.Flying, "nouvelle pression après le catch");
+        }
+        finally { Main.Salon = old; ShowcaseSettings.Physical = physical; }
+    }
+}
+
+public sealed class ReleaseWithIndexOnly : IAreneTest
+{
+    public string Suite => "vr2";
+    public string Name => "reception_index_ouverture_verrouillee";
+    public IEnumerable Run(TestContext t)
+    {
+        bool old = Main.Salon, physical = ShowcaseSettings.Physical;
+        Main.Salon = ShowcaseSettings.Physical = true;
+        try
+        {
+            var rig = VrTestData.NewRig(t);
+            var p = t.AddPlayer(Team.Orange,Vector3.Zero,new VrDriver(rig));
+            p.IsHuman = true;
+            rig.Camera.Position = new(0,1.66f,0);
+            rig.Controllers[0].Position = new(-.26f,1.32f,-.2f);
+            rig.Controllers[1].Position = new(.26f,1.32f,-.2f);
+            yield return .06f;
+            var target = t.AddPlayer(Team.Bleu,p.HeadPos + p.Gaze*6f - Vector3.Up*1.66f);
+            rig.Hands[1].SimTrigger = 1;
+            yield return .06f;
+            var ball = CT.Hold(t,p);
+            yield return .3f;
+            t.Check(p.HeldBall == ball && p.LockTarget == target, "l’index de réception ne tire pas à la prise");
+            rig.Hands[1].SimTrigger = 0;
+            yield return .05f;
+            t.Check(ball.State == BallState.Flying && ball.Target == target, "ouvrir l’index seul tire sur la cible");
         }
         finally { Main.Salon = old; ShowcaseSettings.Physical = physical; }
     }

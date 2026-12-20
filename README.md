@@ -33,7 +33,7 @@ Le PC arbitre une partie 2 contre 2 sur la Halle 10 et affiche la caméra TV. De
 
 1. Installe la même version sur le PC et les Quest. Les lanceurs Windows supposent Godot 4.3 .NET, le SDK .NET et ADB. Les chemins personnalisés se passent à `tools/Salle-PC.ps1` avec les options `-Godot` et `-Adb`.
 2. En USB, branche le Quest autorisé en mode développeur puis ouvre `Salle-USB.cmd`. Dans le lobby, pointe **Salle PC** puis **USB**. Le pont ADB local utilise le port TCP 39710. Pour un lancement groupé, le régisseur peut déposer le fichier vide `user://salle-usb.once` avant le démarrage du jeu. Le casque le consomme une seule fois.
-3. En Wi-Fi, ouvre `Salle-LAN.cmd` sur le même réseau privé de confiance. Dans **Salle PC**, attends la détection automatique puis entre le code à quatre chiffres du PC et valide avec **OK**. **Autre PC** change de salle si plusieurs répondent. La découverte utilise UDP 39710 et le match TCP 39710. Si le réseau bloque la diffusion, utilise **Saisir IP**. Seule la dernière adresse validée est mémorisée sur le casque, le code reste temporaire. Maintiens **I** sur le PC pour revoir ces informations. Le protocole local est en clair. Ne publie pas le port sur Internet.
+3. Sur un réseau privé de confiance, ouvre `Salle-LAN.cmd` et choisis **Salle PC** dans le casque. Un PC détecté est rejoint automatiquement. Si plusieurs répondent, sélectionne **Autre PC** puis **Rejoindre**. Si la découverte UDP est bloquée, utilise **Saisir IP** ou le dernier PC mémorisé. Maintiens **I** sur le PC pour voir son adresse. Le protocole local utilise UDP et TCP 39710 en clair, sans authentification. Tout appareil compatible du réseau local peut rejoindre la partie. Ne publie pas les ports sur Internet.
 4. La première connexion lance la rencontre après un court délai. **Espace** sur le PC alterne réalisation automatique et vue large. La pause du casque ouvre les commandes ou permet de quitter. Le match des autres joueurs continue. Un bot remplace le joueur parti.
 
 Cette première version réseau utilise le mode Test 2 m, le lancer physique et les balles normales. Utilise des zones physiques séparées pour chaque joueur. Le mode Arène EVA, le lancer à la gâchette et les objets spéciaux restent disponibles en autonome. Le réseau n’assure pas le suivi de plusieurs personnes dans un même espace physique.
@@ -55,3 +55,9 @@ Options utiles : `--salon` (petite pièce), `--seed=N`, `--stats --log-evts` (jo
 
 L'ancien jeu PC/VR (arènes PC, jeu en ligne, Steam) et le prototype de lancer ne sont plus sur `main` depuis le
 20/12/2026 : ils restent dans l'historique git (avant la PR #47) et sur leurs branches.
+
+### Vidéo spectateur sur Windows
+
+Les lanceurs PC utilisent FFmpeg avec le filtre Windows `gfxcapture` et libx264. Placer l’exécutable dans `%LOCALAPPDATA%\DogeVRTools\ffmpeg.exe` ou définir `DOGEBALL_FFMPEG` avec son chemin absolu. La partie fonctionne aussi si l’encodeur manque.
+
+La connexion du premier casque démarre une vidéo MP4 720p à 30 images/s dans **Vidéos/Dogeball**. Seule la fenêtre de la salle est capturée, sans son. Garde-la ouverte et non minimisée. Le témoin **REC** apparaît sur la vue spectateur. **F8** arrête ou reprend dans un nouveau fichier, **F9** ouvre le dossier. Le départ du dernier casque ou la fermeture du jeu termine la vidéo. L’enregistrement s’arrête sous 1 Go libre. Les vidéos restent sur le PC et ne sont pas envoyées au dépôt.

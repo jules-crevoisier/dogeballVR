@@ -15,16 +15,16 @@ public partial class RoomDialer : Node3D
     TcpClient? tcp;
     Task? pending;
     RoomWire? wire;
-    int pin;
     ulong deadline;
-    string input = "", address = "";
+    string input = "";
     Label3D display = null!, help = null!;
     bool entering, manual;
     RoomDiscovery? discovery;
-    VrButton3D mode = null!, other = null!;
-    readonly List<string> rooms = new();
+    VrButton3D mode = null!, other = null!, join = null!, retry = null!;
+    readonly List<VrButton3D> keypad = new();
+    readonly RoomList rooms = new();
     int selected;
-    ulong searchEnd;
+    ulong searchEnd, decideAt;
     string connecting = "";
     static bool attempted;
 
@@ -39,15 +39,19 @@ public partial class RoomDialer : Node3D
         for (int i = 0; i < keys.Length; i++)
         {
             string key = keys[i];
-            Make(key, (i % 3 - 1) * .267f, .22f - i / 3 * .182f, .245f, () => Type(key));
+            keypad.Add(Make(key, (i % 3 - 1) * .267f, .22f - i / 3 * .182f, .245f, () => Type(key)));
         }
         mode = Make("Saisir IP", -.688f, .22f, .462f, () => { Cancel(); Search(!manual); });
-        other = Make("Autre PC", .671f, .22f, .456f, () => {
-            if (rooms.Count > 1) { Cancel(); selected = (selected + 1) % rooms.Count; Choose(); }
+        other = Make("Autre PC", .67f, .015f, .46f, () => {
+            if (rooms.Count > 1) { selected = (selected + 1) % rooms.Count; Choose(); }
         });
+        join = Make("Rejoindre", 0, .015f, .78f, () => {
+            if (selected < rooms.Count) Connect(rooms[selected]);
+        });
+        retry = Make("Relancer", 0, -.19f, .78f, () => Search(false));
         Make("USB", -.688f, .015f, .462f, JoinUsb);
         Make("Retour", -.688f, -.194f, .462f, () => { Cancel(); Back?.Invoke(); });
-        Make("OK", .671f, -.046f, .456f, Validate);
+        keypad.Add(Make("OK", .671f, -.046f, .456f, Validate));
         Visible = false;
     }
 
@@ -70,7 +74,7 @@ public partial class RoomDialer : Node3D
         if (!attempted && Main.Args.TryGetValue("join", out string? ip))
         {
             attempted = true;
-            Connect(ip, int.TryParse(Main.Args.GetValueOrDefault("pin"), out int code) ? code : 0);
+            Connect(ip);
         }
     }
 
@@ -78,89 +82,80 @@ public partial class RoomDialer : Node3D
     {
         discovery?.Dispose();
         discovery = null;
-        input = address = "";
+        input = "";
         selected = 0;
+        decideAt = 0;
         rooms.Clear();
         manual = byHand;
         mode.SetText(manual ? "Détecter" : "Saisir IP");
+        foreach (var key in keypad) key.SetAvailable(manual);
         other.SetAvailable(false);
-        if (!manual)
-        {
-            searchEnd = Time.GetTicksMsec() + 3900;
-            try { discovery = new RoomDiscovery(false); }
-            catch (Exception) { Search(true); return; }
-        }
-        Prompt();
+        join.SetAvailable(false);
+        retry.SetAvailable(false);
+        if (manual) { Prompt(); return; }
+        searchEnd = Time.GetTicksMsec() + 3900;
+        display.Text = "Recherche en Wi-Fi…";
+        help.Text = "Ouvre Salle-LAN sur le PC du même réseau.";
+        try { discovery = new RoomDiscovery(false); }
+        catch (Exception) { Search(true); }
     }
 
-    void Found(string ip)
+    void Found(Guid id, string ip)
     {
-        rooms.Add(ip);
-        if (rooms.Count == 1) Choose();
-        else if (input.Length == 0 && selected == 0 && ip.StartsWith("192.168.", StringComparison.Ordinal) &&
-                 !rooms[0].StartsWith("192.168.", StringComparison.Ordinal))
-        {
-            (rooms[0], rooms[^1]) = (rooms[^1], rooms[0]);
-            Choose();
-        }
-        other.SetAvailable(rooms.Count > 1);
+        rooms.Add(id, ip);
+        if (decideAt != 0) return;
+        GD.Print("[Salle] PC détecté en Wi-Fi");
+        display.Text = "Salle détectée";
+        decideAt = Time.GetTicksMsec() + 900;
     }
 
     void Choose()
     {
-        input = "";
-        address = rooms[selected];
-        GD.Print("[Salle] PC détecté en Wi-Fi");
-        Prompt();
+        display.Text = "PC   " + rooms[selected];
+        help.Text = rooms.Count > 1 ? $"Salle {selected + 1} sur {rooms.Count}   •   Choisis ton PC puis Rejoindre." :
+            "Dernier PC utilisé   •   Vérifie que la salle est ouverte.";
+        other.SetAvailable(rooms.Count > 1);
+        join.SetAvailable(true);
+        retry.SetAvailable(true);
     }
 
     void Prompt()
     {
-        if (!manual)
-        {
-            display.Text = address == "" ? "Recherche en Wi-Fi…" : input.Length == 0 ? "Code à 4 chiffres" : input;
-            help.Text = address == "" ? "Ouvre Salle-LAN sur le PC du même réseau." :
-                "PC  " + address + "    ·    Entre le code affiché sur son écran puis OK";
-            return;
-        }
-        display.Text = input.Length > 0 ? input : address == "" ? "Adresse IP du PC" : "Code à 4 chiffres";
-        help.Text = address == "" ? "USB en liaison directe ou saisis l’adresse du PC puis OK" : "Saisis le code affiché sur le PC puis OK";
+        display.Text = input.Length > 0 ? input : "Adresse IP du PC";
+        help.Text = "Saisis l’adresse locale du PC puis OK.";
     }
 
     void Type(string key)
     {
         if (tcp != null || wire != null) return;
-        if (!manual && address == "") return;
+        if (!manual) return;
         if (key == "Effacer")
         {
             if (input.Length > 0) input = input[..^1];
-            else if (manual) address = "";
         }
-        else if (input.Length < (address == "" ? 15 : 4) && (key != "." || address == "")) input += key;
+        else if (input.Length < 15) input += key;
         Prompt();
     }
 
     void Validate()
     {
-        if (tcp != null || wire != null || (!manual && address == "")) return;
-        if (address == "")
-        {
-            if (!IPAddress.TryParse(input, out var ip) || ip.ToString() != input || !RoomWire.Private(ip))
-            { help.Text = "Vérifie l’adresse du réseau local."; return; }
-            address = input;
-            input = "";
-            Prompt();
-        }
-        else if (input.Length == 4 && int.TryParse(input, out int code)) Connect(address, code);
+        if (!manual) return;
+        if (!IPAddress.TryParse(input, out var ip) || ip.ToString() != input || !RoomWire.Private(ip))
+        { help.Text = "Vérifie l’adresse du réseau local."; return; }
+        Connect(input);
     }
 
-    internal void JoinUsb() => Connect("127.0.0.1", 0);
+    internal void JoinUsb() => Connect("127.0.0.1");
 
-    void Connect(string ip, int code)
+    void Connect(string ip)
     {
         if (!IPAddress.TryParse(ip, out var host) || !RoomWire.Private(host) || tcp != null || wire != null) return;
+        discovery?.Dispose();
+        discovery = null;
+        join.SetAvailable(false);
+        other.SetAvailable(false);
+        retry.SetAvailable(false);
         connecting = ip;
-        pin = code;
         tcp = new TcpClient(AddressFamily.InterNetwork);
         pending = tcp.ConnectAsync(host, RoomWire.Port);
         deadline = Time.GetTicksMsec() + 4500;
@@ -188,18 +183,21 @@ public partial class RoomDialer : Node3D
         {
             if (discovery == null) return;
             discovery.Poll(Found);
-            if (Time.GetTicksMsec() > searchEnd)
+            ulong now = Time.GetTicksMsec();
+            if (rooms.Count > 0 ? now >= decideAt : now >= searchEnd)
             {
                 string? previous = discovery.Previous;
                 discovery.Dispose();
                 discovery = null;
-                if (rooms.Count == 0 && previous != null)
+                if (rooms.Single is string ip) Connect(ip);
+                else if (rooms.Count > 1) Choose();
+                else if (previous != null) { rooms.Add(Guid.Empty, previous); Choose(); }
+                else
                 {
-                    address = previous;
-                    Prompt();
-                    help.Text = "Dernier PC utilisé   " + address + "    ·    Vérifie le code sur son écran.";
+                    display.Text = "Aucun PC détecté";
+                    retry.SetAvailable(true);
+                    help.Text = "Vérifie le Wi-Fi ou utilise Saisir IP.";
                 }
-                else if (rooms.Count == 0) { Search(true); help.Text = "Aucun PC trouvé. Relance Détecter ou entre son IP."; }
             }
             return;
         }
@@ -212,7 +210,7 @@ public partial class RoomDialer : Node3D
                 wire = new RoomWire(tcp!);
                 tcp = null;
                 pending = null;
-                wire.Send(w => { w.Write(RoomWire.Protocol); w.Write(pin); });
+                wire.Send(w => w.Write(RoomWire.Protocol));
             }
             wire?.Poll(r =>
             {
@@ -235,9 +233,10 @@ public partial class RoomDialer : Node3D
         catch (Exception e) when (e is IOException or SocketException or InvalidDataException or ObjectDisposedException)
         {
             Cancel();
-            input = "";
-            Prompt();
-            help.Text = "Connexion impossible. Vérifie le PC, le code et les places.";
+            if (manual) Prompt();
+            else if (rooms.Count > 0) Choose();
+            else { display.Text = "PC inaccessible"; retry.SetAvailable(true); }
+            help.Text = "Connexion impossible. Vérifie la salle et les places libres.";
             GD.Print("[Salle] échec de connexion, ", e.Message);
         }
     }

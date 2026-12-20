@@ -8,6 +8,7 @@ public partial class BroadcastPanel : Control
     internal string Connection = "";
     internal int Count;
     internal bool Wide, ShowAddress;
+    internal string Recording = "";
     Font title = null!, body = null!;
     readonly Color orange = new("ff652d"), blue = new("0e93f7"), paper = new("edf6ff"), muted = new("adcae6");
     readonly Color dark = new("09172bf7");
@@ -74,13 +75,19 @@ public partial class BroadcastPanel : Control
         Word("HALLE 10    /    DIRECT", 132, 55, 17, paper);
         Bar(1046, 28, 204, 41, dark);
         Word($"CASQUES     {Count}   /   4", 1148, 56, 19, paper);
+        if (Recording != "")
+        {
+            Bar(1046, 74, 204, 32, dark);
+            DrawCircle(new(1067, 90), 5, Recording == "REC" ? new Color("ff4759") : muted);
+            Word(Recording + "    /    F9 VIDÉOS", 1155, 96, 15, paper);
+        }
         if (m.Phase == MatchPhase.Boot)
         {
             Bar(236, 229, 808, 240, dark, 34);
             Bar(268, 229, 741, 5, ArenaUi.Lime, 1);
             Word("SALLE OUVERTE", 640, 310, 52, paper);
             Word(Connection, 640, 367, 30, ArenaUi.Lime);
-            Word(Count > 0 ? "Casque connecté. Prépare-toi à jouer." : Connection == "USB" ? "Dans le casque, choisis Salle PC puis USB." : "Dans le casque, choisis Salle PC puis saisis le code en Wi-Fi.", 640, 420, 20, muted, true);
+            Word(Count > 0 ? "Casque connecté. Prépare-toi à jouer." : Connection == "USB" ? "Dans le casque, choisis Salle PC puis USB." : "Sur le même Wi-Fi, choisis Salle PC dans le casque.", 640, 420, 20, muted, true);
             return;
         }
         var camera = GetViewport().GetCamera3D();

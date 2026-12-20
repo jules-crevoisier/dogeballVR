@@ -9,14 +9,13 @@ namespace EvaArene;
 /// <summary>Une connexion TCP locale par joueur, transport ordonné, sans désérialisation d'objets.</summary>
 internal sealed class RoomWire : IDisposable
 {
-    internal const int Port = 39710, Protocol = 0x44425602;
+    internal const int Port = 39710, Protocol = 0x44425603;
     readonly TcpClient client;
     readonly byte[] received = new byte[8192];
     readonly MemoryStream output = new(2048);
     readonly BinaryWriter writer;
     int count, sent;
     internal ulong LastRx { get; private set; } = Time.GetTicksMsec();
-    internal bool Local => client.Client.RemoteEndPoint is IPEndPoint ep && IPAddress.IsLoopback(ep.Address);
     internal static bool Private(IPAddress ip)
     {
         if (ip.AddressFamily != AddressFamily.InterNetwork) return false;

@@ -19,6 +19,8 @@ try {
     if (-not (Test-Path -LiteralPath ".godot\imported")) {
         Start-Process -FilePath $Godot -WindowStyle Hidden -ArgumentList '--headless','--xr-mode','off','--import' -Wait
     }
+    $encoder = "$env:LOCALAPPDATA\DogeVRTools\ffmpeg.exe"
+    if (Test-Path -LiteralPath $encoder) { $env:DOGEBALL_FFMPEG = $encoder }
     $options = @('--xr-mode','off','--resolution','1600x900','--max-fps','72','--','--pc','--host')
     if ($ReseauLocal) { $options += '--lan' }
     else {
