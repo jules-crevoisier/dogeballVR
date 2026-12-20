@@ -51,8 +51,31 @@ public partial class FxDirector
     }
 
     /// <summary>Texte monde court (au point donné), qui monte et s'efface.</summary>
+    /// <summary>Distance sous laquelle un effet né près du joueur casque est réduit (il le verrait à bout portant, plein champ).</summary>
+    const float ViewerNear = 2.5f;
+
+    /// <summary>Vrai si <paramref name="at"/> est à moins de <see cref="ViewerNear"/> de la tête du joueur casque.</summary>
+    static bool NearViewer(Vector3 at)
+    {
+        foreach (var p in Player.All) if (IsViewer(p) && p.HeadPos.DistanceTo(at) < ViewerNear) return true;
+        return false;
+    }
+
+    /// <summary>Joueur qui « porte le casque » : humain, ou joueur filmé par la vue casque simulée.</summary>
+    static bool IsViewer(Player p) => p.IsHuman || p == HeadsetCam.Viewer;
+
     FxNode WorldText(string text, Color color, Vector3 at, float seconds, float size)
     {
+        // Texte monde trop près du joueur casque : repoussé à 2,5 m devant son regard, sinon il remplit tout le champ.
+        foreach (var hp in Player.All)
+            if (IsViewer(hp) && hp.HeadPos.DistanceTo(at) < ViewerNear)
+            {
+                var d = hp.Gaze; d.Y = 0;   // devant le regard : sur le côté, le texte sortait du champ
+                d = d.LengthSquared() < 0.01f ? Vector3.Forward : d.Normalized();
+                at = hp.HeadPos + d * ViewerNear + Vector3.Up * 0.4f;
+                size *= 0.6f;
+                break;
+            }
         var n = Spawn(at, seconds);
         var l = FxKit.MakeLabel(text, color, 96, 0.004f * size, 24);
         l.Billboard = BaseMaterial3D.BillboardModeEnum.Enabled;
@@ -75,7 +98,7 @@ public partial class FxDirector
         PerfectMomentCount++;
         var at = IsInstanceValid(b) ? p.HandPos(b.HolderHand) : p.Torso;
         var gold = new Color(1f, 0.82f, 0.2f);
-        if (p.IsHuman)
+        if (IsViewer(p) || NearViewer(at))
         {
             // Vu de l'intérieur du casque : l'effet naît dans les mains, à 40 cm des yeux. Petit et bref, sinon il bouche toute la vue
             // (le bandeau « PARFAIT ! » posé plus loin suffit au joueur).
@@ -105,7 +128,7 @@ public partial class FxDirector
             var target = ball;
             n.Tick = (nd, k) => { if (IsInstanceValid(target)) nd.GlobalPosition = target.GlobalPosition; else p.Emitting = false; };
         }
-        if (IsInstanceValid(victim)) { FlashShell(victim, victim.Torso - victim.GlobalPosition, 0.42f, 0.12f); Wave(victim.HeadPos, c, 0.3f, 2f, 0.5f); }
+        if (IsInstanceValid(victim)) { FlashShell(victim, victim.Torso - victim.GlobalPosition, 0.42f, 0.12f); Wave(victim.HeadPos, c, 0.3f, NearViewer(victim.HeadPos) || IsViewer(victim) ? 0.6f : 2f, 0.5f); }
     }
 
     /// <summary>KO : confettis (< 64) aux couleurs de l'équipe adverse, silhouette fantôme qui monte, texte « KO ! ». Le son de foule est dans AudioDirector.</summary>

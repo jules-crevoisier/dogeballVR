@@ -27,6 +27,9 @@ public partial class HeadsetCam : Node3D
     }
 
     /// <summary>Joueur à suivre : le joueur 0 s'il est en jeu, sinon un allié en jeu, sinon lui quand même.</summary>
+    /// <summary>Joueur dont la vue casque est filmée (null hors --cam=casque) : les effets se règlent sur lui comme sur un joueur casque.</summary>
+    public static Player? Viewer { get; private set; }
+
     public static Player? Pick()
     {
         Player? zero = null;
@@ -41,6 +44,7 @@ public partial class HeadsetCam : Node3D
         var t = Pick();
         if (t == null) return;
         if (t != Target) { Target = t; snap = true; }
+        Viewer = t;
         var head = t.Head;
         if (snap) { GlobalTransform = head; snap = false; return; }
         float k = 1f - Mathf.Exp(-(float)delta * Tuning.C.Tv.HeadSmooth);

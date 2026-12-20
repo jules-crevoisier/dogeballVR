@@ -215,7 +215,7 @@ public partial class FxDirector : Node3D
 
     void OnCaught(Player p, Player? from, Ball b, bool perfect, bool pass)
     {
-        if (perfect) { if (p.IsHuman) Banner("PARFAIT !", FxKit.Lime, 1.2f, 1f); PerfectMoment(p, b); }   // un seul « PARFAIT ! » à l'image : bandeau pour soi, texte monde pour les autres
+        if (perfect) { if (p.IsHuman || p == HeadsetCam.Viewer) Banner("PARFAIT !", FxKit.Lime, 1.2f, 1f); PerfectMoment(p, b); }   // un seul « PARFAIT ! » à l'image : bandeau pour soi, texte monde pour les autres
     }
 
     void OnAnnounce(string key)
@@ -239,7 +239,7 @@ public partial class FxDirector : Node3D
         if (lastBanner.TryGetValue(text, out var t) && now - t < 0.6) return null;
         lastBanner[text] = now;
         BannerLog.Add(text);
-        Player? h = Main.Instance?.Human;
+        Player? h = HeadsetCam.Viewer ?? Main.Instance?.Human;
         if (h == null) foreach (var p in Player.All) if (p.IsHuman) { h = p; break; }
         Vector3 pos;
         if (h != null)
