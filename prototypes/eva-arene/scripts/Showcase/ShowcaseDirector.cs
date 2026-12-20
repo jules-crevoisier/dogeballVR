@@ -37,6 +37,7 @@ public partial class ShowcaseDirector : Node
         m.AddChild(d);
         d.Tv = new TvCamera { Name = "CameraTV" };
         m.AddChild(d.Tv);
+        if (HeadsetCam.Wanted) m.AddChild(new HeadsetCam { Name = "CameraCasque" });
         GameEvents.MatchEnded += d.OnMatchEnded;
         startsMatch = true;      // c'est nous qui lançons le match (ou le tuto)
         switch (Main.Mode)

@@ -11,6 +11,7 @@ namespace EvaArene;
 ///   --salon                          mode petit espace : déplacement au joystick (sinon free-roam EVA)
 ///   --pc                             sans casque (clavier-souris / caméra libre)
 ///   --arene-test[=suite]             tests automatiques sans casque, puis quitte
+///   --cam=casque|tv                  vue : caméra première personne simulée du joueur 0 (bot) ou caméra TV (défaut en Spectacle)
 ///   --seed=N                         graine des tirages (objets, bots)
 /// </summary>
 public partial class Main : Node3D
@@ -62,18 +63,18 @@ public partial class Main : Node3D
         {
             var team = i < 2 ? Team.Orange : Team.Bleu;
             var p = new Player { Name = $"Joueur{i}", Id = i, Team = team, Slot = i % 2, DisplayName = names[i] };
-            p.IsHuman = i == 0 && Mode != GameMode.Spectacle;
+            p.IsHuman = i == 0 && (Mode != GameMode.Spectacle || HeadsetCam.Wanted);   // --cam=casque : le joueur 0 reste un bot mais l'interface VR (verrou, anneaux, montre) est affichée pour lui
             AddChild(p);
             var mark = Arena.StartMark(team, p.Slot);
             p.Teleport(mark + new Vector3(0, p.StandingHeight, 0));
             Players.Add(p);
         }
-        Human = Players.FirstOrDefault(p => p.IsHuman);
+        Human = Mode == GameMode.Spectacle ? null : Players.FirstOrDefault(p => p.IsHuman);
 
         foreach (var p in Players)
         {
             IPlayerDriver? d = null;
-            if (p.IsHuman) Lots.CreateHumanDriver(this, p, ref d);
+            if (p.IsHuman && Mode != GameMode.Spectacle) Lots.CreateHumanDriver(this, p, ref d);
             else Lots.CreateBotDriver(this, p, ref d);
             p.Driver = d;
             Lots.CreateAvatar(this, p);
