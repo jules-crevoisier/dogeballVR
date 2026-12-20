@@ -153,7 +153,15 @@ public partial class AvatarBody : Node3D
         if (want == appliedLayer) return;
         appliedLayer = want;
         mesh.Layers = want;
-        if (gear != null) SetLayers(gear, want);
+        if (gear != null) foreach (var a in GearNodes()) SetLayers(a, want);
+    }
+
+    /// <summary>Nœuds de la tenue : AvatarGear accroche casque et maillot en BoneAttachment3D, frères du nœud « Tenue » sous le squelette.</summary>
+    System.Collections.Generic.IEnumerable<Node3D> GearNodes()
+    {
+        if (gear != null) yield return gear;
+        if (Skel == null) yield break;
+        foreach (var c in Skel.GetChildren()) if (c is BoneAttachment3D ba) yield return ba;
     }
 
     static void SetLayers(Node n, uint layers)
@@ -166,7 +174,7 @@ public partial class AvatarBody : Node3D
     {
         if (ghost == Ghosted || mesh == null) return;
         Ghosted = ghost;
-        if (gear != null) gear.Visible = !ghost;
+        if (gear != null) foreach (var a in GearNodes()) a.Visible = !ghost;
         for (int i = 0; i < solidMats.Length; i++)
             if (solidMats[i] != null) mesh.SetSurfaceOverrideMaterial(i, ghost ? ghostMats[i] : solidMats[i]);
     }
