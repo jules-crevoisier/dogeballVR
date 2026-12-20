@@ -72,8 +72,10 @@ public sealed class BotGripWindowTest : IAreneTest
     public IEnumerable Run(TestContext t)
     {
         t.BuildArena();
-        var (shooter, sd) = BotTestKit.AddBot(t, Team.Orange, new Vector3(-3, 0, 0), 0.8f);
-        var (def, dd) = BotTestKit.AddBot(t, Team.Bleu, new Vector3(3, 0, 0), 1.0f);
+        // Ligne de tir dégagée (x = 0,8 : ni pans du centre, ni lanceur, ni terrasses) : un pan de bois entre eux
+        // protégerait le défenseur, qui aurait raison de ne pas fermer la main.
+        var (shooter, sd) = BotTestKit.AddBot(t, Team.Orange, new Vector3(0.8f, 0, -1.3f), 0.8f);
+        var (def, dd) = BotTestKit.AddBot(t, Team.Bleu, new Vector3(0.8f, 0, 2.2f), 1.0f);
         Ball.Spawn(t.Root, shooter.Head.Origin + new Vector3(0.3f, -0.9f, 0f));
         double releasedAt = -1, gripAt = -1;
         sd.Released += (h, v, s) => { if (releasedAt < 0) releasedAt = GameClock.Now; };
@@ -82,7 +84,6 @@ public sealed class BotGripWindowTest : IAreneTest
             yield return null;
             if (releasedAt >= 0 && gripAt < 0 && (def.Grip[0] || def.Grip[1])) gripAt = GameClock.Now;
         }
-        GD.Print($"[AreneTest] DBG kind={dd.Defense.Kind} rel={releasedAt} grip={gripAt} {dd.Describe()} {sd.Describe()} seen={dd.Defense.SeenAt} imp={dd.Defense.ImpactAt} now={GameClock.Now}");
         t.Check(releasedAt >= 0, "le tireur lance");
         t.Check(gripAt >= releasedAt, "le défenseur serre le grip après le lancer");
         t.Check(gripAt < 0 || gripAt - releasedAt <= 2.0, "grip dans le temps de vol");

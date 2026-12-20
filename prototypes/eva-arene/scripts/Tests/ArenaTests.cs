@@ -541,7 +541,7 @@ public sealed class ArenaBallMouthTest : IAreneTest
         Ball Throw(Player? target)
         {
             var b = Ball.Spawn(t.Root, mouth);
-            b.State = BallState.Flying; b.Velocity = new Vector3(1, 0, 0) * 15f; b.Target = target;
+            b.State = BallState.Flying; b.Velocity = new Vector3(1, 0, 0) * 15f; b.Target = target; b.ThrownAt = Ball.Now;
             return b;
         }
         var b0 = Throw(null);
@@ -556,7 +556,7 @@ public sealed class ArenaBallMouthTest : IAreneTest
         // rebond sur le pan de bois du centre, haut de 2,2 m comme la bouche), la balle ne garde pas 15 m/s plus tard.
         int guard = 0;
         while (b0.State == BallState.InPipe && guard++ < 72) yield return null;
-        t.Check(b0.State == BallState.Flying && b0.Visible, "après 0,5 s : ressort en vol");
+        t.Check(b0.State == BallState.Flying && b0.Visible, $"après 0,5 s : ressort en vol ({b0.State}, {b0.Visible}, {b0.GlobalPosition}, v={b0.Velocity})");
         var exit = new Vector3(-3.1f, Tuning.C.Map.MouthHeight, 2.3f);
         t.Check((b0.GlobalPosition - exit).Length() < 0.8f, $"près de la bouche liée (sud) : {b0.GlobalPosition}");
         var toCenter = new Vector3(-exit.X, 0, -exit.Z).Normalized();
