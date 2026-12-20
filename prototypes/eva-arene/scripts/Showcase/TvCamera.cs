@@ -110,7 +110,9 @@ public partial class TvCamera : Node3D
     {
         if (!Map.InBounds(pos.X, pos.Z, -1.5f)) return false;
         foreach (var s in Map.Solids)
-            if (pos.Y < s.Height + 0.15f && s.Contains(pos.X, pos.Z, Tuning.C.Tv.ClearRadius + 0.2f)) return false;
+            if (pos.Y < s.Height + 1.7f && s.Contains(pos.X, pos.Z, 0.9f)) return false;   // les garde-corps vitrés (visuels, sans collider) montent à ~1,2 m au-dessus des terrasses
+        var cw = Map.Layout.Catwalk;
+        if (pos.Y < Tuning.C.Tv.CatwalkHeight + 2.5f && DistToSegment2D(pos, cw.From, cw.To) < 1.8f) return false;
         foreach (var p in Player.All)
         {
             var d = pos - p.Head.Origin; d.Y = 0;
@@ -120,6 +122,13 @@ public partial class TvCamera : Node3D
         if (sp == null) return true;
         var q = new PhysicsShapeQueryParameters3D { Shape = new SphereShape3D { Radius = Margin }, Transform = new Transform3D(Basis.Identity, pos), CollisionMask = Layers.Decor };
         return sp.IntersectShape(q, 1).Count == 0;
+    }
+
+    static float DistToSegment2D(Vector3 p, float[] a, float[] b)
+    {
+        var A = new Vector2(a[0], a[1]); var B = new Vector2(b[0], b[1]); var P = new Vector2(p.X, p.Z);
+        var ab = B - A; float t = ab.LengthSquared() < 1e-6f ? 0f : Mathf.Clamp((P - A).Dot(ab) / ab.LengthSquared(), 0f, 1f);
+        return (P - (A + ab * t)).Length();
     }
 
     /// <summary>Vrai si aucun collider Decor (mur, garde-corps vitré) entre l'objectif et la cible.</summary>
@@ -163,11 +172,11 @@ public partial class TvCamera : Node3D
         var ball = ActiveBall();
         var c = ActionCenter();
         var anchor = ball != null ? ball.GlobalPosition : c;
-        if (ball != null) keys.Add(anchor);
         var near = new List<Player>();
         foreach (var p in Player.All) if (!p.IsGhost && p.GetParent() != null) near.Add(p);
         near.Sort((x, y) => (x.Torso - anchor).LengthSquared().CompareTo((y.Torso - anchor).LengthSquared()));
         for (int i = 0; i < near.Count && i < 3; i++) keys.Add(near[i].Torso);
+        if (ball != null) keys.Add(anchor);
         if (keys.Count == 0) keys.Add(c);
         primary = near.Count > 0 ? near[0] : null;
     }
@@ -178,35 +187,36 @@ public partial class TvCamera : Node3D
     }
 
     /// <summary>Note une position d'objectif : -1 si inutilisable, sinon (sujets dans le cadre) avec le champ idéal en sortie.</summary>
-    float Score(Vector3 pos, List<Vector3> keys, out float fov)
+    float Score(Vector3 pos, List<Vector3> keys, out float fov, int minShown)
     {
         fov = FovMax;
-        if (!Free(pos)) return -1f;
+        if (!Free(pos) || (Centroid(keys) - pos).Length() < 3.0f) return -1f;
         var focus = Centroid(keys);
         if (!Sees(pos, keys[0])) return -1f;                       // sujet principal : jamais masqué
         var axis = (focus - pos).Normalized();
         float maxAng = 0.05f;
         foreach (var k in keys) maxAng = Mathf.Max(maxAng, axis.AngleTo((k - pos).Normalized()));
-        fov = Mathf.Clamp(Mathf.RadToDeg(maxAng) * 2f * 1.5f, FovMin, FovMax);
-        float score = 0f;
+        fov = Mathf.Clamp(Mathf.RadToDeg(maxAng) * 2f * 1.7f, FovMin, FovMax);
+        float score = 0f; int shown = 0;
         for (int i = 0; i < keys.Count; i++)
         {
             float ang = Mathf.RadToDeg(axis.AngleTo((keys[i] - pos).Normalized()));
-            bool inFrame = ang < fov * 0.5f * 1.1f;
-            if (inFrame && (i == 0 || Sees(pos, keys[i]))) score += 10f;
+            bool inFrame = ang < fov * 0.5f * 0.8f;
+            if (inFrame && (i == 0 || Sees(pos, keys[i]))) { score += 10f; shown++; }
         }
+        if (shown < Mathf.Min(minShown, keys.Count)) return -1f;
         score += 6f * Mathf.Min(1f, 1f / Mathf.Max(0.5f, (focus - pos).Length() * 0.12f));   // préfère un peu plus près
         return score;
     }
 
     /// <summary>Choisit le meilleur objectif parmi des candidats ; faux si aucun ne convient.</summary>
-    bool Compose(List<Vector3> cands, List<Vector3> keys)
+    bool Compose(List<Vector3> cands, List<Vector3> keys, int minShown = 2)
     {
         if (keys.Count == 0) return false;
         float best = -1f, bestFov = 32f; Vector3 bestPos = Vector3.Zero;
         foreach (var c in cands)
         {
-            float sc = Score(c, keys, out float f);
+            float sc = Score(c, keys, out float f, minShown);
             if (sc > best) { best = sc; bestPos = c; bestFov = f; }
         }
         if (best < 0f) return false;
@@ -245,7 +255,7 @@ public partial class TvCamera : Node3D
             {
                 // Cap : autour de l'action, on évite le côté du décor de fond le plus proche (candidats sur tout le cercle).
                 var cands = Ring(focus, Vector3.Right, Mathf.Pi, 4.5f, 8f, 1.8f, 3.0f, 28, 0f);
-                if (Compose(cands, keysBuf)) return true;
+                if (Compose(cands, keysBuf) || Compose(cands, keysBuf, 1)) return true;
                 foreach (var spot in WideSpots) if (Free(spot) && Sees(spot, focus)) { fovWanted = FovMax; Camera.Fov = FovMax; Apply(spot, focus); return true; }
                 return false;
             }
@@ -325,7 +335,7 @@ public partial class TvCamera : Node3D
             if (!Sees(GlobalPosition, keysBuf[0])) occludedFor += dt; else occludedFor = 0f;
             float ang = 0.05f; var axis = (focusNow - GlobalPosition).Normalized();
             foreach (var k in keysBuf) ang = Mathf.Max(ang, axis.AngleTo((k - GlobalPosition).Normalized()));
-            fovWanted = Mathf.Clamp(Mathf.RadToDeg(ang) * 3f, FovMin, FovMax);
+            fovWanted = Mathf.Clamp(Mathf.RadToDeg(ang) * 3.4f, FovMin, FovMax);
             Camera.Fov = Mathf.Lerp(Camera.Fov, fovWanted, 1f - Mathf.Exp(-dt * 3f));
         }
         bool lost = occludedFor > 0.6f;
