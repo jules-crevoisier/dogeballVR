@@ -616,7 +616,7 @@ def papy():
     C.n('coude_d', (-0.33, -0.2, 1.3), 0.048)
     C.n('avbras_d', (-0.36, -0.28, 1.322), 0.052)
     C.n('poignet_d', (-0.41, -0.44, 1.37), 0.034)
-    C.n('paume_d', (-0.44, -0.535, 1.39), 0.078)
+    C.n('paume_d', (-0.44, -0.535, 1.39), 0.094)          # mains ×1,2 (retouche v11)
     C.n('repli_d', (-0.45, -0.585, 1.35), 0.05)                 # doigts repliés
     C.n('index_m', (-0.462, -0.64, 1.405), 0.032)
     C.n('index', (-0.48, -0.735, 1.42), 0.027)
@@ -686,8 +686,8 @@ def papy():
         c, n = surf(tg, 0.0, z)
         if c is not None:
             O.append(ovo('papy_bouton', c + n * 0.004, (0.016, 0.007, 0.016), bouton, P, n=n, u=8, v=4))
-    O += chaussure('papy_chaussure_d', C.p('cheville_d'), 0.37, 0.08, 0.74, cuir, semelle, P, 0.12)
-    O += chaussure('papy_chaussure_g', C.p('cheville_g'), 0.37, 0.08, 0.74, cuir, semelle, P, -0.15)
+    O += chaussure('papy_chaussure_d', C.p('cheville_d'), 0.43, 0.097, 0.74, cuir, semelle, P, 0.12)
+    O += chaussure('papy_chaussure_g', C.p('cheville_g'), 0.43, 0.097, 0.74, cuir, semelle, P, -0.15)
     # canne à bec
     O.append(tube('papy_canne', [(0.375, -0.31, 0.0), (0.36, -0.28, 0.45), (0.345, -0.25, 0.86), (0.345, -0.22, 0.95),
                                  (0.345, -0.15, 0.975), (0.345, -0.105, 0.93), (0.345, -0.11, 0.88)],
@@ -698,7 +698,7 @@ def papy():
     tete = crane('papy_tete', pe, P, rx, ry, rz, machoire=0.22, joues=0.05, menton=0.09, u=20, v=13)
     H = [tete]
     for s in (-1, 1):
-        H += oeil(P, tete, s * 0.064, 0.036, 0.041, 0.045, V['oeil'], pe, regard=(-0.4, 0.15),
+        H += oeil(P, tete, s * 0.066, 0.036, 0.05, 0.056, V['oeil'], pe, regard=(-0.4, 0.15),
                   paupiere=0.42, roulis=-s * 0.3)
         # sourcils broussailleux froncés (bout intérieur plus bas, bien épais)
         H.append(tube('papy_sourcil', sur_visage(tete, [(s * 0.02, 0.078), (s * 0.066, 0.104), (s * 0.118, 0.106)], 0.01),
@@ -780,7 +780,7 @@ def gamin():
         C.n('mollet_' + c, (s * 0.125, 0.0, 0.165), 0.062)
         C.n('cheville_' + c, (s * 0.13, 0.0, 0.075), 0.04)
     # main gauche ouverte (×1,4), doigts écartés ; la droite tient le doigt en mousse
-    C.n('paume_g', (0.39, -0.05, 1.25), 0.082)
+    C.n('paume_g', (0.39, -0.05, 1.25), 0.098)
     doigts = [(0.325, 1.375), (0.37, 1.405), (0.42, 1.4), (0.47, 1.36)]
     for i, (x, z) in enumerate(doigts):
         C.n(f'dm{i}', (0.39 + (x - 0.39) * 0.55, -0.055, 1.25 + (z - 1.25) * 0.55), 0.033)
@@ -843,8 +843,8 @@ def gamin():
                                                   0.058), 0.012, chaus, P, kmax=12))
     O.append(numero('gamin_num7', '7', 0.2, blanc, P, tm, 0.0, 0.68))
     O.append(numero('gamin_num7_dos', '7', 0.24, blanc, P, tm, 0.0, 0.69, dos=True))
-    O += chaussure('gamin_basket_d', C.p('cheville_d'), 0.33, 0.085, 0.8, basket, sem, P, 0.15, h_semelle=0.04)
-    O += chaussure('gamin_basket_g', C.p('cheville_g'), 0.33, 0.085, 0.8, basket, sem, P, -0.15, h_semelle=0.04)
+    O += chaussure('gamin_basket_d', C.p('cheville_d'), 0.39, 0.102, 0.8, basket, sem, P, 0.15, h_semelle=0.04)
+    O += chaussure('gamin_basket_g', C.p('cheville_g'), 0.39, 0.102, 0.8, basket, sem, P, -0.15, h_semelle=0.04)
     # doigt en mousse géant (main droite)
     dz = 0.02
     mo = squelette('gamin_mousse', [

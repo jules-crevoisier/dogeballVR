@@ -1657,10 +1657,11 @@ def construire():
     facade()
     d, nc = distributeur(EQUIPE)
     poser(d, DIST_POS, DIST_ROT)
-    import habitants                    # habitants CC0 : Quaternius (v10) ; Kenney (v9) et personnages.py (v1-v8) gardés
-    poser(habitants.papy_q(M), PAPY_POS, PAPY_ROT)
-    poser(habitants.gamin_q(M), GAMIN_POS, GAMIN_ROT)
-    poser(habitants.voisine_q(M), VOISINE_POS, VOISINE_ROT)
+    # habitants faits en code (choix du 23/12) ; les essais CC0 restent dans habitants.py :
+    # Kenney papy()/gamin()/voisine() (v9), Quaternius papy_q()/gamin_q()/voisine_q() (v10)
+    import personnages
+    poser(personnages.papy(), PAPY_POS, PAPY_ROT, 1.1)
+    poser(personnages.gamin(), GAMIN_POS, GAMIN_ROT)
     for o in list(sc.objects):
         if o.type == 'MESH':
             figer(o)
