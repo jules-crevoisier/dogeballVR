@@ -18,6 +18,7 @@ from mathutils import Vector, Matrix, Euler
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(ICI, '..', 'usine'))
+sys.path.insert(0, ICI)
 import quartier                                   # n'exécute rien (main gardé)
 from concept_sechoir import srgb, scene as scene_vide
 from quartier import PAL, SOLEIL, lumiere
@@ -325,7 +326,7 @@ def m_carrosserie(coul, accent):
         c = nb.mix(b1, c, '#fff1d6')
         c = nb.mix(b2, c, accent)
         ray = nb.bruit(nb.etire(v, (2.0, 60.0, 60.0)), 3.0, 1.0)
-        c = nb.mix(nb.m('MULTIPLY', nb.lisse(ray, 0.62, 0.66), 0.5), c, '#e8e0d8')
+        c = nb.mix(nb.m('MULTIPLY', nb.lisse(ray, 0.7, 0.73), 0.18), c, '#e8e0d8')
         return c
     return f
 
@@ -1218,8 +1219,8 @@ def distributeur(equipe='orange', W=1.34, D=0.86, H=2.13, deux_faces=True):
     accent = M('accent_' + equipe, eq['accent'], var=0.03, ao=0.5, bord=0.4, eclat='#9aa3ab')
     noir = M('plastique', '#2b2f36', var=0.05, ao=0.5, bord=0.35)
     chrome = M('chrome', '#c9d3db', var=0.08, vs=6.0, ao=0.45, bord=0.7, motif=m_grad('#7f8a94', '#eef3f7'))
-    fond = M('fond_vitrine', '#eaf6ff', var=0.0, ao=0.6, bord=0.0, emit=1.3, ecol='#d8efff',
-             motif=m_grad('#bfe2ff', '#ffffff'))
+    fond = M('fond_vitrine', '#2a3550', var=0.0, ao=0.6, bord=0.0, emit=0.9, ecol='#35507e',
+             motif=m_grad('#1c2438', '#3d5a8a'))
     lum = M('caisson_soda', '#fff6e2', var=0.0, ao=0.0, bord=0.0, emit=3.0, ecol='#fff0d0')
     lcd = M('lcd', '#7dffcf', var=0.0, ao=0.0, bord=0.0, emit=2.5)
     reflet = M('reflet', '#ffffff', var=0.0, ao=0.0, bord=0.0, emit=0.6, ecol='#ffffff')
@@ -1314,23 +1315,6 @@ def distributeur(equipe='orange', W=1.34, D=0.86, H=2.13, deux_faces=True):
         bm.faces.new(vs)
         av.append(obj('dist_volet', bm, fumé, p=P))
         av.append(boite('dist_volet_b', -0.49, 0.11, yf + 0.02, yf + 0.11, 0.2, 0.225, chrome, p=P))
-        av.append(texte3d('dist_pousser', 'POUSSER', (-0.19, yf - 0.002, 0.53), 0.045, accent, ext=0.0, bev=0.0,
-                          police='DejaVuSans-Bold.ttf', p=P))
-        # autocollants : étoile « TOP! » et un rectangle à coin décollé
-        bm = bmesh.new()
-        ctr = Vector((0.43, yf - 0.003, 0.5))
-        etoile = [bm.verts.new(ctr + Vector((math.cos(a) * r, 0, math.sin(a) * r)))
-                  for k in range(24) for a, r in [(2 * math.pi * k / 24 + 0.1, 0.085 if k % 2 else 0.06)]]
-        bm.faces.new(list(reversed(etoile)))
-        av.append(obj('dist_etoile', bm, M('autocollant_j', '#ffe14a', var=0.02, ao=0.2, bord=0.0), p=P))
-
-        def dec(u, v):
-            x = -0.62 + 0.0 + 0.2 * u
-            z = 0.52 + 0.1 * v
-            curl = max(0.0, (u + v - 1.4)) * 0.25
-            return (x, yf - 0.003 - curl, z)
-        av.append(surface('dist_autoc2', 4, 3, dec, M('autocollant_b', '#f4f1ea', var=0.03, ao=0.3, bord=0.0,
-                                                      motif=m_rayures('#2e86de', '#f4f1ea', 0.05)), p=P))
         for o in av:
             figer(o)
             if s < 0:
@@ -1666,8 +1650,9 @@ def construire():
     facade()
     d, nc = distributeur(EQUIPE)
     poser(d, DIST_POS, DIST_ROT)
-    poser(papy(), PAPY_POS, PAPY_ROT)
-    poser(gamin(), GAMIN_POS, GAMIN_ROT)
+    import personnages
+    poser(personnages.papy(), PAPY_POS, PAPY_ROT)
+    poser(personnages.gamin(), GAMIN_POS, GAMIN_ROT)
     for o in list(sc.objects):
         if o.type == 'MESH':
             figer(o)
