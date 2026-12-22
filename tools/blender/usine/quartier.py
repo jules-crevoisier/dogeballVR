@@ -1,56 +1,530 @@
 """Carte « Le Quartier » pour le jeu : terrain de basket de quartier au coucher du soleil, plan exact de maps/quartier.json
-(= maps/halle10.json). Mêmes objets que le rendu de direction concept_playground.py, mais préparés pour le Quest :
+(= maps/halle10.json). Direction validée en image : concept_playground.py ; ce script en fait le modèle du Quest.
 
-- tout l'éclairage (soleil couchant, rebonds, fenêtres et lampadaires allumés) est cuit par Cycles dans une texture ;
-- deux maillages opaques seulement (terrain proche, fond de ville), chacun une matière, donc deux appels de dessin ;
-- le grillage translucide reste à part (troisième appel), sans cuisson ;
-- le ciel du coucher de soleil est rendu en panorama pour le ciel de Godot.
+- Toute la lumière (soleil couchant, ciel rose-orangé, rebonds, vitrines et lampadaires allumés) est cuite par Cycles
+  dans deux textures : terrain proche (fine) et fond de ville. Deux maillages, deux matières : deux appels de dessin.
+- Seules les faces qu'on peut voir depuis le terrain ou la caméra TV sont gardées (dessous, dos des immeubles, sol
+  caché sous la peinture) : la texture sert aux couverts et aux façades.
+- Le ciel peint du coucher de soleil (dégradé, halo du soleil, silhouettes de la ville au loin) est rendu en panorama
+  pour le ciel de Godot.
+- Les paniers et les lampadaires sont derrière les places de la caméra TV (x = ±9,81 m, voir TvCamera.cs).
 
-Le jeu affiche ces textures sans calcul de lumière (matière non éclairée) : c'est le look du rendu, au coût le plus bas.
-Les collisions viennent du JSON (Arena.Build), pas de ce modèle.
+Le jeu affiche ces textures sans calcul de lumière. Les collisions viennent du JSON (Arena.Build), pas de ce modèle.
 
-    /tmp/blender/blender -b -P tools/blender/usine/quartier.py            (TEX=4096 FOND=2048 SPP=32 par défaut)
+    /tmp/blender/blender -b -P tools/blender/usine/quartier.py            (TEX=4096 FOND=2048 SPP=24 par défaut)
 Écrit assets/models/quartier/{quartier.glb, ciel.jpg}.
 """
-import bpy, sys, os, json, math, tempfile
+import bpy, bmesh, sys, os, json, math, random, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import concept_playground as cp
-from concept_sechoir import ROOT, mat, box, scene
+from concept_sechoir import ROOT, PAL, srgb, mat, G, box, cyl, sphere, tube, texte, scene
+from mathutils import Vector
 
 OUT = os.path.join(ROOT, 'assets', 'models', 'quartier')
 TEX = int(os.environ.get('TEX', '4096'))
 FOND = int(os.environ.get('FOND', '2048'))
-SPP = int(os.environ.get('SPP', '32'))
-# Zone « proche » en repère de jeu : tout ce qui est dedans va dans le maillage terrain (texture fine).
-PROCHE_X, PROCHE_Z, PROCHE_H = 10.2, 6.6, 6.0
+SPP = int(os.environ.get('SPP', '24'))
+R = random.Random(22)
+# Zone « proche » (repère de jeu) : ce qui est dedans va dans le maillage terrain (texture fine).
+PROCHE_X, PROCHE_Z, PROCHE_H = 11.6, 7.8, 6.0
+# Grillage autour du terrain.
+FX, FZ = 10.8, 5.6
+# Direction vers le soleil (repère Blender), la même que la lampe soleil ; Godot : Quartier.SunDirection = -celle-ci.
+SOLEIL = Vector((-0.903, -0.329, 0.276)).normalized()
 
+PAL.update(dict(court='#2b8a73', abord='#3f4b5e', ligne='#f4f1ea', orange='#f2612d', bleu='#2e86de',
+                beton='#c4bcb0', beton_f='#a39b8f', benne='#2f6b5a', benne_f='#24544a', poteau='#2b3036',
+                enduit='#e7c9a4', enduit2='#d9a987', brique2='#b8644a', ocre='#d89a4e', creme='#f1e3c8',
+                vitrine='#ffd59a', fenetre='#ffd9a0', fenetre_off='#4c5566', corniche='#efe2cf', metro='#e3e7ec',
+                vert='#4f8f45', vert_f='#3c7335', vert_c='#77ad4e', fleur='#ff6f91', jaune='#f4c430', rose='#ff5fa2',
+                violet='#7b4fd6', menthe='#4fd6b0', noir='#1d2126', alu='#b9c0c8', bois='#b9834f'))
+
+
+# ---------------------------------------------------------------- outils
+
+def texte_sol(t, c, taille, col):
+    """Texte peint à plat sur le sol (lu depuis le sud) ; c = (x, y, z) de jeu."""
+    o = texte(t, c, taille, col, face='sud')
+    o.data.extrude = 0.002
+    o.rotation_euler = (0, 0, 0)
+    return o
+
+
+def anneau(c, r_ext, r_int, h, m, seg=64, a0=0.0, a1=2 * math.pi):
+    """Arc de cercle à plat (ligne courbe, anneau) : c = (x, y, z) de jeu, angles autour de l'axe vertical."""
+    bm = bmesh.new()
+    n = max(4, int(seg * (a1 - a0) / (2 * math.pi)))
+    vs = []
+    for i in range(n + 1):
+        a = a0 + (a1 - a0) * i / n
+        for r in (r_ext, r_int):
+            vs.append(bm.verts.new((math.cos(a) * r, -math.sin(a) * r, 0)))
+    for i in range(n):
+        f = bm.faces.new((vs[2 * i], vs[2 * i + 2], vs[2 * i + 3], vs[2 * i + 1]))
+        f.normal_update()
+        if f.normal.z < 0:
+            f.normal_flip()
+    me = bpy.data.meshes.new('arc')
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new('arc', me)
+    bpy.context.scene.collection.objects.link(o)
+    o.data.materials.append(m)
+    o.location = G(c[0], c[1] + h, c[2])
+    return o
+
+
+def disque(c, r, m, seg=48):
+    bm = bmesh.new()
+    bmesh.ops.create_circle(bm, cap_ends=True, segments=seg, radius=r)
+    for f in bm.faces:
+        f.normal_update()
+        if f.normal.z < 0:
+            f.normal_flip()
+    me = bpy.data.meshes.new('disque')
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new('disque', me)
+    bpy.context.scene.collection.objects.link(o)
+    o.data.materials.append(m)
+    o.location = G(*c)
+    return o
+
+
+def touffe(c, r, couleurs, n=7):
+    """Buisson irrégulier : plusieurs boules aplaties de tailles et de verts différents."""
+    for i in range(n):
+        a = R.uniform(0, 2 * math.pi)
+        d = R.uniform(0, r * 0.6)
+        rr = r * R.uniform(0.45, 0.75)
+        sphere((c[0] + math.cos(a) * d, c[1] + R.uniform(0, r * 0.35), c[2] + math.sin(a) * d * 0.7), rr,
+               mat(R.choice(couleurs), 0.9), scale=(1.1, R.uniform(0.7, 0.95), 1.0))
+
+
+# ---------------------------------------------------------------- sol et terrain
+
+def sol():
+    asph = bpy.data.materials.new('asphalte')
+    asph.use_nodes = True
+    nt = asph.node_tree
+    b = nt.nodes['Principled BSDF']
+    b.inputs['Roughness'].default_value = 0.9
+    nz = nt.nodes.new('ShaderNodeTexNoise')
+    nz.inputs['Scale'].default_value = 25
+    ramp = nt.nodes.new('ShaderNodeValToRGB')
+    ramp.color_ramp.elements[0].color = srgb('#3b3f48')
+    ramp.color_ramp.elements[1].color = srgb('#4d525c')
+    nt.links.new(nz.outputs['Fac'], ramp.inputs['Fac'])
+    nt.links.new(ramp.outputs['Color'], b.inputs['Base Color'])
+    # abords proches : un cadre autour de l'aire peinte (rien sous la peinture)
+    W, D = 2 * PROCHE_X, 2 * PROCHE_Z
+    cw, cd = 17.0, 9.6
+    for (cx, cz, sx, sz) in ((0, -(D + cd) / 4, W, (D - cd) / 2), (0, (D + cd) / 4, W, (D - cd) / 2),
+                             (-(W + cw) / 4, 0, (W - cw) / 2, cd), ((W + cw) / 4, 0, (W - cw) / 2, cd)):
+        box((cx, -0.01, cz), (sx, 0.02, sz), asph)
+    # fond : la rue jusqu'au pied des immeubles et vers l'horizon, pas au-delà
+    for (cx, cz, sx, sz) in ((0, -(PROCHE_Z + 12.2) / 2, 64, 12.2 - PROCHE_Z), (0, (PROCHE_Z + 12.6) / 2, 64, 12.6 - PROCHE_Z),
+                             (-(PROCHE_X + 32) / 2, 0, 32 - PROCHE_X, D), ((PROCHE_X + 32) / 2, 0, 32 - PROCHE_X, D)):
+        box((cx, -0.01, cz), (sx, 0.02, sz), asph)
+    for sz in (-1, 1):
+        box((0, 0.07, sz * 11.4 + sz * 0.6), (64, 0.14, 1.6), mat('beton', 0.9))
+    # aire peinte : abords bleu-gris, terrain vert, raquettes aux couleurs d'équipe, lignes larges
+    # abords en cadre (pas de grande face cachée sous le terrain, elle cuirait noire pour rien)
+    for (cx, cz, sx, sz) in ((0, -(cd + 8) / 4, cw, (cd - 8) / 2), (0, (cd + 8) / 4, cw, (cd - 8) / 2),
+                             (-(cw + 15) / 4, 0, (cw - 15) / 2, 8), ((cw + 15) / 4, 0, (cw - 15) / 2, 8)):
+        box((cx, 0.004, cz), (sx, 0.008, sz), mat('abord', 0.8))
+    box((0, 0.01, 0), (15, 0.008, 8), mat('court', 0.75))
+    for s, col in ((-1, 'orange'), (1, 'bleu')):
+        box((s * 6.15, 0.016, 0), (2.7, 0.008, 4.9), mat(col, 0.75))
+        anneau((s * 4.8, 0, 0), 1.8, 0.0, 0.0165, mat(col, 0.75), seg=48,
+               a0=(-math.pi / 2 if s < 0 else math.pi / 2), a1=(math.pi / 2 if s < 0 else 3 * math.pi / 2))
+    w = mat('ligne', 0.6)
+    L = 0.1
+    for (c, sz) in (((0, 0.022, -4), (15 + L, 0.004, L)), ((0, 0.022, 4), (15 + L, 0.004, L)),
+                    ((-7.5, 0.022, 0), (L, 0.004, 8)), ((7.5, 0.022, 0), (L, 0.004, 8)), ((0, 0.022, 0), (L, 0.004, 8))):
+        box(c, sz, w)
+    for s in (-1, 1):
+        box((s * 6.15, 0.022, -2.45), (2.7, 0.004, L), w)
+        box((s * 6.15, 0.022, 2.45), (2.7, 0.004, L), w)
+        box((s * 4.8, 0.022, 0), (L, 0.004, 4.9), w)
+        a0, a1 = (-math.pi / 2, math.pi / 2) if s < 0 else (math.pi / 2, 3 * math.pi / 2)
+        anneau((s * 4.8, 0, 0), 1.85, 1.75, 0.023, w, seg=48, a0=a0, a1=a1)
+        anneau((s * 7.5, 0, 0), 5.05, 4.95, 0.023, w, seg=96, a0=a0 + 0.62, a1=a1 - 0.62)
+    # rond central et logo
+    anneau((0, 0, 0), 1.85, 1.75, 0.023, w)
+    anneau((0, 0, 0), 1.75, 0.0, 0.021, mat('#1f5f50', 0.75))
+    texte_sol('DOGE', (0, 0.026, -0.32), 0.62, 'jaune')
+    texte_sol('BALL', (0, 0.026, 0.38), 0.62, 'ligne')
+
+
+# ---------------------------------------------------------------- couverts (volumes = blocs du JSON)
+
+CANS = ['#e8412c', '#f4c430', '#2e86de', '#3fae5a', '#f2612d', '#ff5fa2', '#7b4fd6']
+
+
+def distributeur(b, team):
+    """Tour : distributeur de canettes, faces vitrées des deux côtés longs (±x), grand SODA lumineux."""
+    (x0, z0), (x1, z1), h = b['min'], b['max'], b['height']
+    cx, cz, w, d = (x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0
+    col = 'orange' if team == 'Orange' else 'bleu'
+    box((cx, h / 2, cz), (w, h, d), mat(col, 0.35), bevel=0.05)
+    box((cx, h + 0.02, cz), (w - 0.06, 0.04, d - 0.06), mat('noir', 0.6))
+    for sx, face in ((-1, 'ouest'), (1, 'est')):
+        fx = cx + sx * (w / 2 + 0.006)
+        box((fx, 1.9, cz), (0.02, 0.34, d - 0.12), mat('blanc', 0.4, emit=0.9))
+        texte('SODA', (fx + sx * 0.02, 1.9, cz), 0.27, col, face=face)
+        vz, vw = cz - 0.17, 0.82
+        box((fx, 1.22, vz), (0.02, 0.92, vw), mat('#dff3ff', 0.2, emit=0.9))
+        for row in range(4):
+            y = 0.84 + row * 0.22
+            box((fx + sx * 0.02, y, vz), (0.03, 0.015, vw - 0.04), mat('alu', 0.4, 0.6))
+            for k in range(5):
+                c = CANS[(row * 2 + k + (0 if team == 'Orange' else 3)) % len(CANS)]
+                cyl((fx + sx * 0.035, y + 0.07, vz - vw / 2 + 0.1 + k * 0.155), 0.034, 0.12, mat(c, 0.35, 0.4), seg=10)
+        bz = cz + 0.47
+        box((fx, 1.22, bz), (0.03, 0.92, 0.26), mat('noir', 0.5))
+        for i in range(5):
+            box((fx + sx * 0.02, 1.52 - i * 0.12, bz), (0.02, 0.07, 0.12), mat(CANS[i], 0.3, emit=1.2))
+        box((fx + sx * 0.02, 0.86, bz), (0.02, 0.08, 0.05), mat('alu', 0.3, 0.8))
+        # trappe de livraison (d'où sortent les canettes du gag)
+        box((fx, 0.42, cz - 0.1), (0.05, 0.2, 0.74), mat('noir', 0.5))
+        box((fx + sx * 0.03, 0.47, cz - 0.1), (0.02, 0.08, 0.66), mat('#3a3f46', 0.5))
+        texte('POUSSER', (fx + sx * 0.06, 0.36, cz - 0.1), 0.05, 'alu', face=face)
+    for sz in (-1, 1):
+        cyl((cx, 1.25, cz + sz * (d / 2 + 0.005)), 0.22, 0.01, mat('blanc', 0.5), axis='z', seg=24)
+        cyl((cx, 1.25, cz + sz * (d / 2 + 0.012)), 0.16, 0.01, mat('jaune' if team == 'Orange' else 'menthe', 0.5), axis='z', seg=24)
+
+
+def jardiniere(b):
+    """Rail : banc-jardinière en béton, assises en lattes de bois, bac planté (buissons irréguliers, fleurs)."""
+    (x0, z0), (x1, z1), h = b['min'], b['max'], b['height']
+    cx, cz, w, d = (x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0
+    box((cx, 0.31, cz), (w, 0.62, d), mat('beton', 0.9), bevel=0.05)
+    box((cx, 0.635, cz), (w - 0.14, 0.03, d - 0.14), mat('#5a4535', 0.95))
+    for s in (-1, 1):
+        for i in range(2):
+            box((cx, 0.47, cz + s * (d / 2 + 0.035 + i * 0.07)), (w - 0.12, 0.035, 0.06), mat('bois', 0.7))
+    for i in range(3):
+        touffe((cx - w / 2 + 0.3 + i * (w - 0.6) / 2, 0.74, cz), 0.26, ['vert', 'vert_f', 'vert_c'])
+    for i in range(6):
+        sphere((cx + R.uniform(-w / 2 + 0.15, w / 2 - 0.15), 0.86 + R.uniform(0, 0.06), cz + R.uniform(-0.15, 0.15)),
+               0.035, mat(R.choice(['fleur', 'jaune', 'blanc']), 0.6))
+
+
+def benne(b):
+    """Aile : conteneur à couvercle entrouvert, nervures, poignées, roulettes, autocollant et tag."""
+    (x0, z0), (x1, z1), h = b['min'], b['max'], b['height']
+    cx, cz, w, d = (x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0
+    box((cx, 0.12 + (h - 0.27) / 2, cz), (w - 0.06, h - 0.27, d - 0.06), mat('benne', 0.55, 0.15), bevel=0.04)
+    for sx in (-1, 1):
+        for k in range(4):
+            box((cx + sx * (w / 2 - 0.02), 0.6, cz - d / 2 + 0.2 + k * (d - 0.4) / 3), (0.03, 0.8, 0.05), mat('benne_f', 0.6, 0.15))
+        cyl((cx + sx * (w / 2 + 0.02), h - 0.32, cz), 0.018, d * 0.6, mat('alu', 0.4, 0.7), axis='z', seg=8)
+    for i, sz in enumerate((-1, 1)):
+        o = box((cx, h - 0.09, cz + sz * d / 4), (w + 0.02, 0.08, d / 2 - 0.01), mat('benne_f', 0.6, 0.15), bevel=0.035)
+        o.rotation_euler = (math.radians(-3 * sz), math.radians(5 if i else 0), 0)
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            cyl((cx + sx * (w / 2 - 0.12), 0.07, cz + sz * (d / 2 - 0.12)), 0.065, 0.05, mat('noir', 0.6), axis='z', seg=12)
+    box((cx + w / 2 + 0.001, 0.75, cz - 0.25), (0.01, 0.2, 0.32), mat('jaune', 0.5))
+    texte('TRI', (cx + w / 2 + 0.012, 0.75, cz - 0.25), 0.11, 'noir', face='est')
+    texte('YO!', (cx - w / 2 - 0.012, 0.62, cz + 0.15), 0.2, 'rose', face='ouest')
+
+
+def porte_balles(x, z, team):
+    """Plot : présentoir à ballons sur pied, aux couleurs de l'équipe."""
+    col = 'orange' if team == 'Orange' else 'bleu'
+    cyl((x, 0.04, z), 0.38, 0.08, mat('noir', 0.6, 0.3))
+    cyl((x, 0.55, z), 0.05, 1.0, mat(col, 0.4))
+    cyl((x, 1.05, z), 0.24, 0.05, mat(col, 0.4))
+    cyl((x, 1.08, z), 0.18, 0.02, mat('noir', 0.5))
+
+
+# ---------------------------------------------------------------- abords du terrain
+
+def grillage():
+    """Clôture ouverte : poteaux et trois lisses, sans voile (pas de transparence à remplir sur le Quest)."""
+    pt = mat('poteau', 0.5, 0.5)
+
+    def cote(a, b_, n):
+        for i in range(n + 1):
+            t = i / n
+            cyl((a[0] + (b_[0] - a[0]) * t, 1.5, a[1] + (b_[1] - a[1]) * t), 0.04, 3.0, pt, seg=8)
+        for y in (0.15, 1.5, 2.95):
+            tube([(a[0], y, a[1]), (b_[0], y, b_[1])], 0.025, pt, seg=6)
+    cote((-FX, -FZ), (FX, -FZ), 14)
+    cote((-FX, FZ), (-1.2, FZ), 6)       # portillon ouvert au milieu du côté sud
+    cote((1.2, FZ), (FX, FZ), 6)
+    cote((-FX, -FZ), (-FX, FZ), 7)
+    cote((FX, -FZ), (FX, FZ), 7)
+
+
+def paniers():
+    """Un panier derrière chaque camp, planche juste derrière la place de la caméra TV (x = ±9,81)."""
+    for sx in (-1, 1):
+        col = 'orange' if sx < 0 else 'bleu'
+        cyl((sx * 11.3, 1.8, 0), 0.08, 3.6, mat('poteau', 0.5, 0.4), seg=10)
+        box((sx * 10.85, 3.35, 0), (0.9, 0.08, 0.08), mat('poteau', 0.5, 0.4))
+        box((sx * 10.4, 3.25, 0), (0.05, 1.05, 1.8), mat('blanc', 0.4))
+        box((sx * 10.37, 3.1, 0), (0.02, 0.45, 0.6), mat(col, 0.5))
+        anneau((sx * 10.15, 0, 0), 0.24, 0.21, 3.0, mat('orange', 0.4, 0.4))
+
+
+def lampadaires_et_guirlandes():
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            x, z = sx * 11.0, sz * 6.4
+            cyl((x, 2.7, z), 0.06, 5.4, mat('poteau', 0.5, 0.4), seg=8)
+            box((x - sx * 0.25, 5.35, z), (0.55, 0.06, 0.08), mat('poteau', 0.5, 0.4))
+            sphere((x - sx * 0.5, 5.25, z), 0.16, mat('fenetre', 0.3, emit=7.0))
+    for sz in (-1, 1):
+        pts = [(-FX + i * (2 * FX) / 24, 4.4 - 0.7 * math.sin(math.pi * i / 24), sz * FZ) for i in range(25)]
+        tube(pts, 0.008, mat('noir', 0.5))
+        for i in range(1, 24, 2):
+            c = ['fenetre', 'fleur', 'fenetre', 'menthe'][(i // 2) % 4]
+            sphere((pts[i][0], pts[i][1] - 0.07, pts[i][2]), 0.05, mat(c, 0.3, emit=7.0))
+
+
+def gradins():
+    """Petits gradins alu côté nord, hors grillage, avec des affaires oubliées."""
+    for k in range(3):
+        box((-2.5, 0.35 + k * 0.4, -6.2 - k * 0.45), (6.0, 0.05, 0.4), mat('alu', 0.35, 0.7))
+        box((-2.5, 0.17 + k * 0.4, -6.0 - k * 0.45), (6.0, 0.34, 0.03), mat('#8a929b', 0.5, 0.5))
+    for i in range(5):
+        cyl((-5.4 + i * 1.45, 0.6, -6.9), 0.03, 1.2, mat('poteau', 0.5, 0.5), seg=6)
+    sphere((-4.1, 0.86, -6.65), 0.12, mat('orange', 0.6))
+    cyl((-1.2, 0.48, -6.2), 0.035, 0.22, mat('menthe', 0.4), seg=10)
+    box((0.3, 0.9, -6.65), (0.45, 0.22, 0.28), mat('violet', 0.8), bevel=0.04)
+
+
+def arbres():
+    for (x, z) in ((-13.0, -6.8), (13.4, 6.8), (-13.2, 7.2), (12.8, -7.4)):
+        cyl((x, 0.25, z), 0.6, 0.5, mat('beton_f', 0.9), seg=16)
+        cyl((x, 1.6, z), 0.12, 2.6, mat('#6b4a32', 0.9), seg=8)
+        touffe((x, 3.4, z), 1.5, ['vert', 'vert_f', 'vert_c'], n=9)
+
+
+# ---------------------------------------------------------------- ville (fond)
+
+ENSEIGNES = ['PIZZA', 'LAVERIE', 'TABAC', 'SNEAKERS', 'KEBAB', 'BOULANGERIE', 'FLEURS', 'CAFÉ']
+AUVENTS = [('#e8412c', '#f6f2ea'), ('#2e86de', '#f6f2ea'), ('#3fae5a', '#f6f2ea'), ('#f4c430', '#3b3f48'), ('#7b4fd6', '#f6f2ea')]
+
+
+def immeuble(x0, wd, ht, base, sz, col, k):
+    """Façade côté terrain : rez-de-chaussée commerçant (vitrine, auvent rayé, enseigne), fenêtres à appuis, corniche."""
+    front = base - sz * 2.0
+    face = 'nord' if sz > 0 else 'sud'
+    cxb = x0 + wd / 2
+    box((cxb, ht / 2, base), (wd - 0.15, ht, 4), mat(col, 0.9))
+    box((cxb, 1.6, front - sz * 0.02), (wd - 0.4, 3.2, 0.05), mat('#3a3436', 0.8))
+    # vitrine : lueur chaude douce (pas d'aplat blanc), montants, porte, et des formes d'étagères derrière la vitre
+    vw = wd - 1.4
+    box((cxb, 1.35, front - sz * 0.05), (vw, 2.1, 0.03), mat('#e9a866', 0.3, emit=0.45))
+    for i in range(int(vw / 1.3) + 1):
+        box((cxb - vw / 2 + i * vw / max(int(vw / 1.3), 1), 1.35, front - sz * 0.08), (0.07, 2.1, 0.03), mat('#3a3436', 0.7))
+    box((cxb + vw / 2 - 0.55, 1.2, front - sz * 0.075), (0.85, 1.8, 0.02), mat('#5b4a3e', 0.7))
+    for j in range(2):
+        box((cxb - 0.4, 0.8 + j * 0.6, front - sz * 0.075), (vw - 2.2, 0.05, 0.02), mat('#7a5a3e', 0.7))
+        for k in range(int((vw - 2.4) / 0.35)):
+            box((cxb - 0.4 - (vw - 2.4) / 2 + 0.15 + k * 0.35, 0.95 + j * 0.6, front - sz * 0.078), (0.2, 0.25, 0.02),
+                mat(R.choice(['rouge', 'jaune', 'bleu', 'blanc', 'menthe', 'fleur']), 0.7))
+    c1, c2 = AUVENTS[k % len(AUVENTS)]
+    nb = int((wd - 0.8) / 0.5)
+    for i in range(nb):
+        o = box((x0 + 0.65 + i * 0.5, 2.75, front - sz * 0.55), (0.5, 0.04, 1.1), mat(c1 if i % 2 else c2, 0.8))
+        o.rotation_euler = (math.radians(18) * sz, 0, 0)
+    box((cxb, 3.35, front - sz * 0.06), (min(wd - 1.0, 5.0), 0.5, 0.06), mat('noir', 0.6))
+    texte(ENSEIGNES[k % len(ENSEIGNES)], (cxb, 3.35, front - sz * 0.1), 0.34, 'fenetre', face=face)
+    etages = int((ht - 3.6) / 2.7)
+    cols = max(1, int((wd - 0.8) / 1.7))
+    for fy in range(etages):
+        y = 4.6 + fy * 2.7
+        for fx in range(cols):
+            x = x0 + 0.4 + (fx + 0.5) * (wd - 0.8) / cols
+            lit = R.random() < 0.4
+            box((x, y, front - sz * 0.03), (0.85, 1.3, 0.04), mat('fenetre' if lit else 'fenetre_off', 0.3, emit=1.8 if lit else 0))
+            box((x, y - 0.72, front - sz * 0.08), (1.0, 0.08, 0.14), mat('corniche', 0.8))
+            if R.random() < 0.18:
+                box((x, y - 0.55, front - sz * 0.28), (1.0, 0.05, 0.5), mat('noir', 0.6))
+                box((x, y - 0.35, front - sz * 0.52), (1.0, 0.4, 0.02), mat('noir', 0.6))
+    box((cxb, ht - 0.25, front - sz * 0.12), (wd - 0.15, 0.3, 0.25), mat('corniche', 0.8))
+    if R.random() < 0.5:
+        rx = x0 + R.uniform(1.2, wd - 1.2)
+        cyl((rx, ht + 1.0, base), 0.8, 1.4, mat('bois', 0.8), seg=14)
+        cyl((rx, ht + 1.85, base), 0.85, 0.3, mat('noir', 0.7), r2=0.1, seg=14)
+
+
+def fresque(x, y, front, sz, w, h):
+    """Grande fresque peinte : formes vives et le nom du quartier."""
+    face = 'nord' if sz > 0 else 'sud'
+    z = front - sz * 0.04
+    box((x, y, z), (w, h, 0.03), mat('#2c3a5e', 0.9))
+    for i, (c, r) in enumerate((('jaune', 1.6), ('rose', 1.1), ('menthe', 0.9), ('orange', 1.3))):
+        cyl((x - w / 2 + 1.5 + i * (w - 3) / 3, y + (0.8 if i % 2 else -0.6), z - sz * 0.02), r, 0.02, mat(c, 0.8), axis='z', seg=32)
+    for i in range(5):
+        box((x, y - h / 2 + 0.4 + i * 0.25, z - sz * 0.03), (w - 0.4, 0.1, 0.02), mat(['bleu', 'violet', 'orange', 'jaune', 'rose'][i], 0.8))
+    texte('QUARTIER', (x, y + 0.2, z - sz * 0.05), 1.0, 'blanc', face=face)
+
+
+def metro():
+    """Métro aérien côté nord : piles, tablier à garde-corps, rame de trois voitures à nez arrondi."""
+    z = -8.6
+    for i in range(9):
+        x = -32 + i * 8
+        box((x, 2.9, z), (0.7, 5.8, 0.7), mat('beton_f', 0.9))
+        box((x, 5.95, z), (1.6, 0.3, 2.8), mat('beton', 0.9))
+    box((0, 6.3, z), (64, 0.6, 2.8), mat('beton', 0.9))
+    for sz in (-1, 1):
+        box((0, 6.95, z + sz * 1.35), (64, 0.05, 0.05), mat('poteau', 0.5, 0.5))
+        for i in range(33):
+            cyl((-32 + i * 2, 6.78, z + sz * 1.35), 0.025, 0.35, mat('poteau', 0.5, 0.5), seg=6)
+    for k in range(3):
+        x = -9.6 + k * 4.5
+        box((x, 7.75, z), (4.3, 1.9, 2.3), mat('metro', 0.4, 0.3), bevel=0.3, seg=3)
+        box((x, 7.95, z + 1.16), (3.7, 0.55, 0.02), mat('fenetre', 0.3, emit=1.4))
+        box((x, 7.3, z + 1.16), (4.1, 0.14, 0.02), mat('orange', 0.5))
+        for bx in (-1.4, 1.4):
+            box((x + bx, 6.75, z), (0.9, 0.3, 1.8), mat('noir', 0.7))
+    sphere((-11.75, 7.75, z), 1.05, mat('metro', 0.4, 0.3), scale=(0.55, 0.9, 1.1))
+    box((-12.2, 8.0, z), (0.05, 0.5, 1.4), mat('noir', 0.3))
+
+
+def ville():
+    for sz, base in ((-1, -14.2), (1, 14.6)):
+        x, k = -30.0, (0 if sz < 0 else 3)
+        while x < 30:
+            wd = R.uniform(6.5, 9.5)
+            ht = R.uniform(11, 18)
+            col = R.choice(['brique2', 'enduit', 'enduit2', 'ocre', 'creme', '#9fb3c4'])
+            immeuble(x, wd, ht, base, sz, col, k)
+            if sz > 0 and k == 5:
+                fresque(x + wd / 2, 9.0, base - sz * 2.0, sz, wd - 1.2, 5.0)
+            x += wd
+            k += 1
+    box((4.0, 10.5, 12.5), (8.0, 3.4, 0.2), mat('blanc', 0.5, emit=0.25))
+    texte('DOGEBALL', (4.0, 10.8, 12.38), 1.3, 'orange', face='nord')
+    texte('TOURNOI DE QUARTIER', (4.0, 9.5, 12.38), 0.45, 'marine', face='nord')
+    metro()
+
+
+def silhouettes():
+    """Ville lointaine en ombres chinoises violettes, pour le panorama du ciel seulement."""
+    objs = []
+    m = bpy.data.materials.new('silhouette')
+    m.use_nodes = True
+    nt = m.node_tree
+    nt.nodes.remove(nt.nodes['Principled BSDF'])
+    em = nt.nodes.new('ShaderNodeEmission')
+    em.inputs['Color'].default_value = srgb('#4b3b63')
+    em.inputs['Strength'].default_value = 1.0
+    nt.links.new(em.outputs['Emission'], nt.nodes['Material Output'].inputs['Surface'])
+    rr = random.Random(5)
+    a = 0.0
+    while a < 2 * math.pi:
+        da = rr.uniform(0.03, 0.09)
+        d = rr.uniform(80, 120)
+        h = rr.uniform(8, 32) if rr.random() < 0.85 else rr.uniform(40, 60)
+        x, z = math.cos(a + da / 2) * d, math.sin(a + da / 2) * d
+        objs.append(box((x, h / 2, z), (6, h, d * da), m, rot=-(a + da / 2)))
+        a += da
+    return objs
+
+
+# ---------------------------------------------------------------- lumière et ciel
+
+def monde():
+    """Ciel du coucher de soleil peint : dégradé violet → rose → orange, halo chaud autour du soleil, sol crépusculaire."""
+    w = bpy.context.scene.world
+    nt = w.node_tree
+    bg = nt.nodes['Background']
+    tc = nt.nodes.new('ShaderNodeTexCoord')
+    sep = nt.nodes.new('ShaderNodeSeparateXYZ')
+    nt.links.new(tc.outputs['Generated'], sep.inputs['Vector'])
+    ramp = nt.nodes.new('ShaderNodeValToRGB')
+    cr = ramp.color_ramp
+    pts = [(0.0, '#5b4660'), (0.47, '#8a5a6e'), (0.5, '#ffb06a'), (0.54, '#ff8f7a'), (0.62, '#c96a9a'), (0.78, '#6a5aa8'), (1.0, '#2f3a7a')]
+    cr.elements[0].position, cr.elements[0].color = pts[0][0], srgb(pts[0][1])
+    cr.elements[1].position, cr.elements[1].color = pts[-1][0], srgb(pts[-1][1])
+    for p, c in pts[1:-1]:
+        cr.elements.new(p).color = srgb(c)
+    mp = nt.nodes.new('ShaderNodeMapRange')
+    mp.inputs['From Min'].default_value, mp.inputs['From Max'].default_value = -1.0, 1.0
+    nt.links.new(sep.outputs['Z'], mp.inputs['Value'])
+    nt.links.new(mp.outputs['Result'], ramp.inputs['Fac'])
+    dot = nt.nodes.new('ShaderNodeVectorMath')
+    dot.operation = 'DOT_PRODUCT'
+    nt.links.new(tc.outputs['Generated'], dot.inputs[0])
+    dot.inputs[1].default_value = SOLEIL
+    cl = nt.nodes.new('ShaderNodeMath')
+    cl.operation = 'MAXIMUM'
+    cl.inputs[1].default_value = 0.0
+    nt.links.new(dot.outputs['Value'], cl.inputs[0])
+    halo = nt.nodes.new('ShaderNodeMath')
+    halo.operation = 'POWER'
+    halo.inputs[1].default_value = 6.0
+    nt.links.new(cl.outputs['Value'], halo.inputs[0])
+    disc = nt.nodes.new('ShaderNodeMath')
+    disc.operation = 'POWER'
+    disc.inputs[1].default_value = 600.0
+    nt.links.new(cl.outputs['Value'], disc.inputs[0])
+    add = nt.nodes.new('ShaderNodeMath')
+    add.operation = 'MULTIPLY_ADD'
+    add.inputs[1].default_value = 0.9
+    nt.links.new(halo.outputs['Value'], add.inputs[0])
+    nt.links.new(disc.outputs['Value'], add.inputs[2])
+    mix = nt.nodes.new('ShaderNodeMix')
+    mix.data_type = 'RGBA'
+    mix.blend_type = 'ADD'
+    mix.clamp_result = False
+    nt.links.new(add.outputs['Value'], mix.inputs['Factor'])
+    nt.links.new(ramp.outputs['Color'], mix.inputs['A'])
+    mix.inputs['B'].default_value = srgb('#ffd08a')
+    nt.links.new(mix.outputs['Result'], bg.inputs['Color'])
+    bg.inputs['Strength'].default_value = 0.9
+
+
+def lumiere():
+    sc = bpy.context.scene
+    monde()
+    sun = bpy.data.lights.new('soleil', 'SUN')
+    sun.energy = 3.6
+    sun.color = (1.0, 0.7, 0.45)
+    sun.angle = math.radians(2.0)
+    so = bpy.data.objects.new('soleil', sun)
+    sc.collection.objects.link(so)
+    so.rotation_euler = (math.radians(74), 0, math.radians(-70))
+    fill = bpy.data.lights.new('ciel', 'SUN')
+    fill.energy = 1.2
+    fill.color = (0.72, 0.7, 1.0)
+    fo = bpy.data.objects.new('ciel', fill)
+    sc.collection.objects.link(fo)
+    fo.rotation_euler = (math.radians(25), 0, math.radians(120))
+
+
+# ---------------------------------------------------------------- assemblage, cuisson, export
 
 def construire():
     scene(512, SPP)
     sc = bpy.context.scene
     sc.view_settings.view_transform = 'AgX'
-    sc.view_settings.look = 'AgX - Punchy'
-    cp.sol()
-    cp.decor()
-    cp.lumiere()
+    sc.view_settings.look = 'AgX - Base Contrast'
+    sol()
     d = json.load(open(os.path.join(ROOT, 'maps', 'quartier.json'), encoding='utf-8'))
     for b in d['blocks']:
         team = 'Orange' if b['id'].endswith('_o') else 'Bleu'
-        {'tour': lambda: cp.distributeur(b, team), 'rail': lambda: cp.jardiniere(b), 'aile': lambda: cp.benne(b)}[b['kind']]()
+        {'tour': lambda: distributeur(b, team), 'rail': lambda: jardiniere(b), 'aile': lambda: benne(b)}[b['kind']]()
     for p in d['pads']:
-        cp.porte_balles(p['pos'][0], p['pos'][1], p['team'])
-    # Le grand plan d'asphalte (80 x 80 m) est coupé : un carré proche (texture fine) et le reste en fond.
-    sol = next(o for o in sc.objects if o.type == 'MESH' and o.dimensions.x > 70)
-    bpy.data.objects.remove(sol)
-    asphalte = next(m for m in bpy.data.materials if m.name == 'asphalte')
-    for (cx, cz, sx, sz) in ((0, 0, 2 * PROCHE_X, 2 * PROCHE_Z),):
-        box((cx, -0.01, cz), (sx, 0.02, sz), asphalte)
-    for (cx, cz, sx, sz) in ((0, -23.3, 80, 33.4), (0, 23.3, 80, 33.4), (-25.1, 0, 29.8, 13.2), (25.1, 0, 29.8, 13.2)):
-        box((cx, -0.01, cz), (sx, 0.02, sz), asphalte)
+        porte_balles(p['pos'][0], p['pos'][1], p['team'])
+    grillage()
+    paniers()
+    lampadaires_et_guirlandes()
+    gradins()
+    arbres()
+    ville()
+    lumiere()
 
 
 def en_maillages():
-    """Courbes et textes en maillages, transformations appliquées."""
+    """Courbes et textes en maillages, transformations appliquées, faces jamais vues supprimées."""
     bpy.ops.object.select_all(action='DESELECT')
     for o in bpy.context.scene.objects:
         if o.type in ('CURVE', 'FONT'):
@@ -63,23 +537,61 @@ def en_maillages():
         if o.type == 'MESH':
             o.select_set(True)
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-    # Faces tournées vers le sol et posées dessus : jamais vues, elles gaspilleraient de la texture cuite.
-    import bmesh
     for o in bpy.context.scene.objects:
         if o.type != 'MESH':
             continue
         bm = bmesh.new()
         bm.from_mesh(o.data)
-        cachees = [f for f in bm.faces if f.normal.z < -0.9 and max(v.co.z for v in f.verts) < 0.3]
+        cachees = []
+        for f in bm.faces:
+            c = f.calc_center_median()
+            if f.normal.z < -0.9 and max(v.co.z for v in f.verts) < 0.3:
+                cachees.append(f)              # dessous posés au sol
+            elif abs(c.y) > 12.5 and abs(f.normal.z) < 0.5 and c.y * f.normal.y > 0 and abs(f.normal.y) > 0.5:
+                cachees.append(f)              # dos des immeubles
+            elif abs(c.y) > 12.5 and f.normal.z > 0.9 and c.z > 9.0 and abs(f.normal.y) < 0.1 and o.name != 'Fond':
+                cachees.append(f)              # toits des immeubles, au-dessus de toute caméra
         if cachees:
             bmesh.ops.delete(bm, geom=cachees, context='FACES')
             bm.to_mesh(o.data)
         bm.free()
 
 
+def masquees(objs):
+    """Supprime les faces collées contre une autre surface (flancs d'immeubles mitoyens, dos des enseignes, faces
+    internes) : un rayon tiré depuis la face vers l'extérieur touche quelque chose à moins de 25 cm. Le sol (peinture
+    superposée) n'est pas concerné."""
+    from mathutils.bvhtree import BVHTree
+    dg = bpy.context.evaluated_depsgraph_get()
+    arbres = [BVHTree.FromObject(o, dg) for o in objs]
+    for o in objs:
+        bm = bmesh.new()
+        bm.from_mesh(o.data)
+        bm.faces.ensure_lookup_table()
+        cachees = []
+        for f in bm.faces:
+            c = f.calc_center_median()
+            if c.z < 0.06 or f.calc_area() < 0.02:
+                continue
+            n = f.normal
+            for t in arbres:
+                hit = t.ray_cast(c + n * 0.003, n, 0.25)
+                if hit[0] is not None:
+                    cachees.append(f)
+                    break
+        if cachees:
+            bmesh.ops.delete(bm, geom=cachees, context='FACES')
+            bm.to_mesh(o.data)
+        print(f'[quartier] {o.name} : {len(cachees)} faces masquées retirées')
+        bm.free()
+
+
 def proche(o):
-    """Centre du maillage dans la zone proche (repère de jeu : x = x Blender, z = -y Blender, haut = z Blender)."""
-    c = sum((o.matrix_world @ v.co for v in o.data.vertices), o.location * 0) / max(len(o.data.vertices), 1)
+    """Centre du maillage dans la zone proche (repère Blender : x = x de jeu, y = -z de jeu, z = haut)."""
+    vs = o.data.vertices
+    if not vs:
+        return False
+    c = sum((v.co for v in vs), Vector()) / len(vs)
     return abs(c.x) <= PROCHE_X and abs(c.y) <= PROCHE_Z and c.z <= PROCHE_H
 
 
@@ -102,7 +614,10 @@ def cuire(o, taille, nom):
     bpy.context.view_layer.objects.active = o
     bpy.ops.object.mode_set(mode='EDIT')
     bpy.ops.mesh.select_all(action='SELECT')
-    bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=2.5 / taille, area_weight=0.0, scale_to_bounds=True)
+    bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=3.0 / taille, area_weight=0.0, scale_to_bounds=True)
+    # empaquetage serré des îlots (le placement de smart_project laisse de grands trous)
+    bpy.ops.uv.select_all(action='SELECT')
+    bpy.ops.uv.pack_islands(rotate=True, rotate_method='ANY', scale=True, margin_method='FRACTION', margin=2.5 / taille, shape_method='AABB')
     bpy.ops.object.mode_set(mode='OBJECT')
     img = bpy.data.images.new(nom, taille, taille, float_buffer=True)
     for slot in o.material_slots:
@@ -112,16 +627,13 @@ def cuire(o, taille, nom):
         nt.nodes.active = n
     sc = bpy.context.scene
     sc.cycles.samples = SPP
-    sc.render.bake.margin = 4
-    sc.render.bake.use_pass_direct = True
-    sc.render.bake.use_pass_indirect = True
-    sc.render.bake.use_pass_diffuse = True
-    sc.render.bake.use_pass_glossy = False
-    sc.render.bake.use_pass_transmission = True
-    sc.render.bake.use_pass_emit = True
+    rb = sc.render.bake
+    rb.margin = 4
+    rb.use_pass_direct = rb.use_pass_indirect = rb.use_pass_diffuse = rb.use_pass_transmission = rb.use_pass_emit = True
+    rb.use_pass_glossy = False
     bpy.ops.object.bake(type='COMBINED')
-    # Le look AgX du rendu de direction est appliqué à l'enregistrement : la texture est déjà « à l'écran ».
-    # image intermédiaire hors du projet Godot : le glb embarque sa copie en JPEG
+    # Look AgX appliqué à l'enregistrement : la texture est déjà « à l'écran ».
+    # Image intermédiaire hors du projet Godot : le glb embarque sa copie en JPEG.
     chemin = os.path.join(tempfile.gettempdir(), nom + '.png')
     sc.render.image_settings.file_format = 'PNG'
     sc.render.image_settings.color_depth = '8'
@@ -137,35 +649,22 @@ def cuire(o, taille, nom):
     b.inputs['Roughness'].default_value = 1.0
     o.data.materials.clear()
     o.data.materials.append(m)
-    return chemin
-
-
-def grillage(objs):
-    o = joindre(objs, 'Grillage') if len(objs) > 1 else objs[0]
-    o.name = 'Grillage'
-    m = bpy.data.materials.new('Grillage')
-    m.use_nodes = True
-    b = m.node_tree.nodes['Principled BSDF']
-    b.inputs['Base Color'].default_value = (0.32, 0.3, 0.3, 1)
-    b.inputs['Alpha'].default_value = 0.18
-    m.blend_method = 'BLEND'
-    o.data.materials.clear()
-    o.data.materials.append(m)
-    return o
 
 
 def ciel():
-    """Panorama équirectangulaire du ciel de coucher de soleil seul (Nishita), pour le PanoramaSkyMaterial de Godot."""
+    """Panorama équirectangulaire du ciel peint et des silhouettes lointaines, pour le PanoramaSkyMaterial de Godot."""
     sc = bpy.context.scene
     for o in list(sc.objects):
         o.hide_render = True
+    for o in silhouettes():
+        o.hide_render = False
     cam = bpy.data.cameras.new('pano')
     cam.type = 'PANO'
     cam.panorama_type = 'EQUIRECTANGULAR'
     co = bpy.data.objects.new('pano', cam)
     sc.collection.objects.link(co)
     co.location = (0, 0, 1.6)
-    co.rotation_euler = (math.pi / 2, 0, -math.pi / 2)   # centre du panorama vers -Z de jeu (Godot)
+    co.rotation_euler = (math.pi / 2, 0, -math.pi / 2)
     sc.camera = co
     sc.render.resolution_x, sc.render.resolution_y = 2048, 1024
     sc.render.resolution_percentage = 100
@@ -181,20 +680,18 @@ def main():
     construire()
     en_maillages()
     sc = bpy.context.scene
-    maillages = [o for o in sc.objects if o.type == 'MESH']
-    grille = [o for o in maillages if any(s.material and s.material.name.startswith('grillage') for s in o.material_slots)]
-    reste = [o for o in maillages if o not in grille]
-    pres = [o for o in reste if proche(o)]
-    loin = [o for o in reste if o not in pres]
+    maillages = [o for o in sc.objects if o.type == 'MESH' and len(o.data.polygons)]
+    pres = [o for o in maillages if proche(o)]
+    loin = [o for o in maillages if o not in pres]
     terrain = joindre(pres, 'Terrain')
     fond = joindre(loin, 'Fond')
-    g = grillage(grille)
-    for o in (terrain, fond, g):
+    masquees([terrain, fond])
+    for o in (terrain, fond):
         print(f'[quartier] {o.name} : {len(o.data.polygons)} faces')
     cuire(terrain, TEX, 'quartier_terrain')
     cuire(fond, FOND, 'quartier_fond')
     bpy.ops.object.select_all(action='DESELECT')
-    for o in (terrain, fond, g):
+    for o in (terrain, fond):
         o.select_set(True)
     bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, 'quartier.glb'), use_selection=True, export_format='GLB',
                               export_image_format='JPEG', export_jpeg_quality=90, export_apply=True,
