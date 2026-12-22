@@ -1198,7 +1198,7 @@ def facade():
 # Emprise du bloc « tour » de maps/quartier.json : 0,86 x 1,34 m au sol, 2,13 m de haut. Vitrée des deux côtés longs
 # comme en jeu ; ici la largeur 1,34 m est le long de x local, la face avant regarde -y local.
 
-EQUIPES = dict(orange=dict(corps='#f2612d', accent='#ffd23a', fonce='#b8401c'),
+EQUIPES = dict(orange=dict(corps='#ff5c14', accent='#ffd23a', fonce='#b8401c'),
                bleu=dict(corps='#2e86de', accent='#4fd6b0', fonce='#1c5a9e'))
 CANETTES = ['#e8443a', '#f4c430', '#2e86de', '#3fae5a']
 
@@ -1619,14 +1619,15 @@ DIST_POS, DIST_ROT = (-2.05, -3.2, -0.14), 18
 GAMIN_POS, GAMIN_ROT = (-0.82, -3.05, -0.14), -8
 PAPY_POS, PAPY_ROT = (1.75, -1.3, 0.0), 12
 CAMERAS = dict(
-    joueur=((0.4, -7.0, 1.7), (-0.3, 0.0, 3.6), 12.0, 'vue-joueur'),
+    joueur=((0.6, -7.0, 1.6), (0.0, 0.0, 2.6), 17.0, 'vue-joueur'),        # yeux à 1,6 m, à 7 m, champ du casque
+    loin=((2.5, -15.0, 1.6), (0.0, 0.0, 3.2), 17.0, 'vue-15m'),
     tv=((3.2, -12.0, 4.5), (-0.6, 0.0, 4.6), 19.0, 'vue-tv'),
     gros_plan=((-1.0, -5.15, 1.3), (-1.55, -3.0, 1.05), 22.0, 'gros-plan'),
 )
 
 
-def poser(objs, pos, rot):
-    m = Matrix.Translation(pos) @ Matrix.Rotation(math.radians(rot), 4, 'Z')
+def poser(objs, pos, rot, ech=1.0):
+    m = Matrix.Translation(pos) @ Matrix.Rotation(math.radians(rot), 4, 'Z') @ Matrix.Scale(ech, 4)
     for o in objs:
         figer(o)
         o.data.transform(m)
@@ -1656,14 +1657,15 @@ def construire():
     d, nc = distributeur(EQUIPE)
     poser(d, DIST_POS, DIST_ROT)
     import personnages
-    poser(personnages.papy(), PAPY_POS, PAPY_ROT)
+    poser(personnages.papy(), PAPY_POS, PAPY_ROT, 1.1)
     poser(personnages.gamin(), GAMIN_POS, GAMIN_ROT)
     for o in list(sc.objects):
         if o.type == 'MESH':
             figer(o)
     lumiere()
     so = bpy.data.objects['soleil']
-    so.data.energy *= 1.15
+    so.data.energy *= 1.3
+    bpy.data.objects['ciel'].data.energy *= 0.45          # clé/remplissage vers 4:1 : ombres franches
     so.data.angle = math.radians(1.0)
     so.rotation_euler = (math.radians(70), 0, math.radians(-52))   # soleil à 52° de la façade, 20° de haut : modelé et ombres portées
     chaud = (1.0, 0.7, 0.42)

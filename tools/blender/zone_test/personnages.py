@@ -564,8 +564,10 @@ def budget(objs, maxi=BUDGET_TRIS):
     return sum(tris(o) for o in objs)
 
 
-def _poser_tete(objs, centre, inclinaison, tourne=0.0):
-    T = Matrix.Translation(Vector(centre)) @ Matrix.Rotation(tourne, 4, 'Z') @ Matrix.Rotation(inclinaison, 4, 'X')
+def _poser_tete(objs, centre, inclinaison, tourne=0.0, echelle=1.15):
+    """Pose la tête ; échelle 1,15 : têtes plus grosses, lisibles à 10 m (le bas s'enfonce un peu dans le cou)."""
+    T = (Matrix.Translation(Vector(centre) + Vector((0, 0, 0.012))) @ Matrix.Rotation(tourne, 4, 'Z')
+         @ Matrix.Rotation(inclinaison, 4, 'X') @ Matrix.Scale(echelle, 4))
     for o in objs:
         o.data.transform(T)
         o.data.update()
@@ -746,7 +748,7 @@ def gamin():
         eq = dict(corps='#f2612d', accent='#ffd23a', fonce='#b8401c')
     P = 'gamin'
     pe = peau('peau_gamin', '#9a6142')
-    joue = peau('joue_gamin', '#b56a52')
+    joue = peau('joue_gamin', '#a8644e')
     levre = peau('levre_gamin', '#6e3528')
     maillot = tissu('maillot_violet', '#a37cf2', bord=0.18)
     bord_m = tissu('bord_maillot', '#4e2f9e', bord=0.1)
@@ -869,7 +871,7 @@ def gamin():
         H.append(ovo('gamin_oreille', (s * rx * 0.97, 0.015, -0.005), (0.03, 0.04, 0.056), pe, P, u=10, v=6,
                      rot=(0, 0, -s * 0.3)))
         c, n = surf(tete, s * 0.122, -0.06)
-        H.append(ovo('gamin_joue', c + n * 0.001, (0.034, 0.007, 0.025), joue, P, n=n, u=8, v=5))
+        H.append(ovo('gamin_joue', c - n * 0.002, (0.03, 0.004, 0.022), joue, P, n=n, u=8, v=5))
     c, n = surf(tete, 0, -0.03)
     H.append(ovo('gamin_nez', c + n * 0.01, (0.03, 0.024, 0.026), pe, P, n=n, u=10, v=6))
     H += bouche(P, tete, -0.105, 0.072, 0.066, V['bouche'], levre, 0.012)
