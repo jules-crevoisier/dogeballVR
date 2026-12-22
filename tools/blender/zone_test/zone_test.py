@@ -1616,8 +1616,9 @@ def gamin():
 # ================================================================ assemblage, cuisson, export, rendus
 
 DIST_POS, DIST_ROT = (-2.05, -3.2, -0.14), 18
-GAMIN_POS, GAMIN_ROT = (-0.82, -3.05, -0.14), -8
-PAPY_POS, PAPY_ROT = (1.75, -1.3, 0.0), 12
+GAMIN_POS, GAMIN_ROT = (-0.75, -2.55, 0.0), 10     # détaché du distributeur
+PAPY_POS, PAPY_ROT = (2.75, -1.9, 0.0), 15           # détaché de la porte
+VOISINE_POS, VOISINE_ROT = (0.35, -1.25, 0.0), -15
 CAMERAS = dict(
     joueur=((0.6, -7.0, 1.6), (0.0, 0.0, 2.6), 17.0, 'vue-joueur'),        # yeux à 1,6 m, à 7 m, champ du casque
     loin=((2.5, -15.0, 1.6), (0.0, 0.0, 3.2), 17.0, 'vue-15m'),
@@ -1656,9 +1657,10 @@ def construire():
     facade()
     d, nc = distributeur(EQUIPE)
     poser(d, DIST_POS, DIST_ROT)
-    import personnages
-    poser(personnages.papy(), PAPY_POS, PAPY_ROT, 1.1)
-    poser(personnages.gamin(), GAMIN_POS, GAMIN_ROT)
+    import habitants                                  # habitants CC0 de Kenney (personnages.py : anciens, faits en code)
+    poser(habitants.papy(M), PAPY_POS, PAPY_ROT)
+    poser(habitants.gamin(), GAMIN_POS, GAMIN_ROT)
+    poser(habitants.voisine(), VOISINE_POS, VOISINE_ROT)
     for o in list(sc.objects):
         if o.type == 'MESH':
             figer(o)
