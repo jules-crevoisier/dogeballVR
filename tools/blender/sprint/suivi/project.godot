@@ -1,0 +1,20 @@
+config_version=5
+
+[application]
+config/name="Dogeball • Intercepteur / Suivi VR"
+config/features=PackedStringArray("4.3", "Mobile")
+run/main_scene="res://validation.tscn"
+
+[display]
+window/size/viewport_width=1600
+window/size/viewport_height=1100
+window/size/window_width_override=960
+window/size/window_height_override=660
+window/stretch/mode="viewport"
+window/stretch/aspect="keep"
+
+[rendering]
+renderer/rendering_method="mobile"
+anti_aliasing/quality/msaa_3d=2
+environment/defaults/default_clear_color=Color(0.82,0.86,0.9,1)
+

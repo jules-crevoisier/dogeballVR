@@ -40,7 +40,7 @@ public partial class SafetyMonitor : Node
 
     public override void _PhysicsProcess(double delta)
     {
-        if (arena == null) return;
+        if (arena == null || RoomClient.Current!=null) return;
         float dt = (float)Mathf.Max(delta, 1e-4);
         double now = GameClock.Now;
         var players = new List<Player>(Player.All);

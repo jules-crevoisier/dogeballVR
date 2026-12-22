@@ -1,0 +1,31 @@
+{
+  "name": "Écluse",
+  "size": [15,8],
+  "playMargin": 0.5,
+  "levels": [0,1.2,2.4],
+  "starts": [
+    {"team":"Orange","band":[-7,-5.6],"marks":[[-5.9,-2.2],[-5.9,2.2]]},
+    {"team":"Bleu","band":[5.6,7],"marks":[[5.9,2.2],[5.9,-2.2]]}
+  ],
+  "blocks": [
+    {"id":"vanne_o","kind":"tour","min":[-1.32,-0.22],"max":[-0.74,1.88],"height":2.18},
+    {"id":"bassin_o","kind":"rail","min":[-2.36,1.32],"max":[-1.32,1.88],"height":1.08},
+    {"id":"borne_o","kind":"tour","min":[-4.54,0.05],"max":[-3.95,0.86],"height":1.99},
+    {"id":"digue_o","kind":"aile","min":[-4.3,-2.18],"max":[-3.74,-1.06],"height":1.16},
+    {"id":"vanne_b","kind":"tour","min":[0.74,-1.88],"max":[1.32,0.22],"height":2.18},
+    {"id":"bassin_b","kind":"rail","min":[1.32,-1.88],"max":[2.36,-1.32],"height":1.08},
+    {"id":"borne_b","kind":"tour","min":[3.95,-0.86],"max":[4.54,-0.05],"height":1.99},
+    {"id":"digue_b","kind":"aile","min":[3.74,1.06],"max":[4.3,2.18],"height":1.16}
+  ],
+  "terraces": [],
+  "towers": [],
+  "lifts": [],
+  "catwalk": {},
+  "launcher": {"id":"lanceur","model":"lanceur","pos":[0,0],"height":0},
+  "pads": [
+    {"team":"Orange","model":"plot","pos":[-5.22,2.42],"height":1.1},
+    {"team":"Bleu","model":"plot","pos":[5.22,-2.42],"height":1.1}
+  ],
+  "backdrop": {},
+  "stations": [[-5.9,-2.2],[-5.75,1.04],[-4.26,-2.86],[-3.03,1.21],[-2.35,-2.6],[-1.98,0.65],[-0.7,-2.67]]
+}

@@ -160,22 +160,22 @@ public sealed class TouchSequenceTest : IAreneTest
             rig.Controllers[1].Position = new(.18f, 1.4f, -.3f);
             yield return .08f;
             var ball = Ball.Spawn(t.Root, p.Hands[0].Origin);
-            rig.Hands[0].SimTrigger = 1;
-            yield return .04f;
             rig.Hands[0].SimGrip = 1;
+            yield return .04f;
+            rig.Hands[0].SimTrigger = 1;
             yield return .05f;
-            rig.Hands[1].SimTrigger = .7f;
+            rig.Hands[1].SimGrip = .7f;
             yield return .1f;
-            rig.Hands[1].SimTrigger = .2f;
+            rig.Hands[1].SimGrip = .2f;
             yield return .05f;
-            t.Check(p.HeldBall == ball && p.HeldHand == HandSide.Left, "la gâchette libre ne vole ni ne lâche la balle");
-            rig.Hands[0].SimTrigger = 0;
+            t.Check(p.HeldBall == ball && p.HeldHand == HandSide.Left, "la poignée libre ne vole ni ne lâche la balle");
+            rig.Hands[0].SimGrip = 0;
             yield return .15f;
             // Ouverture avant le pic de vitesse, petit geste vers l'avant au dernier instant.
-            rig.Hands[0].SimGrip = .8f;
+            rig.Hands[0].SimTrigger = .8f;
             rig.Controllers[0].Position += Vector3.Forward * .012f;
             yield return null;
-            rig.Hands[0].SimGrip = .1f;
+            rig.Hands[0].SimTrigger = .1f;
             rig.Controllers[0].Position += Vector3.Forward * .032f;
             yield return null;
             t.Check(ball.State == BallState.Flying && ball.Velocity.Dot(p.Gaze) > 1, "le mouvement à l'ouverture a produit un vrai tir");
@@ -342,7 +342,7 @@ public sealed class HomeMotionTest : IAreneTest
 public sealed class HeldBallControls : IAreneTest
 {
     public string Suite => "vr2";
-    public string Name => "tir_direct_sans_serrer_au_service";
+    public string Name => "service_index_uniquement_deux_cotes";
     public IEnumerable Run(TestContext t)
     {
         bool old = Main.Salon, physical = ShowcaseSettings.Physical;
@@ -362,21 +362,31 @@ public sealed class HeldBallControls : IAreneTest
             var q = t.AddPlayer(Team.Bleu,p.HeadPos + p.Gaze*6f - Vector3.Up*1.66f);
             var first = CT.Hold(t,p);
             yield return .15f;
-            t.Check(p.LockTarget == q && driver.TriggerReady, "service en main ouverte et visée disponible");
-            rig.Hands[1].SimTrigger = 1;
+            t.Check(p.LockTarget == q && !p.Grab[1], "service en main ouverte et visée disponible");
+            rig.Hands[1].SimGrip = 1;
             yield return .05f;
-            t.Check(first.State == BallState.Flying && first.Target == q && count == 1, "une pression tire sans geste");
-            rig.Hands[1].SimTrigger = 0;
+            t.Check(first.State==BallState.Held && count==0 && !p.Grab[1],"le majeur ne tire pas au service");
+            rig.Hands[1].SimTrigger=1;
+            yield return .12f;
+            rig.Hands[1].SimTrigger=0;
+            yield return .04f;
+            t.Check(first.State==BallState.Flying && first.Target==q && count==1,"index droit même avec la poignée serrée");
+            rig.Hands[1].SimGrip = 0;
             yield return .05f;
             t.Check(count == 1, "pas de deuxième tir au relâchement");
             var second = CT.Hold(t,p,HandSide.Left);
             yield return .14f;
-            rig.Hands[1].SimTrigger = 1;
+            rig.Hands[1].SimGrip = 1;
             yield return .04f;
-            t.Check(p.HeldBall == second, "la gâchette libre ne tire pas");
-            rig.Hands[0].SimTrigger = 1;
+            t.Check(p.HeldBall == second, "la poignée libre ne tire pas");
+            rig.Hands[0].SimGrip = 1;
             yield return .04f;
-            t.Check(p.HeldBall == null && count == 2, "le tir direct fonctionne à gauche");
+            t.Check(p.HeldBall==second && count==1 && !p.Grab[0],"deux poignées, balle en main");
+            rig.Hands[0].SimTrigger=1;
+            yield return .12f;
+            rig.Hands[0].SimTrigger=0;
+            yield return .04f;
+            t.Check(p.HeldBall==null && count==2,"index gauche");
         }
         finally { Main.Salon = old; ShowcaseSettings.Physical = physical; }
     }
@@ -399,40 +409,43 @@ public sealed class IndependentHandsTest : IAreneTest
             rig.Camera.Position = new(0,1.65f,0);
             rig.Controllers[0].Position = new(-.3f,1.28f,-.3f);
             rig.Controllers[1].Position = new(.3f,1.28f,-.3f);
-            rig.Hands[0].SimTrigger = 1;
-            rig.Hands[1].SimTrigger = 1;
+            rig.Hands[0].SimGrip = 1;
             rig.Hands[1].SimGrip = 1;
+            rig.Hands[1].SimTrigger = 1;
             yield return .04f;
             var target = t.AddPlayer(Team.Bleu,p.HeadPos+p.Gaze*6f-Vector3.Up*1.65f);
             var b = CT.Hold(t,p);
             driver.Resume();
             yield return .22f;
-            t.Check(p.HeldBall == b && !driver.TriggerReady, "aucun tir spontané après une reprise doigts fermés");
-            rig.Hands[1].SimTrigger = 0;
-            yield return .06f;
-            t.Check(p.HeldBall == b && driver.TriggerReady, "ouvrir l'index en gardant la poignée conserve la balle");
+            t.Check(p.HeldBall == b && p.Grab[1], "aucun tir spontané après une reprise doigts fermés");
             rig.Hands[1].SimGrip = 0;
             yield return .06f;
+            t.Check(p.HeldBall == b && p.Grab[1], "ouvrir le majeur en gardant l'index conserve la balle");
+            rig.Hands[1].SimTrigger = 0;
+            yield return .06f;
             t.Check(b.State == BallState.Flying && b.Target == target, "l'ouverture avec verrou suffit même si l'autre main reste serrée");
-            rig.Hands[1].SimGrip = 1;
             rig.Hands[1].SimTrigger = 1;
+            rig.Hands[1].SimGrip = 1;
             var next = CT.Hold(t,p);
             yield return .24f;
-            t.Check(p.HeldBall == next && !driver.TriggerReady, "prise à deux doigts sans relâcher immédiatement");
-            rig.Hands[1].SimTrigger = 0;
+            t.Check(p.HeldBall == next && p.Grab[1], "prise à deux doigts sans relâcher immédiatement");
+            rig.Hands[1].SimGrip = 0;
             yield return .04f;
-            rig.Hands[1].SimTrigger = 1;
+            rig.Hands[1].SimGrip = 1;
             yield return .04f;
-            t.Check(next.State == BallState.Flying, "nouvelle pression après le catch");
+            t.Check(p.HeldBall==next,"la poignée ne lance pas non plus après un catch");
+            rig.Hands[1].SimTrigger=0;
+            yield return .05f;
+            t.Check(next.State==BallState.Flying,"la gâchette haute commande le renvoi");
         }
         finally { Main.Salon = old; ShowcaseSettings.Physical = physical; }
     }
 }
 
-public sealed class ReleaseWithIndexOnly : IAreneTest
+public sealed class GripCannotRelease : IAreneTest
 {
     public string Suite => "vr2";
-    public string Name => "reception_index_ouverture_verrouillee";
+    public string Name => "majeur_ne_declenche_pas_de_tir";
     public IEnumerable Run(TestContext t)
     {
         bool old = Main.Salon, physical = ShowcaseSettings.Physical;
@@ -447,14 +460,14 @@ public sealed class ReleaseWithIndexOnly : IAreneTest
             rig.Controllers[1].Position = new(.26f,1.32f,-.2f);
             yield return .06f;
             var target = t.AddPlayer(Team.Bleu,p.HeadPos + p.Gaze*6f - Vector3.Up*1.66f);
-            rig.Hands[1].SimTrigger = 1;
+            rig.Hands[1].SimGrip = 1;
             yield return .06f;
             var ball = CT.Hold(t,p);
             yield return .3f;
-            t.Check(p.HeldBall == ball && p.LockTarget == target, "l’index de réception ne tire pas à la prise");
-            rig.Hands[1].SimTrigger = 0;
+            t.Check(p.HeldBall == ball && p.LockTarget == target, "le majeur n'ouvre pas le tir à la prise");
+            rig.Hands[1].SimGrip = 0;
             yield return .05f;
-            t.Check(ball.State == BallState.Flying && ball.Target == target, "ouvrir l’index seul tire sur la cible");
+            t.Check(ball.State==BallState.Held && !p.Grab[1] && p.HeldBall==ball,"ouvrir le majeur seul garde la balle");
         }
         finally { Main.Salon = old; ShowcaseSettings.Physical = physical; }
     }

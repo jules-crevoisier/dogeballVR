@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1,maximum-scale=1">
+<title>Dogeball VR • Les arènes</title>
+<style>
+@font-face{font-family:Anton;src:url(data:font/ttf;base64,ANTON_DATA)}
+*{box-sizing:border-box}body{margin:0;background:#101721;color:#fff;font:15px/1.35 "Segoe UI",sans-serif;overflow:hidden;user-select:none;display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:100dvh;--accent:#ff8449}
+header,footer,.row,.tabs,button,nav,.tools{display:flex;align-items:center}
+header,footer{padding:0 2.4vw;justify-content:space-between;gap:14px;background:#101721;position:relative;z-index:5}
+header{height:68px;border-bottom:1px solid #ffffff21}
+.logo{white-space:nowrap;font:22px Anton;letter-spacing:.45px;gap:9px}.logo i{font-style:normal;color:var(--accent);margin-left:-5px}.logo svg{width:26px;height:26px;fill:var(--accent)}
+button{color:inherit;background:transparent;gap:8px;justify-content:center;cursor:pointer;font:600 14px/1.1 'Segoe UI',sans-serif;white-space:nowrap;border:0;border-radius:7px;min-height:40px;padding:0 16px;transition:background .15s,opacity .2s}
+button:hover{background:#ffffff1a}button:focus-visible{outline:2px solid #fdcd8a;outline-offset:3px}button:disabled{opacity:.42;cursor:default}
+button svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.tabs{gap:3px;height:100%}.tabs button{border-radius:0;height:100%;border-bottom:3px solid transparent;text-transform:uppercase;letter-spacing:.6px;color:#b9c9d6;font-size:13px;font-weight:700}
+.tabs button small{font:14px Anton;color:#8296ab}.tabs button[aria-pressed=true]{color:white;border-color:var(--accent);background:#ffffff09}.tabs button[aria-pressed=true] small{color:var(--accent)}
+.tools{gap:5px}.tools button{padding:0;width:42px}
+main{position:relative;isolation:isolate;overflow:hidden;background:#152034}
+#stage,canvas,#wipe,.shade,#fallback{position:absolute;inset:0;width:100%;height:100%}canvas{display:block;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+.shade{pointer-events:none;background:linear-gradient(0deg,#060d19eb 0,rgba(8,19,30,.56) 10%,transparent 34%),linear-gradient(30deg,#0d182d52,transparent 40%)}
+#intro{position:absolute;left:3.3vw;bottom:3.5%;pointer-events:none;width:min(56%,720px);text-shadow:0 2px 9px #0f172a95}
+h1{font:clamp(41px,5vw,81px)/1.07 Anton,sans-serif;letter-spacing:1.8px;text-transform:uppercase;margin:8px 0 7px}
+p{margin:0}#pitch{font-weight:550;font-size:clamp(14px,1.22vw,18px);max-width:620px;text-wrap:pretty}
+#eyebrow{font-size:12px;letter-spacing:2px;font-weight:800;text-transform:uppercase;color:#fff;gap:8px}#eyebrow:before{content:'';background:var(--accent);width:29px;height:4px;box-shadow:0 2px 3px #16223766}
+#actions{position:absolute;bottom:4.5%;right:3.3vw;gap:10px}
+#actions button,.primary{height:48px;box-shadow:0 6px 21px #02112636;padding:0 20px;font-size:15px;font-weight:700}
+#shot,#pins{background:#0b1525c9;border:1px solid #ffffff55;backdrop-filter:blur(8px)}
+#shot:hover,#pins:hover{background:#182c3f}.primary{color:#0a1a2a;background:#ff985c}.primary:hover{background:#ffbc83}
+#pins{position:absolute;right:2.4vw;top:18px;border-radius:22px;font-size:13px}#pins[aria-pressed=true]{background:#e8fffe;color:#13364a}
+#hot{position:absolute;inset:0;pointer-events:none}
+.jump{pointer-events:auto;position:absolute;transform:translate(-50%,calc(-100% - 12px));background:#0f2734ed;box-shadow:0 3px 14px #0006;border:1px solid #efffff80;color:white;font-size:13px;min-height:34px;border-radius:20px;padding:3px 12px}
+.jump:hover{background:#085a68}.jump:after{content:'';position:absolute;width:3px;background:#fff9;top:100%;height:12px;left:50%}
+.jump b{color:#7dfff8}.jump.warm b{color:#ffb573}
+footer{padding-block:12px;border-top:1px solid #ffffff24;min-height:74px}
+nav{gap:5px;max-width:78vw;overflow:auto;scrollbar-width:thin}nav button{color:#c3d0db;background:#ffffff06;padding-inline:14px}nav button[aria-pressed=true]{color:#10202e;background:#f4f6f7}
+#hint{white-space:nowrap;font-size:13px;color:#bacbdb}#hint b{font-weight:600;color:white}
+#position{position:absolute;left:2.4vw;top:20px;padding:7px 12px;background:#0b1525bf;font-size:13px;border-radius:22px;color:#eef6ff;font-weight:600;pointer-events:none}
+#position:before{display:inline-block;content:'';width:8px;height:8px;background:var(--accent);margin-right:8px;border-radius:50%}
+#wipe{background:#081422;opacity:0;pointer-events:none;transition:opacity .15s;z-index:4}
+#challenge{position:absolute;bottom:4%;left:50%;transform:translateX(-50%);flex-direction:column;gap:8px;width:min(95%,540px);padding:16px;background:#071528dd;border-radius:12px;text-align:center;backdrop-filter:blur(10px)}
+#strike{min-width:216px;touch-action:none}#meter{width:100%;height:6px;border-radius:5px;background:linear-gradient(90deg,#f3f5ff38 0 69%,#4fe0ca 69%);position:relative;margin:6px 0}
+#meter i{position:absolute;top:-4px;left:0;width:5px;height:14px;background:white;border-radius:2px}
+#challenge h2{margin:0;font:28px/1.2 Anton;letter-spacing:1px}#challenge .row{gap:10px}#challenge p{font-size:14px}
+#fallback{object-fit:cover}#loading{position:absolute;top:40%;left:50%;transform:translateX(-50%);padding:14px 22px;background:#071528c9;border-radius:10px;font-weight:650}
+[hidden],.playing #actions,.playing #intro,.playing #pins,.playing #hot,.playing #position,.clean header,.clean footer,.clean main>:not(#stage):not(#fallback){display:none!important}.clean{grid-template-rows:1fr}
+@media(max-width:1000px){#hint{display:none}nav{max-width:100%;margin-inline:auto}.tabs button{padding:0 10px}.tabs small{display:none}#actions{gap:6px}#actions button{padding:0 12px;font-size:14px}.logo{font-size:18px}}
+@media(max-width:780px){header{flex-wrap:wrap;height:auto;gap:0;padding:4px 3vw 0}.tabs{order:3;justify-content:space-between;width:100%;height:42px}.tabs button{font-size:11px;padding:0 6px;letter-spacing:0}footer{min-height:58px;padding-block:6px}#intro{bottom:82px;width:92%}#actions{bottom:20px;left:3.3vw}#actions button{height:44px}#eyebrow{font-size:10px}#pitch{font-size:14px;max-width:510px}#position,#pins{font-size:11px;top:9px;min-height:32px}#position{max-width:54%}#title{font-size:38px}#controls button{font-size:13px;padding:0 9px}.shade{background:linear-gradient(0deg,#061321fa,transparent 55%)}}
+@media(max-height:570px){header{height:45px;padding:0 10px;flex-wrap:nowrap}.tabs{order:0;width:auto}.logo{font-size:15px}#pitch,#eyebrow,.tabs small{display:none}footer{min-height:50px;padding:4px 8px}#intro{bottom:14px;left:16px;width:45%}#title{font-size:30px}#actions{left:auto;bottom:12px}#actions button{min-height:35px;height:36px;font-size:12px}#challenge{padding:8px;gap:2px}#challenge h2{font-size:20px}}
+#return{position:absolute;left:2.4vw;top:66px;background:#082137de;border:1px solid #fff8;border-radius:22px}.playing #return,.watching #intro,body:has(#pins[aria-pressed=true]) #intro{display:none!important}.watching .shade{opacity:.5}#challenge{padding:10px 15px;gap:6px;bottom:2.5%}
+@media(min-width:1001px) and (max-width:1220px){#hint{display:none}nav{max-width:100%}}
+
+body{grid-template-columns:minmax(0,1fr)}main,header,footer,.tabs,nav{min-width:0}#persp{position:absolute;top:15px;right:2vw;background:#09172bda;border:1px solid #fff4;border-radius:22px}
+#controls button{padding-inline:11px;font-size:13px}.closeup #intro{display:none}.closeup .shade{opacity:.5}
+@media(min-width:1000px) and (max-width:1360px){#hint{display:none}nav{max-width:100%}}
+@media(max-width:780px){#challenge h2{font-size:22px}#challenge p{font-size:13px}#strike{min-width:150px}#actions button{padding:0 10px;font-size:13px}#shot{max-width:55vw}#controls button{font-size:13px}}
+@media(min-width:950px){.closeup #challenge{left:2.5vw;transform:none;width:min(37vw,435px)}}
+@media(max-width:949px) and (min-height:570px){#challenge{padding:10px;gap:4px}#challenge h2{font-size:21px}#challenge p{font-size:13px}#challenge button{height:42px}}
+@media(max-width:370px){.tabs button{padding-inline:3px;font-size:10px}#actions{gap:4px}#actions button{font-size:12px;padding:0 7px}}
+#comparer{width:auto;padding:0 12px;color:#dfe9ef;font-size:13px;border:1px solid #bec9db4d;border-radius:20px;min-height:34px}
+#comparer[aria-pressed=true]{color:#10202e;background:#f4f6f7}
+@media(max-width:940px){.logo{font-size:15px}.tabs button{padding-inline:6px}.tools{gap:0}.tools button{width:35px}#comparer{padding:0 8px;font-size:12px}}
+</style></head>
+<body><header><div class="logo row"><svg viewBox="0 0 30 30"><path d="M3 5h14l-5 5H0zM1 13h8l-5 5H0zM24 5q8 6 3 15-3 6-12 6H2L22 5zm-3 8-7 7h3q5-1 4-7z" fill-rule="evenodd"/></svg>DOGEBALL <i>VR</i></div>
+<div class="tabs" aria-label="Arènes"><button data-id="corniche"><small>01</small> La Corniche</button><button data-id="minuit"><small>02</small> Minuit Express</button><button data-id="barrage"><small>03</small> Le Barrage</button></div>
+<div class="tools"><button id="audio" aria-label="Activer les sons" title="Activer les sons" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9Z"/><path id="vol" d="M17 10l5 5m0-5-5 5"/></svg></button><button id="expand" aria-label="Plein écran" title="Plein écran"><svg viewBox="0 0 24 24"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></svg></button></div></header>
+<main><div id="stage"></div><img id="fallback" hidden alt="Aperçu de la carte"/><div class="shade"></div>
+<div id="position"></div><button id="pins" aria-pressed="false"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="17" rx="9" ry="3"/><path d="M12 14V3m-4 5 4-5 4 5"/></svg>Téléporteurs</button>
+<button id="return" hidden>Redescendre</button><div id="hot" hidden></div>
+<div id="intro"><div class="row" id="eyebrow"></div><h1 id="title"></h1><p id="pitch"></p></div>
+<div class="row" id="actions"><button id="shot"><svg viewBox="0 0 24 24"><path d="M5 4l15 8-15 8z" fill="currentColor"/></svg><span>Voir le tir</span></button><button id="play" class="primary">Défi relance <svg viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></button></div>
+<button id="persp" hidden>Vue du dessus</button><div id="challenge" hidden class="row"><h2></h2><p></p><div id="meter"><i></i></div><div class="row"><button id="strike" class="primary">Prêt</button><button id="exit">Quitter</button></div></div>
+<div id="loading">Préparation du terrain…</div><div id="wipe"></div></main>
+<footer><nav id="controls" aria-label="Points de vue"></nav><div id="hint"><b>Glisser</b> pour tourner &nbsp; · &nbsp; <b>Molette</b> pour zoomer</div></footer>
+<script id="data" type="application/json">DATA_JSON</script>
+<script>APP_JS</script>
+</body></html>

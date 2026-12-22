@@ -15,10 +15,14 @@ public partial class VrHand : Node3D
     public bool Left => Side == HandSide.Left;
     /// <summary>La manette suivie (null en test).</summary>
     public XRController3D? Controller;
+    internal XRController3D? PalmReference, GripReference;
+    internal string PoseSource { get; private set; } = "aim";
+
     /// <summary>Le XROrigin3D parent (repère des vitesses brutes de la pose).</summary>
     public XROrigin3D? Origin;
     /// <summary>Vrai en test ou sans casque : entrées simulées (SimGrip/SimTrigger), vitesses déduites des positions.</summary>
     public bool Simulated;
+    public bool SimTracked = true;
     public float SimGrip, SimTrigger;
     /// <summary>Fixé par le pilote : le gameplay tient une balle dans cette main.</summary>
     public bool Holding;
@@ -27,7 +31,7 @@ public partial class VrHand : Node3D
     /// <summary>Lâcher détecté : main, vitesse de départ (m/s, repère carte), rotation donnée au ballon (rad/s).</summary>
     public event Action<HandSide, Vector3, Vector3>? Released;
 
-    /// <summary>Main fermée (poignée ou gâchette, avec hystérésis).</summary>
+    /// <summary>Seule la gâchette haute sous l’index commande la prise et le lâcher.</summary>
     public bool Closed { get; private set; }
     public float GripValue { get; private set; }
     public float TriggerValue { get; private set; }
@@ -62,10 +66,19 @@ public partial class VrHand : Node3D
     Vector3 lastHp, lastPlaneNormal;
     Basis lastHb = Basis.Identity;
     double lastHpAt = -10, regainedAt = -10, lostAt = -10;
-    bool trackingLost, byTrigger;
-    float rearmGrip, rearmTrigger, currentHold;
+    bool trackingLost;
+    float rearmTrigger, currentHold;
 
     Node3D? model;
+    FirstPersonGlove? worn;
+    internal void FitSleeve(AvatarBody body)
+    {
+        if(worn==null || !Tracked) return;
+        worn.Fit(body);
+    }
+
+    // L'attache au contrôleur est constante. Seuls les doigts se ferment.
+    internal static Vector3 ContactOffset(bool left) => left ? HoldOffsetLeft : Mirror(HoldOffsetLeft);
     AnimationTree? tree;
     MeshInstance3D? sleeve;
     StandardMaterial3D gloveMat = null!;
@@ -74,7 +87,7 @@ public partial class VrHand : Node3D
     float holdShown, gripShown, triggerShown;
 
     /// <summary>Centre de la balle tenue, repère carte.</summary>
-    public Vector3 HoldPoint => GlobalTransform * (Left ? HoldOffsetLeft : Mirror(HoldOffsetLeft));
+    public Vector3 HoldPoint => GlobalTransform * ContactOffset(Left);
     static Vector3 Mirror(Vector3 v) => new(-v.X, v.Y, v.Z);
 
     public override void _Ready()
@@ -85,6 +98,15 @@ public partial class VrHand : Node3D
 
     void BuildModel()
     {
+        if (Arena.Current?.Station == true || Main.VrActive)
+        {
+            var glove = new FirstPersonGlove(this, Left, Team.Orange);
+            worn = glove;
+            model = glove.Model;
+            model.Name = "Gant";
+            glove.Mount(new Transform3D(Basis.Identity,ContactOffset(Left)));
+            return;
+        }
         var scene = GD.Load<PackedScene>($"res://assets/hands/model/hand_{(Left ? "l" : "r")}.gltf");
         if (scene == null) return;
         model = scene.Instantiate<Node3D>();
@@ -127,7 +149,11 @@ public partial class VrHand : Node3D
     }
 
     /// <summary>Couleur d'équipe du liseré de manchette.</summary>
-    public void SetTeamColor(Color c) => sleeveMat?.SetShaderParameter("lisere", c);
+    public void SetTeamColor(Color c)
+    {
+        sleeveMat?.SetShaderParameter("lisere", c);
+        worn?.SetTeam(c.R > c.B ? Team.Orange : Team.Bleu);
+    }
 
     /// <summary>Contour lumineux pendant <paramref name="seconds"/> (main à moins de 0,15 m d'un décor).</summary>
     public void GlowNear(float seconds) => nearGlow = Mathf.Max(nearGlow, seconds);
@@ -136,8 +162,60 @@ public partial class VrHand : Node3D
     public void SetGreyed(bool grey)
     {
         Greyed = grey;
+        worn?.SetGreyed(grey);
         if (gloveMat != null) gloveMat.AlbedoColor = grey ? new Color(0.33f, 0.34f, 0.36f) : new Color(0.93f, 0.94f, 0.97f);
         if (sleeveMat != null) sleeveMat.SetShaderParameter("couleur", grey ? new Color(0.2f, 0.2f, 0.22f) : new Color(0.075f, 0.08f, 0.09f));
+    }
+
+    // Le centre du capteur et le point de contact de la balle ne sont pas
+    // confondus. La position des doigts reste indépendante des boutons.
+    internal static Transform3D FromPalm(Transform3D palm, int sign)
+    {
+        // La surface de la paume est à 55 mm du pli du poignet sur le gant.
+        var contact=new Vector3(-sign*Tuning.C.Throw.BallRadius,0,Tuning.C.Throw.HoldForward-.022f);
+        return new(palm.Basis,palm*contact);
+    }
+
+    internal static Transform3D PalmFromGrip(Transform3D grip, Transform3D aim, int sign)
+    {
+        // Certains runtimes ne donnent que la prise. Son axe X définit le
+        // plan de la paume. Le rayon projeté dans ce plan donne l'index.
+        var x=grip.Basis.X.Normalized();
+        var z=aim.Basis.Z.Slide(x);
+        if (z.LengthSquared()<.12f) z=-grip.Basis.Y;
+        z=z.Normalized();
+        var frame=new Basis(x,z.Cross(x).Normalized(),z);
+        return new Transform3D(frame,grip.Origin+x*(sign*.019f));
+    }
+
+    void LocatePalm()
+    {
+        if (Controller==null || worn==null || Simulated) return;
+        var aim=Controller.Transform;
+        int sign=Left?-1:1;
+        string source;
+        Transform3D palm;
+        if (PalmReference?.GetHasTrackingData()==true)
+        {
+            palm=PalmReference.Transform;
+            source="palm";
+        }
+        else if (GripReference?.GetHasTrackingData()==true)
+        {
+            palm=PalmFromGrip(GripReference.Transform,aim,sign);
+            source="grip";
+        }
+        else return; // conserver le dernier montage rigide en cas de perte brève
+        if (!palm.IsFinite() || palm.Origin.DistanceSquaredTo(aim.Origin)>.095f ||
+            Mathf.Abs(palm.Basis.Determinant()-1)>.02f) return;
+        var contact=FromPalm(palm,sign);
+        Transform=aim.AffineInverse()*contact.TranslatedLocal(-ContactOffset(Left));
+        if (source!=PoseSource)
+        {
+            PoseSource=source;
+            ResetMotion();
+            GD.Print("[Gant] ",Side," ",source);
+        }
     }
 
     /// <summary>Un pas de jeu : lit les entrées, tient la machine fermée/ouverte, note le mouvement, détecte le lâcher.</summary>
@@ -145,36 +223,33 @@ public partial class VrHand : Node3D
     {
         ReadInput(out float grip, out float trigger);
         GripValue = grip; TriggerValue = trigger;
-        bool tracked = Simulated || Controller == null || Controller.GetHasTrackingData();
+        bool tracked = Simulated ? SimTracked : Controller == null || Controller.GetHasTrackingData();
         if (!tracked) { if (!trackingLost) lostAt = now; trackingLost = true; }
         else if (trackingLost) { trackingLost = false; regainedAt = now; }
         Tracked = tracked;
+        if (tracked) LocatePalm();
         if (model != null) model.Visible = tracked || Holding;
 
         var c = Tuning.C.Vr;
-        float squeeze = Mathf.Max(grip, trigger);
         bool was = Closed;
-        rearmGrip = Mathf.Min(rearmGrip, grip);
         rearmTrigger = Mathf.Min(rearmTrigger, trigger);
-        bool gripCloses = grip >= Mathf.Max(c.GrabOn, rearmGrip + 0.15f);
-        bool triggerCloses = trigger >= Mathf.Max(c.GrabOn, rearmTrigger + 0.15f);
-        if (!Closed && (gripCloses || triggerCloses))
+        bool indexCloses = trigger >= Mathf.Max(c.GrabOn, rearmTrigger + 0.15f);
+        currentHold=trigger;
+        if (!Closed && indexCloses)
         {
-            Closed = true; byTrigger = !gripCloses; squeezeN = 0;
+            Closed = true;
+            squeezeN = 0;
         }
         else if (Closed)
         {
-            if (byTrigger && grip >= c.GrabOn) { byTrigger = false; squeezeN = 0; }
-            float hold = byTrigger ? trigger : grip;
-            currentHold = hold;
+            float hold=trigger;
             squeezeT[squeezeHead] = now; squeezeV[squeezeHead] = hold;
             squeezeHead = (squeezeHead + 1) % squeezeT.Length; squeezeN = Mathf.Min(squeezeN + 1, squeezeT.Length);
             if (hold <= c.GrabOff || ReleaseByDrop(now, hold))
             {
-                Closed = false; rearmGrip = grip; rearmTrigger = trigger;
+                Closed = false; rearmTrigger = trigger;
             }
         }
-        else currentHold = squeeze;
 
         if (tracked) RecordMotion(now);
         if (was && !Closed && Holding) OnOpen(now);
@@ -193,10 +268,16 @@ public partial class VrHand : Node3D
         if (nearGlow > 0f) nearGlow -= dt;
         gloveMat.EmissionEnabled = nearGlow > 0f;
         if (nearGlow > 0f) { gloveMat.Emission = new Color(0.25f, 0.9f, 1f); gloveMat.EmissionEnergyMultiplier = 1.4f; }
-        if (tree == null) return;
         float k = Mathf.Min(1f, dt * 20f);
         gripShown = Mathf.Lerp(gripShown, grip, k);
         triggerShown = Mathf.Lerp(triggerShown, trigger, k);
+        if (worn != null)
+        {
+            holdShown = Holding ? 1f : Mathf.MoveToward(holdShown, 0f, dt*10.5f);
+            worn.Curl(holdShown,gripShown,triggerShown,Mathf.Clamp(nearGlow*9f,0f,1f));
+            return;
+        }
+        if (tree == null) return;
         holdShown = Mathf.Lerp(holdShown, Holding ? Tuning.C.Vr.HoldClosure : 0f, k);
         tree.Set(ParamGrip, gripShown);
         tree.Set(ParamTrigger, triggerShown);
@@ -219,7 +300,10 @@ public partial class VrHand : Node3D
             max = Mathf.Max(max, squeezeV[i]);
             if (age <= 0.05) { before = squeezeV[i]; beforeT = squeezeT[i]; }
         }
-        if (hold >= max * (1f - c.ReleaseDrop)) return false;
+        // Une détente partielle en armant ne doit pas éjecter la balle.
+        // Ne pas anticiper si la gâchette est encore enfoncée à plus de 50 %.
+        float releaseLimit=Mathf.Min(.5f,c.GrabOn);
+        if (hold>releaseLimit || hold >= max*(1f-c.ReleaseDrop)) return false;
         double span = now - beforeT;
         if (span <= 1e-4 || (hold - before) / span > -3.0) return false;
         var v = Vector3.Zero;
@@ -228,7 +312,7 @@ public partial class VrHand : Node3D
         if (cnt > 0) v /= cnt;
         if (v.Length() < 1.5f) return false;
         var flat = new Vector3(Gaze.X, 0, Gaze.Z);
-        return v.Dot(flat) > 0f || v.Length() > 3f;
+        return v.Dot(flat)>.25f;
     }
 
     void OnOpen(double now)
@@ -394,7 +478,7 @@ public partial class VrHand : Node3D
     }
 
     /// <summary>
-    /// Image où la pression de la poignée a commencé à chuter avant le lâcher : la dernière image (dans les 250 ms) où elle
+    /// Image où la pression de la gâchette a commencé à chuter avant le lâcher : la dernière image (dans les 250 ms) où elle
     /// était encore à moins de 0,05 de son maximum. −1 si rien.
     /// </summary>
     public static int OpeningIndex(double[] t, float[] hold, int head, int count, double now)

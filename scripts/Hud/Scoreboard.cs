@@ -3,8 +3,8 @@ using Godot;
 namespace EvaArene;
 
 /// <summary>
-/// Tableau des scores géant au nord de l'arène (x=0, z≈−7, y≈4, 4×2 m, lisible de 15 m) : manches gagnées par équipe,
-/// chrono de manche, numéro de manche, KO et attrapes de la manche. Police d'affiche épaisse (Anton, OFL).
+/// Tableau physique de l'arène. Le titre reste ancré dans la salle.
+/// Les couleurs, les équipes et le chrono reprennent la régie et le casque.
 /// </summary>
 public partial class Scoreboard : Node3D
 {
@@ -22,29 +22,29 @@ public partial class Scoreboard : Node3D
 
     public override void _Ready()
     {
-        Position = new Vector3(0f, 4f, -7f);
+        // L'axe de la verrière reste dégagé devant l'horloge de la Halle.
+        Position = Arena.Current?.Station == true ? new Vector3(0, 4.65f, 7.65f) : new Vector3(0, 4, -7);
+        if (Arena.Current?.Station == true) Rotation = new Vector3(0, Mathf.Pi, 0);
         Visible=Arena.Current?.Visible ?? true;
-        AddChild(new MeshInstance3D { Name = "Panneau", Mesh = new QuadMesh { Size = new Vector2(4.4f, 2.2f) }, MaterialOverride = FxKit.Flat(new Color(0.028f, 0.055f, 0.093f)), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
-        for (int i = 0; i < 2; i++)
+        // La vitre passe derrière les montants de la grande horloge.
+        ArenaUi.Plate(this,new(4.59f,2.29f),Vector3.Zero,ArenaUi.Milk,6,-9);
+        ArenaUi.Rule(this,new(0,.634f,.01f),4.2f,ScoreRail.Line,-4,.016f);
+        ArenaUi.Rule(this,new(0,-.606f,.01f),4.2f,ScoreRail.Line,-4,.016f);
+        for (int i=0;i<2;i++)
         {
-            var team = (Team)i;
-            float sx = i == 0 ? -2.14f : 2.14f;
-            AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(0.12f, 2f) }, Position = new Vector3(sx, 0, 0.01f), MaterialOverride = FxKit.Flat(TeamColors.Of(team)), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
-            Names[i] = Put(TeamColors.Name(team), TeamColors.Of(team), 64, 0.0038f, new Vector3(i == 0 ? -1.62f : 1.62f, 0.5f, 0.02f));
-            Wins[i] = Put("0", TeamColors.Of(team), 120, 0.0075f, new Vector3(i == 0 ? -1.62f : 1.62f, -0.15f, 0.02f));
+            int side=i==0?-1:1;
+            float x=side*1.46f;
+            var group=(Team)i;
+            var bar=ArenaUi.Plate(this,new(.938f,.091f),new(side*2.05f,.02f,.012f),ScoreRail.Tint(group),1,-2);
+            bar.Rotation=new(0,0,Mathf.Pi*.5f);
+            Names[i]=ArenaUi.Text(this,ScoreRail.ClubName(group),new(x,.361f,.021f),.271f,ArenaUi.Carbon,true);
+            Wins[i]=ArenaUi.Text(this,"0",new(x,-.177f,.025f),.689f,ArenaUi.Carbon,true);
         }
-        Title = Put(Arena.Current?.Station==true?"H A L L E    /    1 0":"DOGEBALL VR", new Color("aed3ed"), 64, 0.00287f, new Vector3(0, 0.88f, 0.02f));
-        RoundLabel = Put("MANCHE 1", FxKit.Lime, 64, 0.0031f, new Vector3(0, 0.54f, 0.02f));
-        TimeLabel = Put("2:00", Colors.White, 96, 0.0079f, new Vector3(0, -0.07f, 0.02f));
-        InfoLabel = Put("", FxKit.Neutral, 64, 0.0026f, new Vector3(0, -0.8f, 0.02f));
-    }
-
-    Label3D Put(string text, Color c, int size, float px, Vector3 pos)
-    {
-        var l = FxKit.MakeLabel(text, c, size, px, 16);
-        l.Position = pos;
-        AddChild(l);
-        return l;
+        string venue=Arena.Current is { Station:true } venueArena ? "Troyes   ·   "+venueArena.Layout.Name : "Dogeball VR";
+        Title=ArenaUi.Text(this,venue,new(0,.859f,.021f),.203f,ArenaUi.Slate,true);
+        RoundLabel=ArenaUi.Text(this,"Manche 1",new(0,.361f,.02f),.24f,ArenaUi.Slate);
+        TimeLabel=ArenaUi.Text(this,"2:00",new(0,-.177f,.02f),.584f,ArenaUi.Carbon,true);
+        InfoLabel=ArenaUi.Text(this,"",new(0,-.838f,.02f),.197f,ArenaUi.Slate,true);
     }
 
     public override void _Process(double delta)
@@ -55,18 +55,20 @@ public partial class Scoreboard : Node3D
         next = now + 0.1;
         var m = MatchDirector.Current;
         if (m == null) { TimeLabel.Text = "--"; return; }
-        Wins[0].Text = m.RoundsWon[0].ToString();
-        Wins[1].Text = m.RoundsWon[1].ToString();
-        RoundLabel.Text = m.Round > 0 ? $"MANCHE {m.Round}" : "EN ATTENTE";
-        TimeLabel.Text = m.Phase switch
+        var readout=MatchReadout.Read(m);
+        Wins[0].Text = m.RoundKo[0].ToString();
+        Wins[1].Text = m.RoundKo[1].ToString();
+        RoundLabel.Text = ScoreRail.StageName(readout.Stage);
+        ArenaUi.Fit(RoundLabel,1.66f,.24f);
+        TimeLabel.Text = m.Hoops!=null ? "K.O." : m.Phase==MatchPhase.MatchEnd ? "Fin" : readout.Clock;
+        ArenaUi.Fit(TimeLabel,1.75f,.584f);
+        if(m.Practice)
         {
-            MatchPhase.Overtime => "PROLONGATION",
-            MatchPhase.Pause or MatchPhase.RoundEnd => "PAUSE",
-            MatchPhase.MatchEnd => "FIN",
-            MatchPhase.Playing => Clock(m.RoundTimeLeft),
-            _ => Clock(Tuning.C.Match.RoundSeconds),
-        };
-        TimeLabel.PixelSize=TimeLabel.Text.Length>5?.0026f:.0079f;
-        InfoLabel.Text = $"KO {m.RoundKo[0]}-{m.RoundKo[1]}   ATTRAPES {m.RoundCatches[0]}-{m.RoundCatches[1]}";
+            ArenaUi.Fit(Wins[0],.92f,.689f); ArenaUi.Fit(Wins[1],.92f,.689f);
+        }
+        InfoLabel.Text = m.Practice ? $"Réceptions   {m.RoundCatches[0]} – {m.RoundCatches[1]}" : $"Manches   {m.RoundsWon[0]} – {m.RoundsWon[1]}     ·     {Tuning.C.Match.KoToWinRound} K.O. pour gagner";
+        if(m.Hoops is { } hoops)
+            InfoLabel.Text=$"Paniers   {hoops.Total(Team.Orange)} – {hoops.Total(Team.Bleu)}    ·    "+InfoLabel.Text;
+        ArenaUi.Fit(InfoLabel,4.16f,.197f);
     }
 }

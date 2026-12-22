@@ -93,7 +93,7 @@ public static class Sight
     /// <summary>Vrai si rien de solide (couche Decor) ne coupe le segment a→b.</summary>
     public static bool Clear(Node3D from, Vector3 a, Vector3 b)
     {
-        if (Arena.Current != null && !Arena.Current.LineOfSight(a, b)) return false;
+        if (Arena.Current is { } arena && arena.IsInsideTree()) return arena.LineOfSight(a,b);
         if (!from.IsInsideTree()) return true;
         var space = from.GetWorld3D()?.DirectSpaceState;
         if (space == null) return true;

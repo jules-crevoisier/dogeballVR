@@ -1,19 +1,89 @@
-# Halle 10
+# Dogeball VR · Halle 10
 
-Cette halle de sport fictive de Troyes reprend la structure d'une gare à verrière. Les chiffres 01 et 02 identifient les camps. Le vert acide est réservé à la balle, à la sélection et aux consignes. Les vies restent au poignet. Le chrono et le score sont placés en périphérie de la vue et sur le tableau.
+L’accueil se joue dans la halle. Viser le ballon ou la plaque **Jouer** puis presser la gâchette. Sur PC, cliquer. La cible mène aux sept exercices, la caméra lance la tribune. Les curseurs ouvrent les réglages, l’écran ouvre la connexion à la salle. Les deux petites commandes affichent leur nom au survol.
 
-## Reconstruction
+## Jouer et vérifier sur PC
 
-Depuis la racine du dépôt avec Blender 4.3 et son module glTF actif, exécuter `blender --background --python tools/blender/halle/studio.py`. Le script peut aussi être lancé avec le module bpy 4.3.0 et NumPy sous Python 3.11. Le générateur remplace les exports dans `assets/models/halle`. Les fichiers .blend éditables vont dans `.scratch/Halle10` ou le dossier indiqué par la variable HALLE_SOURCE. Relancer ensuite l'import Godot et les tests.
+Lancer `Jouer-PC.cmd` à la racine du projet sous Windows. Le script utilise le SDK .NET et Godot 4.3 .NET installés sur le PC. Si Godot est ailleurs, lancer `tools\Jouer-PC.ps1 -Godot "D:\Godot\godot.exe"` en remplaçant le chemin. Le premier lancement compile le client et importe les modèles. Ajouter `-Importer` pour reconstruire les imports après une modification d’asset.
 
-- `piste` et `verriere` regroupent les surfaces opaques. Les six obstacles et les deux plots proviennent de `maps/halle10.json`. Les raccords et biseaux sont décoratifs. Les collisions restent des volumes simples.
-- Atelier est la salle d’entraînement indépendante. Pour la régénérer, lancer blender --background --python tools/blender/halle/practice.py.
-- balcon est une galerie circulaire d'accueil. Les deux athlètes y utilisent les mêmes squelettes qu'en match.
-- `impact` et `sprint` disposent chacun d'un squelette articulé et de protections rigides. Le jeu pilote tête, bras et jambes avec AvatarBody. Les mains visibles en première personne gardent leurs animations de prise existantes.
-- `flux`, `surcharge`, `module` et `garde` servent respectivement de balle, bombe, caisse et bouclier.
-- Les peintures sont stockées dans les couleurs des sommets. L'alpha signale les tubes lumineux. Le vert pur est remplacé par la couleur du camp sur la tenue. Dans `dalles.png`, R contient l'occlusion au sol, G les variations de surface et B l'usure des joints.
-- `halle.gdshader` calcule le liseré des armures, les reflets simplifiés et la brume de profondeur. Les ombres des poutres et les reflets des turbines sont simulés. Les appuis utilisent un dégradé planaire. Les panneaux du lobby et de pause ont leurs propres matériaux.
+| Action | PC | Quest |
+| --- | --- | --- |
+| Prendre et attraper | Maintenir le clic droit au contact | Serrer la poignée au contact |
+| Charger et lancer | Viser, maintenir puis relâcher le clic gauche | En mode geste, avancer la main et relâcher la poignée |
+| Parer | Espace | Main ouverte vers le ballon |
+| Passer à un partenaire | F | A sur la manette droite |
+| Changer de main | F pendant le sixième exercice | Serrer la seconde poignée et ouvrir la première |
+| Pause | P | Clic sur le stick gauche |
+| Retour à l’accueil | L en pause | Y en pause |
 
-## Vérification en jeu
+En match, une reprise verrouillée dans la seconde suivant la réception d’une passe garantit au moins le deuxième palier pour une balle normale. La jauge de reprise indique le temps restant.
 
-Les tests HalleGeometry et HalleAthletes vérifient les trajectoires, les postes et les mains. En complément, jouer une manche et vérifier la lecture du tableau, les tirs depuis les flancs et le confort au casque. Les performances PC ne mesurent pas celles du Quest.
+Le lanceur ouvre le client local. `Salle-LAN.cmd` lance séparément le PC de salle. Aucun branchement au casque n’est nécessaire pour le client local. Le menu VR conserve la main de pointage sélectionnée. L’accueil est ancré une fois à l’ouverture. Ses cibles physiques restent en place pendant l’animation.
+
+Pour rejouer les sept exercices sans raccourci, lancer `tools\Jouer-PC.ps1 -Verifier`. Le script envoie uniquement des événements clavier et souris à cette instance de Godot après avoir choisi l’entraînement. Il vérifie que les gestes sont validés et que la dernière passe rouvre le menu. Le lancer à la souris et les manettes simulées ne mesurent pas la latence du suivi physique dans un casque.
+
+## Construire les modèles dans Blender
+
+Les références sont dans `design/personnages/halle-10`. Le terrain de 15 × 8 m, les six abris et les départs restent définis par `maps/halle10.json`. Exécuter les commandes depuis la racine du dépôt. Utiliser Blender 4.3 avec glTF, ou Python 3.11 avec bpy 4.3 et NumPy.
+
+```powershell
+$work = Join-Path $env:TEMP "Halle10"
+$env:H10OUT = Join-Path $work "Modeles"
+$env:HALLE_SOURCE = Join-Path $work "Sources"
+New-Item -ItemType Directory -Force -Path $env:H10OUT,$env:HALLE_SOURCE | Out-Null
+foreach ($name in 'gare','practice','service','duo','flux','patine','atelier') {
+    blender --background --python-exit-code 1 --python "tools/blender/halle/$name.py"
+    if ($LASTEXITCODE) { throw $name }
+}
+```
+
+- `gare.py` produit la piste et la verrière. `practice.py` fabrique les quatre pistes d’exercice. `service.py` modélise le présentoir du ballon et les commandes émaillées.
+- `duo.py` assemble les tenues de `textile.py`, les chaussures et les gants de `equipement.py`. Le tissu est simulé dans Blender, puis pondéré sur le squelette. Les volumes, lacets, œillets et semelles ont des niveaux de détail distincts.
+- `flux.py` et `cadran.py` moulent le ballon de 18 cm. Les trois panneaux et le cadran communiquent la charge via `balle.gdshader`. La version de jeu a 3 702 triangles. L’exemplaire agrandi de l’accueil est décoratif.
+- `patine.py` prépare la matière. `atelier.py` réunit le terrain, les deux athlètes et le ballon dans `Halle10.blend`. La collection **Service** contient le présentoir avec sa grande balle. Elle est masquée pour dégager la caméra. Le marquage au sol et les indications animées sont appliqués par Godot.
+- `python tools/audio/gen_halle.py` produit la banque de sons de la halle.
+
+| Modèle de jeu | Triangles sur PC | Triangles sur Quest | Os |
+| --- | ---: | ---: | ---: |
+| Relais | 54 608 | 23 844 | 47 |
+| Sillage | 54 028 | 22 640 | 47 |
+| Gant seul, par main | 9 600 | 9 600 | 16 |
+
+Les deux squelettes du duo comprennent les 15 articulations de chaque main. `GlovePose` utilise le rayon du ballon pour régler les doigts. `FirstPersonGlove` suit la pose de la manette et laisse au jeu ses points de prise et ses collisions. `contact.gdshader` dessine trois arcs pour la réception et des traits divergents pour la parade. Son plan est créé à l’entrée en scène.
+
+## Vues et rotations
+
+Lancer `showroom.py` une fois par sujet. Sans `H10SPIN`, les fichiers de présentation sont enregistrés dans `H10OUT`. Avec `H10SPIN=72`, chaque série est enregistrée dans `Rotation/<sujet>` à côté du dossier des modèles.
+
+```powershell
+$env:H10SPIN = '0'
+foreach ($subject in 'duo','details','fleche','prise','paume') {
+    $env:H10VIEW = $subject
+    blender --background --python-exit-code 1 --python tools/blender/halle/showroom.py
+}
+$env:H10SPIN = '72'
+foreach ($subject in 'chaussure-r','chaussure-s','fleche','prise','paume','relais','sillage') {
+    $env:H10VIEW = $subject
+    blender --background --python-exit-code 1 --python tools/blender/halle/showroom.py
+}
+```
+
+## Vérifier dans le moteur
+
+Utiliser Godot 4.3 .NET dans le PATH. Choisir un dossier de capture hors du projet. Les prises dans `revue.gd` utilisent des poses composées et des caméras fixes. Avec `HALLE_LOD=mobile`, les joueurs de comparaison emploient les maillages Quest sur le PC. `manettes.gd` instancie deux contrôleurs simulés.
+
+```powershell
+dotnet build
+godot --headless --xr-mode off --import
+$env:HALLE_REVIEW = Join-Path $work "Final"
+New-Item -ItemType Directory -Force -Path $env:HALLE_REVIEW | Out-Null
+godot --xr-mode off --resolution 1792x1008 --fixed-fps 72 --audio-driver Dummy --script res://tools/blender/halle/revue.gd -- --pc --mode=tuto --salon
+godot --xr-mode off --resolution 1600x900 --fixed-fps 72 --audio-driver Dummy --script res://tools/blender/halle/manettes.gd -- --pc --mode=tuto --salon
+godot --xr-mode off --fixed-fps 72 --audio-driver Dummy --disable-render-loop -- --arene-test
+```
+
+Après modification de la verrière, `reflet.gd` produit les quatre vues pour le sol à 640 × 640. Réimporter ensuite les textures. `film.gd` capture les 294 images de l’échauffement avec `--fixed-fps 30` et les options de jeu `--pc --host --warmup-preview`. La caméra de salle peut ainsi être vérifiée hors réseau.
+
+Pour les films du parcours et des exercices, utiliser `--resolution 1600x900 --write-movie chemin.avi` avec `parcours.gd` à 30 images/s et `exercices.gd` à 36 images/s, suivis de `-- --pc --mode=tuto --salon`. Pour les exercices, régler la fréquence de mixage du moteur sur un multiple de 36 ou corriger la fréquence à l’encodage (1 333 échantillons par image à 48 kHz).
+
+Le fichier `revue.html` est le gabarit de la revue. Il utilise les dossiers et les films énumérés dans son index. Utiliser le fichier `Comparatif.html` livré à la racine de l’archive pour consulter les captures et rotations hors ligne.

@@ -11,7 +11,7 @@ public sealed class DefPlan
 {
     public DefKind Kind = DefKind.None;
     public Ball? B;
-    public double SeenAt, ImpactAt, CloseAt, StartAt, EndAt;
+    public double LaunchAt, SeenAt, ImpactAt, CloseAt, StartAt, EndAt;
     public bool TwoHands;
     public HandSide Hand;
     public Vector3 DodgeDir;
@@ -48,8 +48,10 @@ public sealed partial class BotDriver
 
     void SenseDefense(double now)
     {
-        if (def.Kind != DefKind.None && now >= def.EndAt) { def = new DefPlan { B = def.B, EndAt = now + 0.2 }; def.Kind = DefKind.None; }
-        if (def.B != null && !GodotObject.IsInstanceValid(def.B)) def = new DefPlan();
+        // Une seule réaction par lancer, même si la balle est réutilisée immédiatement.
+        if (def.B != null && (!GodotObject.IsInstanceValid(def.B) || def.B.State != BallState.Flying ||
+            def.B.ThrownAt != def.LaunchAt)) def = new DefPlan();
+        if (now >= def.EndAt) def.Kind = DefKind.None;
         recvBall = null;
         if (P.IsGhost || Phase is not (MatchPhase.Playing or MatchPhase.Overtime)) return;
 
@@ -72,16 +74,20 @@ public sealed partial class BotDriver
 
     void Plan(Ball b, float eta, double now)
     {
-        var plan = new DefPlan { B = b };
+        var plan = new DefPlan { B = b, LaunchAt = b.ThrownAt };
         double impactAt = now + eta;
         float react = Tuning.C.Bots.ReactionScale * Mathf.Lerp(Tuning.C.Bots.ReactionMax, Tuning.C.Bots.ReactionMin, Skill) * (0.85f + 0.3f * (float)rng.NextDouble());
-        double seenAt = Math.Max(now, b.ThrownAt + react);
+        // Le regard doit rattraper une attaque sur le flanc avant de fermer la main.
+        float offAxis = Mathf.RadToDeg(P.Gaze.AngleTo(b.GlobalPosition - P.HeadPos));
+        float turn = Mathf.Max(0, offAxis - 55f) / Tuning.C.Bots.GazeTurnRate;
+        double seenAt = Math.Max(now, b.ThrownAt + react + turn);
         plan.SeenAt = seenAt; plan.ImpactAt = impactAt; plan.EndAt = impactAt + 0.45;
         def = plan;
         if (seenAt > impactAt - 0.08) return;              // trop tard : le coup est pris
 
         bool canCatch = P.HandsActive && P.HeldBall == null && b.Kind == BallKind.Normal;
-        double pCatch = Mathf.Clamp(Tuning.C.Bots.CatchSuccessAtSkill1 * Skill + Tuning.C.Bots.CatchBonus, 0f, 1f);
+        // La compétence reste perceptible au-dessus de 50 %, même face au ballon.
+        double pCatch = Mathf.Clamp(Mathf.Lerp(Tuning.C.Bots.CatchBonus, Tuning.C.Bots.CatchSuccessAtSkill1, Skill), 0f, 1f);
         double roll = rng.NextDouble();
         bool wantCatch = false, wantDodge = false, badCatch = false;
         if (canCatch && roll < pCatch) wantCatch = true;

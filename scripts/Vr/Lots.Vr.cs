@@ -12,17 +12,20 @@ public static partial class Lots
             // Espace de jeu plus petit qu'un quart d'arène : petit espace par défaut.
             var size = XrBoot.PlayAreaSize();
             var t = Tuning.C.Vr;
-            ShowcaseSettings.Physical = !Main.Flags.Contains("salon");
+            if (!Main.Restarting) ShowcaseSettings.Physical = !Main.Flags.Contains("salon");
             if (size.X < t.SalonAreaMinX || size.Y < t.SalonAreaMinZ) Main.Salon = true;
         }
     }
 
     static partial void CreateHumanDriverImpl(Main m, Player p, ref IPlayerDriver? driver)
     {
-        if (Main.VrActive)
+        // Le banc d'essai remplace uniquement les capteurs, jamais le pilote de jeu.
+        if (Main.VrActive || Main.OfflineRig || (RoomClient.Pending != null && Main.SimulatedHeadset))
         {
-            var rig = new VrRig { Name = "VrRig" };
+            var rig = new VrRig { Name = "VrRig", Simulated = !Main.VrActive };
             m.AddChild(rig);
+            if (RoomClient.Pending is { } seat && seat.eyeLevel>0)
+                rig.SetStartHeight(seat.eyeLevel);
             Haptics.Bind(p, rig);
             driver = new VrDriver(rig);
             m.AddChild(new VrGlue { Name = "VrGlue", Rig = rig, Wearer = p });

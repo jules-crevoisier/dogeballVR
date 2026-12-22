@@ -20,9 +20,12 @@ public partial class Ball
     float cmdSpeed;
     bool homeShot;
     internal float Bend;
-    Vector3 bendSide;
-    float bendLength;
-    bool guidedPass;
+    internal bool IsLob;
+    bool keepInCourt;
+    ShotArc arc;
+    float arcDistance;
+    bool guidedPass, basketShot;
+    internal bool BinomePass => IsPass && MatchDirector.Current?.Binome == true;
     Vector3 passStart; float passDur, passElapsed; HandSide passHand;
     Vector3 targetVelSmooth;
     float losLost;
@@ -39,7 +42,7 @@ public partial class Ball
     /// <summary>Point où une main tient la balle : au creux de la paume, un peu vers l'avant.</summary>
     public Vector3 HoldPosition(Player p, HandSide h)
     {
-        var t = p.Hands[(int)h];
+        var t = p.HandPose(h);
         return t.Origin + t.Basis * new Vector3(0, 0, -Tuning.C.Throw.HoldForward);
     }
 
@@ -56,7 +59,7 @@ public partial class Ball
     internal void BeginFlight(float speed, bool guided, HandSide hand)
     {
         targetWasOutAtThrow = Target != null && Target.Position is PositionState.OutOfPlay or PositionState.OutOfZone;
-        Bend = 0;
+        Bend = 0; IsLob=keepInCourt=basketShot=false;
         homeShot = LastThrower?.Assisted == true && !IsPass;
         cmdSpeed = speed; guidedPass = guided; losLost = 0; decorBounces = 0; ballistic = false; resting = false; passElapsed = 0;
         var hv = Target != null ? Target.HeadVelocity : Vector3.Zero; hv.Y = 0; targetVelSmooth = hv.LimitLength(3.2f);
@@ -64,19 +67,59 @@ public partial class Ball
         {
             var T = Tuning.C.Throw;
             passStart = GlobalPosition; passHand = NearestHand(Target, passStart);
+            if (BinomePass && !Target.CanReceiveWith((int)passHand))
+                passHand = passHand == HandSide.Left ? HandSide.Right : HandSide.Left;
             float dist = passStart.DistanceTo(Target.Hands[(int)passHand].Origin);
             passDur = Mathf.Max(dist / Mathf.Max(speed, 0.5f), 0.15f);
         }
     }
 
-    internal void Curve(float input)
+    internal void Curve(float input, Vector3 cap, Vector3? basket = null)
     {
-        if (Target == null || IsPass || IsCounter || Mathf.Abs(input) < .45f) return;
-        var line = Target.Torso - GlobalPosition;
-        if (line.Length() < 3) return;
-        bendLength = line.Length();
-        bendSide = line.Cross(Vector3.Up).Normalized();
-        Bend = Mathf.Sign(input) * Mathf.Min(1.35f, bendLength * .125f);
+        if (IsPass || IsCounter || Kind!=BallKind.Normal || cmdSpeed<.01f || State!=BallState.Flying) return;
+        basketShot = basket.HasValue;
+        var to = basket ?? (Target==null ? FreeEndpoint(GlobalPosition,cap,Velocity) : ArcEndpoint(GlobalPosition,Target,cmdSpeed));
+        var court=Arena.Current;
+        if (!ShotRoute.TryPlan(court,GlobalPosition,to,input,out var route)) return;
+        // Le geste a déjà franchi le seuil de lancer dans Player.OnRelease.
+        // Un petit geste libre conserve son effet sans flotter six secondes.
+        // Pour un adversaire proche, le délai minimal de réaction reste prioritaire.
+        const float minFreeSpeed=5.2f;
+        if (Target==null && cmdSpeed<minFreeSpeed)
+        {
+            float distance=!homeShot && PendingThreat is { } near ?
+                GlobalPosition.DistanceTo(near.Torso) : float.MaxValue;
+            cmdSpeed=Mathf.Max(cmdSpeed,ThrowMath.FreeSpeed(minFreeSpeed,distance));
+        }
+        keepInCourt=court!=null;
+        arc=route.Arc;
+        IsLob=arc.IsLob;
+        Bend=IsLob ? 0f : arc.Bend;
+        arcDistance=0;
+        Velocity=arc.Tangent(0)*cmdSpeed;
+    }
+
+    internal static Vector3 ArcEndpoint(Vector3 from, Player target, float speed)
+    {
+        var aim=target.Torso+Vector3.Up*Tuning.C.Throw.AimAboveTorso;
+        var v=target.HeadVelocity;
+        v.Y=0;
+        // Un changement de poste ou la première pose réseau ne sont pas un sprint.
+        if (v.LengthSquared()>4.6f*4.6f) return aim;
+        float travel=from.DistanceTo(aim)/Mathf.Max(speed,3.6f);
+        var lead=aim+(v*travel).LimitLength(.94f);
+        // Ne pas avancer le point d'impact sous un plancher ou dans un abri.
+        if (Arena.Current is { } court && court.DistanceToShotObstacle(lead)<Tuning.C.Throw.BallRadius+.03f)
+            return aim;
+        return lead;
+    }
+
+    internal static Vector3 FreeEndpoint(Vector3 from,Vector3 cap,Vector3 velocity)
+    {
+        // En visée libre avec effet, le cap dessiné avant le lâcher fixe
+        // l'axe du tir. Le geste fournit sa vitesse, sans déformer le guide.
+        var direction=cap.IsZeroApprox() ? velocity.Normalized() : cap.Normalized();
+        return from+direction*8.45f;
     }
 
     static HandSide NearestHand(Player p, Vector3 from) =>
@@ -84,6 +127,7 @@ public partial class Ball
 
     internal void EndThreat()
     {
+        Bend=0; IsLob=false;
         if (ThreatVictim == null) return;
         var v = ThreatVictim; ThreatVictim = null;
         if (LastThrower != null) GameEvents.RaiseThreatEnded(v, LastThrower);
@@ -161,6 +205,7 @@ public partial class Ball
     void Deflect(Vector3 impulse)
     {
         Velocity += impulse;
+        if (BinomePass) State = BallState.Loose;
         resting = ballistic = guidedPass = IsPass = IsCounter = false;
         Target = null;
         EndThreat();
@@ -178,13 +223,27 @@ public partial class Ball
 
     void StepFlying(float dt)
     {
+        // Une passe manquée ou interrompue ne devient jamais un tir adverse.
+        // Après l'arrivée, laisser un pas à TickReceivePass pour la prise en main.
+        if (BinomePass && (!guidedPass || Target is not { IsHuman:true } || LastThrower?.IsHuman != true ||
+            !Target.CanReceiveWith((int)passHand)))
+        {
+            State = BallState.Loose;
+            Target = null;
+            guidedPass = IsPass = false;
+            StepLoose(dt);
+            return;
+        }
         var T = Tuning.C.Throw;
         var start = GlobalPosition;
         ComputeVelocity(dt);
         var motion = Velocity * dt;
         var sweep = SweepWorld(start, motion);
+        if (keepInCourt && Arena.Current is { } court)
+            FenceMotion(start,motion,ShotRoute.Envelope(court,Radius),ref sweep);
         var end = start + motion * sweep.Fraction;
-        if (ResolveContacts(start, end)) { if (State != BallState.Held) GlobalPosition = end; return; }
+        if (!basketShot && ResolveContacts(start, end)) { if (State != BallState.Held) GlobalPosition = end; return; }
+        if (MatchDirector.Current?.Hoops?.TryScore(this,start,end) == true) return;
         GlobalPosition = end;
         if (sweep.Hit) EnvResponse(sweep.Normal, sweep.Floor);
         if (State == BallState.Flying)
@@ -205,10 +264,20 @@ public partial class Ball
             var line = passStart.Lerp(end, Mathf.Min(s, 1f));
             var np = line + Vector3.Up * (4f * T.PassApex * Mathf.Min(s, 1f) * (1f - Mathf.Min(s, 1f)));
             Velocity = (np - GlobalPosition) / dt;
-            if (s >= 1f) { guidedPass = false; Target = null; ballistic = false; }
+            if (s >= 1f) { guidedPass = false; if (!BinomePass) Target = null; ballistic = false; }
             return;
         }
         guidedPass = false;
+        if (Bend!=0 || IsLob)
+        {
+            // La cible peut esquiver. L'arc a un point d'arrivée fixe et ne
+            // poursuit pas un joueur qui s'est déplacé ou baissé après le tir.
+            arcDistance+=cmdSpeed*dt;
+            float t=arcDistance/arc.Length;
+            Velocity=(arc.Point(t)-GlobalPosition)/dt;
+            if (t>=1) { Target=null; EndThreat(); }
+            return;
+        }
         if (Target != null) { LockedVelocity(dt); return; }
         FreeVelocity(dt, 1f);
     }
@@ -267,14 +336,7 @@ public partial class Ball
             speed = Mathf.Clamp(Mathf.Min(cmdSpeed, cap), 1f, Mathf.Max(cmdSpeed, 1f));   // cmdSpeed peut être nul (balle lâchée sans élan)
         }
         float tRest = dRest / speed;
-        if (Bend != 0 && dRest > .7f)
-        {
-            // Déviation latérale décroissante avec arrivée libre sur les derniers 70 cm.
-            float progress = Mathf.Clamp((float)(Now - ThrownAt) * cmdSpeed / bendLength, 0, 1);
-            var side = bendSide * (4 * Bend * (1 - progress) * (1 - progress));
-            Velocity = (toAim + side + targetVelSmooth * tRest).Normalized() * speed;
-        }
-        else if (tRest > T.FreeTime)
+        if (tRest > T.FreeTime)
         {
             var anticipated = aim + targetVelSmooth * tRest;
             var want = (anticipated - pos).Normalized();
@@ -293,13 +355,29 @@ public partial class Ball
 
     struct Sweep { public float Fraction; public bool Hit, Floor; public Vector3 Normal; }
 
+    // Au-dessus des rambardes, retenir également la tangente d'un tir manqué.
+    // Un choc plus proche fourni par CastMotion garde toujours la priorité.
+    static void FenceMotion(Vector3 from,Vector3 motion,Aabb area,ref Sweep result)
+    {
+        for (int i=0;i<3;i++)
+        {
+            float v=motion[i];
+            if (Mathf.Abs(v)<.000001f) continue;
+            float t=((v>0 ? area.End[i] : area.Position[i])-from[i])/v;
+            if (t>=result.Fraction) continue;
+            var n=Vector3.Zero;
+            n[i]=-Mathf.Sign(v);
+            result=new Sweep { Fraction=Mathf.Max(0,t), Hit=true, Floor=n.Y>0, Normal=n };
+        }
+    }
+
     Sweep SweepWorld(Vector3 start, Vector3 motion)
     {
         var res = new Sweep { Fraction = 1f };
         if (motion.LengthSquared() < 1e-10f) return res;
         float R = Radius;
         uint mask = Layers.Decor | Layers.Floor;
-        if (Target != null && Target.Position == PositionState.OutOfPlay && Target.Torso.DistanceTo(start) < 1.5f) mask = Layers.Floor;
+        if (Arena.Current?.Station != true && Target != null && Target.Position == PositionState.OutOfPlay && Target.Torso.DistanceTo(start) < 1.5f) mask = Layers.Floor;
         if (IsInsideTree())
         {
             var space = GetWorld3D()?.DirectSpaceState;
@@ -344,6 +422,8 @@ public partial class Ball
         var T = Tuning.C.Throw;
         float speed = Velocity.Length();
         if (Mathf.Abs(Velocity.Dot(n)) > 1.5f) GameEvents.RaiseBallBounced(this, GlobalPosition - n * Radius, n, speed);
+        if (Bend!=0 || IsLob) EndThreat();
+        if (BinomePass) State = BallState.Loose;
         if (Target != null || guidedPass || IsPass)
         {
             Target = null; guidedPass = IsPass = IsCounter = false;
@@ -394,6 +474,9 @@ public partial class Ball
 
     bool ResolveContacts(Vector3 a, Vector3 b)
     {
+        // La réception entre les deux camps est jugée comme une passe par le
+        // joueur, même s'il avait déjà ouvert une fenêtre d'attrape.
+        if (BinomePass) return false;
         var T = Tuning.C.Throw; var D = Tuning.C.Defense;
         double now = Now;
         var thrower = LastThrower;
@@ -416,7 +499,7 @@ public partial class Ball
                 ApplyShield(best.Who!);
                 return true;
             case DefenseHit.Parry:
-                best.Who!.ApplyParry(this);
+                best.Who!.ApplyParry(this, best.Hand);
                 return true;
             case DefenseHit.BombBlow:
                 Explode(GlobalPosition);
@@ -437,10 +520,18 @@ public partial class Ball
             if (p == thrower || (thrower != null && p.Team == thrower.Team)) continue;
             if (onlyTarget && p != Target) continue;
             bool lostTracking = p == Target && p.Position == PositionState.TrackingLost && !p.IsGhost;
-            if (!p.Touchable && !lostTracking) continue;
-            var top = p.HeadPos; var bottom = top - new Vector3(0, D.BodyDrop, 0);
-            float d2 = ThrowMath.SegmentSegmentDistSq(a, b, top, bottom, out float s, out _);
-            if (d2 <= reach * reach && s < hitS) { hitS = s; hit = p; }
+            // Une perte de suivi ne contourne pas le délai entre deux dégâts.
+            // Les parades ont déjà été évaluées, y compris pendant ce délai.
+            if (p.Invulnerable || (!p.Touchable && !lostTracking)) continue;
+            // La capsule se rétracte avec la hauteur mesurée. Son sommet correspond
+            // au casque au lieu de laisser un volume invisible au-dessus du crâne.
+            var top = p.HeadPos - Vector3.Up*(Arena.Current?.Station == true ? .124f : 0f);
+            var bottom = p.HeadPos - Vector3.Up*D.BodyDrop;
+            bottom.Y = Mathf.Min(top.Y,Mathf.Max(bottom.Y,p.FloorY+D.BodyRadius));
+            float d2 = ThrowMath.SegmentSegmentDistSq(a, b, top, bottom, out float s, out float body);
+            if (d2 <= reach * reach && s < hitS &&
+                (Arena.Current?.Station != true || Sight.Clear(this,a.Lerp(b,s),top.Lerp(bottom,body))))
+            { hitS = s; hit = p; }
         }
         if (hit == null) return false;
         var at = a.Lerp(b, hitS);
@@ -503,19 +594,19 @@ public partial class Ball
     StandardMaterial3D? ringMat;
     Team? shownTeam;
     Node3D? bodyNode;
+    internal StudioBall? MatchShell { get; private set; }
 
     void BuildVisual()
     {
         float r = Radius;
-        const string glb = "res://assets/models/props/balle.glb";
+        if (Kind==BallKind.Normal)
+        {
+            bodyNode = MatchShell = StudioBall.Mount(this,r,StudioIndex);
+            return;
+        }
         if (Arena.Current?.Station == true)
         {
-            bodyNode = Halle.Model(this,Kind==BallKind.Normal?"flux":"surcharge");
-        }
-        else if (ResourceLoader.Exists(glb) && GD.Load(glb) is PackedScene ps)
-        {
-            bodyNode = ps.Instantiate<Node3D>();
-            AddChild(bodyNode);
+            bodyNode = Halle.Model(this,"surcharge");
         }
         else
         {
@@ -542,7 +633,7 @@ public partial class Ball
         Team? t = owner?.Team;
         if (t == shownTeam) return;
         shownTeam = t;
-        ringMesh.Visible = t != null;
+        ringMesh.Visible = t != null && MatchShell == null;
         if (t != null) { var c = TeamColors.Of(t.Value); ringMat.AlbedoColor = c; ringMat.Emission = c; }
     }
 }

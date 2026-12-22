@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="504" viewBox="0 0 800 252">
+  <defs>
+    <linearGradient id="laiton" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop stop-color="#f8d8a1"/><stop offset=".18" stop-color="#b78a5a"/><stop offset=".52" stop-color="#664c34"/><stop offset=".86" stop-color="#cba364"/><stop offset="1" stop-color="#614124"/>
+    </linearGradient>
+    <linearGradient id="email" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop stop-color="#334455"/><stop offset=".32" stop-color="#203344"/><stop offset=".72" stop-color="#132638"/><stop offset="1" stop-color="#0b1621"/>
+    </linearGradient>
+    <linearGradient id="miel" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop stop-color="#ffd46a"/><stop offset=".12" stop-color="#ffc440"/><stop offset=".77" stop-color="#ffae18"/><stop offset="1" stop-color="#e99209"/>
+    </linearGradient>
+  </defs>
+
+  <path d="M9 49Q32 47 39 22H761Q768 47 791 49V218Q762 223 759 247H41Q36 223 9 218Z" fill="#0a1120" opacity=".69"/>
+  <path d="M9 41Q32 39 39 14H761Q768 39 791 41V210Q762 215 759 239H41Q36 215 9 210Z" fill="url(#laiton)" stroke="#0a111c" stroke-width="7"/>
+  <path d="M18 48Q40 44 46 23H754Q760 44 782 48V203Q760 209 752 230H48Q40 209 18 203Z" fill="url(#email)" stroke="#091725" stroke-width="4"/>
+  <path d="M62 65H202M598 65H738M62 174H738" stroke="#c5a475" stroke-width="2"/>
+  <path d="M61 69H182M618 69H739" stroke="#b4855d" stroke-width="1.25"/>
+  <g fill="#ebc38c"><path d="M205 65L213 61L221 65L213 69ZM579 65L587 61L595 65L587 69Z"/>
+    <circle cx="38" cy="64" r="6.3" fill="url(#laiton)" stroke="#080f1c" stroke-width="2"/><path d="M35 67l6 -6" stroke="#33291f" stroke-width="1.8"/>
+    <circle cx="38" cy="188" r="6.3" fill="url(#laiton)" stroke="#080f1c" stroke-width="2"/><path d="M35 191l6 -6" stroke="#33291f" stroke-width="1.8"/>
+    <circle cx="762" cy="64" r="6.3" fill="url(#laiton)" stroke="#080f1c" stroke-width="2"/><path d="M759 67l6 -6" stroke="#33291f" stroke-width="1.8"/>
+    <circle cx="762" cy="188" r="6.3" fill="url(#laiton)" stroke="#080f1c" stroke-width="2"/><path d="M759 191l6 -6" stroke="#33291f" stroke-width="1.8"/>
+  </g>
+</svg>

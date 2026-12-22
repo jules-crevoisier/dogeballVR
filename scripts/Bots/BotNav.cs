@@ -13,12 +13,13 @@ public sealed class MapQuery
     /// <summary>Un volume plein : rectangle [x,z] et hauteur (m).</summary>
     public struct Box
     {
-        public float MinX, MinZ, MaxX, MaxZ, Height;
+        public float MinX, MinZ, MaxX, MaxZ, Height, Bottom;
         public string Id;
         public bool Contains(float x, float z, float grow) => x >= MinX - grow && x <= MaxX + grow && z >= MinZ - grow && z <= MaxZ + grow;
     }
 
     public readonly MapLayout Layout;
+    readonly RespawnTable[] tables;
     /// <summary>Volumes qui bloquent la vue et la marche au sol (pans, étals, tours, terrasses).</summary>
     public readonly List<Box> Solids = new();
     /// <summary>Hauteur du plus bas obstacle comptant comme « abri » en s'accroupissant : un étal (1,2 m).</summary>
@@ -27,6 +28,7 @@ public sealed class MapQuery
     public MapQuery(MapLayout layout)
     {
         Layout = layout;
+        tables = RespawnTable.From(layout);
         foreach (var b in layout.Blocks) Add(b, b.Height);
         foreach (var t in layout.Terraces) Add(t, t.Height);
         foreach (var t in layout.Towers) Add(t, t.Height);
@@ -35,7 +37,7 @@ public sealed class MapQuery
     }
 
     void Add(MapLayout.BoxT b, float height) =>
-        Solids.Add(new Box { MinX = b.Min[0], MinZ = b.Min[1], MaxX = b.Max[0], MaxZ = b.Max[1], Height = height, Id = b.Id });
+        Solids.Add(new Box { MinX = b.Min[0], MinZ = b.Min[1], MaxX = b.Max[0], MaxZ = b.Max[1], Height = height, Bottom=b is MapLayout.BlockT box ? box.Bottom : 0f, Id = b.Id });
 
     /// <summary>Zone jouable (marge de jeu déduite) : x ∈ [−7 ; 7], z ∈ [−3,5 ; 3,5].</summary>
     public bool InBounds(float x, float z, float grow = 0f) =>
@@ -45,7 +47,7 @@ public sealed class MapQuery
     /// <summary>Vrai si le point (x,z) est dans un volume plein élargi de <paramref name="grow"/>.</summary>
     public bool Blocked(float x, float z, float grow)
     {
-        foreach (var s in Solids) if (s.Contains(x, z, grow)) return true;
+        foreach (var s in Solids) if (s.Bottom<1.95f && s.Contains(x, z, grow)) return true;
         return false;
     }
 
@@ -57,9 +59,10 @@ public sealed class MapQuery
             float t0 = 0f, t1 = 1f;
             if (!Slab(a.X, b.X, s.MinX, s.MaxX, ref t0, ref t1)) continue;
             if (!Slab(a.Z, b.Z, s.MinZ, s.MaxZ, ref t0, ref t1)) continue;
-            if (!Slab(a.Y, b.Y, 0f, s.Height, ref t0, ref t1)) continue;
+            if (!Slab(a.Y, b.Y, s.Bottom, s.Height, ref t0, ref t1)) continue;
             return true;
         }
+        foreach (var table in tables) if (table.Blocks(a,b)) return true;
         return false;
     }
 
@@ -76,7 +79,7 @@ public sealed class MapQuery
     /// <summary>Le volume plein qui contient (x,z), ou null.</summary>
     public Box? SolidAt(float x, float z, float grow = 0f)
     {
-        foreach (var s in Solids) if (s.Contains(x, z, grow)) return s;
+        foreach (var s in Solids) if (s.Bottom<1.95f && s.Contains(x, z, grow)) return s;
         return null;
     }
 }

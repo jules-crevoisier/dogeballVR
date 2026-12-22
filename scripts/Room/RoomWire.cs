@@ -9,7 +9,9 @@ namespace EvaArene;
 /// <summary>Une connexion TCP locale par joueur, transport ordonné, sans désérialisation d'objets.</summary>
 internal sealed class RoomWire : IDisposable
 {
-    internal const int Port = 39710, Protocol = 0x44425603;
+    // Le banc local et la salle de jeu peuvent tourner sur le même PC.
+    internal static int Port => Main.Flags.Contains("room-test") ? 39714 : 39710;
+    internal const int Protocol = 0x4442560D;
     readonly TcpClient client;
     readonly byte[] received = new byte[8192];
     readonly MemoryStream output = new(2048);

@@ -69,6 +69,7 @@ public partial class ShowcaseDirector : Node
         var v = Tuning.C.Vitrine; var m = Tuning.C.Match;
         m.Rounds = v.Rounds; m.RoundsToWin = v.RoundsToWin; m.KoToWinRound = v.KoToWinRound;
         m.RoundSeconds = v.RoundSeconds; m.ItemsFromRound = v.ItemsFromRound;
+        m.PauseSeconds = v.PauseSeconds;
     }
 
     IEnumerable<BotDriver> Bots() => Game.Players.Select(p => p.Driver as BotDriver).Where(b => b != null).Cast<BotDriver>();
@@ -99,8 +100,14 @@ public partial class ShowcaseDirector : Node
         {
             var local = rig.HeadLocal;
             PlayArea.Calibrate(local.Origin, -local.Basis.Z, Calibration.MarkOf(human), Vector3.Right);
-            rig.PlaceOrigin(0);
-            foreach (var hand in rig.Hands) hand.ResetMotion();
+            rig.BeginPlay();
+            human.Teleport(rig.Camera.GlobalPosition);
+        }
+        if (Game.Arena?.Station == true && Game.Human is { Driver: PcDriver { Manual: false } pc } localPlayer)
+        {
+            // Le plan de la halle se joue sur X. Revenant de l'atelier sur Z,
+            // le joueur doit de nouveau voir le camp opposé.
+            pc.FaceCentre(localPlayer);
         }
         Running = GameMode.Vitrine;
         ApplyExpressFormat();
@@ -113,6 +120,12 @@ public partial class ShowcaseDirector : Node
     {
         CloseMenu();
         Running = GameMode.Spectacle;
+        if (!RoomHost.Wanted && !Main.HeadsetView && !HeadsetCam.Wanted && Tv != null)
+        {
+            // Le choix du menu peut différer du mode passé au lancement du processus.
+            Tv.Camera.MakeCurrent();
+            if (!Tv.HasNode("BandeauScore")) Tv.AddChild(new TvScoreOverlay { Name = "BandeauScore" });
+        }
         // Le joueur choisi « Spectacle » depuis le menu : son corps est confié à un bot (4 bots sur la carte).
         foreach (var p in Game.Players)
             if (!RoomHost.Wanted && p.IsHuman && p.Driver is not BotDriver) { p.IsHuman = false; p.Driver = new BotDriver(p); }
@@ -122,19 +135,22 @@ public partial class ShowcaseDirector : Node
         Game.Match?.StartMatch();
     }
 
-    public void BeginTuto()
+    public void BeginTuto() => OpenLesson(false);
+    internal void OpenLesson(bool curve)
     {
+        if (Tuto!=null) return;
         CloseMenu();
+        Game.Match?.BeginTraining();
         if (Main.Salon && VrRig.Current is { } rig && Game.Human is { } human)
         {
             var local = rig.HeadLocal;
             PlayArea.Calibrate(local.Origin, -local.Basis.Z, Calibration.MarkOf(human), Vector3.Back);
-            rig.PlaceOrigin(0);
+            rig.BeginPlay();
+            human.Teleport(rig.Camera.GlobalPosition);
         }
         Running = GameMode.Tuto;
         Adaptive = false;
-        Tuto?.QueueFree();
-        Tuto = new TutorialRunner { Name = "Tuto" };
+        Tuto = new TutorialRunner { Name = "Tuto", CurveOnly = curve };
         Tuto.Finished += () => { Tuto?.QueueFree(); Tuto = null; OpenMenu(); };
         AddChild(Tuto);
     }
@@ -142,6 +158,19 @@ public partial class ShowcaseDirector : Node
     /// <summary>Lance le mode choisi dans le menu.</summary>
     public void Start(GameMode mode)
     {
+        // Même sans changement de terrain, la loge a son propre repère XR.
+        // On ferme le pilote et sa trace de joueur avant le match des quatre bots.
+        if (mode==GameMode.Spectacle && Main.HeadsetView)
+        {
+            Game.SwitchCourt(mode);
+            return;
+        }
+        if (mode!=GameMode.Tuto && Game.Arena is { Station:true } court &&
+            Courts.From(court)!=Main.SelectedCourt)
+        {
+            Game.SwitchCourt(mode);
+            return;
+        }
         switch (mode)
         {
             case GameMode.Spectacle: BeginSpectacle(); break;
@@ -159,6 +188,7 @@ public partial class ShowcaseDirector : Node
         Menu = new MenuScreen { Name = "Menu" };
         AddChild(Menu);
         Menu.ModeChosen += Start;
+        Menu.CurveLesson += () => OpenLesson(true);
         Menu.SalonToggled += v =>
         {
             if (Main.Salon != v) { PlayArea.Reset(); anchored = false; }
@@ -171,6 +201,7 @@ public partial class ShowcaseDirector : Node
 
     void CloseMenu()
     {
+        if (!Main.Salon && VrRig.Current is { } rig) rig.BeginPlay();
         if (Game.Arena != null) Game.Arena.Visible = true;
         foreach (var player in Game.Players) player.Visible = true;
         menuOpen = false;
@@ -180,13 +211,19 @@ public partial class ShowcaseDirector : Node
     void OnMatchEnded(Team winner)
     {
         // Après la fin du match : le menu revient, pour qu'une deuxième personne essaie.
-        if (Running is GameMode.Vitrine or GameMode.Tuto) GetTree().CreateTimer(Tuning.C.Vitrine.EndScreenSeconds).Timeout += () => { if (IsInsideTree()) OpenMenu(); };
+        if (RoomClient.Current!=null) return;
+        if (Running is GameMode.Vitrine or GameMode.Tuto) GetTree().CreateTimer(Tuning.C.Vitrine.EndScreenSeconds).Timeout += () => { if (IsInsideTree() && Game.Match?.Phase==MatchPhase.MatchEnd) OpenMenu(); };
     }
 
     // ------------------------------------------------------------------ boucle
     public override void _PhysicsProcess(double delta)
     {
         frame++;
+        if (Running == GameMode.Spectacle && !RoomHost.Wanted && !Main.VrActive && Input.IsKeyPressed(Key.L))
+        {
+            Game.BackToLobby();
+            return;
+        }
         var human = Game.Human;
         if (menuOpen && !anchored && Menu != null && human != null && human.HeadPos.Y > .3f && (!Main.VrActive || VrRig.Current != null && VrRig.Current.HeadLocal.Origin.Y > .3f))
         {

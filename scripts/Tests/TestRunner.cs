@@ -27,6 +27,14 @@ public sealed class TestContext
     public readonly List<string> Messages = new();
     public string TestName = "";
 
+    // Un pas de physique ne garantit pas que le HUD a reçu _Process.
+    // Synchroniser les assertions d'affichage même en rendu ralenti.
+    public IEnumerable NextDisplay()
+    {
+        ulong frame=Engine.GetProcessFrames();
+        while (Engine.GetProcessFrames()==frame) yield return null;
+    }
+
     public bool Check(bool cond, string what)
     {
         if (!cond) { Failures++; Messages.Add(what); GD.Print($"[AreneTest]   ✗ {TestName} : {what}"); }

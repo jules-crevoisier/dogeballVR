@@ -31,7 +31,7 @@ public partial class BallFx : Node3D
     double frozenUntil;
     float ringAngle;
     double nextBeep;
-    bool bodyMine;
+    bool bodyMine, pcOffset;
 
     /// <summary>Palier effectif montré : celui de la balle, ou la charge en cours si elle est armée en main.</summary>
     public int Tier { get; private set; }
@@ -57,6 +57,53 @@ public partial class BallFx : Node3D
         Trail.Freeze(true);
     }
 
+    MeshInstance3D impact = null!;
+    ShaderMaterial pulse = null!;
+    double started;
+    Color flameColor;
+    readonly Gradient ramp = new() { Offsets = new[] { 0f, .35f, 1f },
+        Colors = new[] { Colors.White, Colors.White, Colors.Transparent } };
+
+    void Pulse(Vector3 at, Color tint, bool inward, bool parry)
+    {
+        if (Tuning.C.Feel.ReduceFlashes) return;
+        var camera=GetViewport().GetCamera3D();
+        if (camera != null && camera.GlobalPosition.DistanceSquaredTo(at) < .16f) return;
+        started=GameClock.Now;
+        impact.Visible=true;
+        impact.GlobalPosition=at;
+        pulse.SetShaderParameter("elapsed",0f);
+        pulse.SetShaderParameter("tint",tint);
+        pulse.SetShaderParameter("catch_in",inward);
+        pulse.SetShaderParameter("parry",parry);
+    }
+    void Catch(Player receiver, Player? from, Ball b, bool perfect, bool pass)
+    {
+        if (b != Ball) return;
+        Trail.Clear();
+        b.MatchShell?.Kick();
+        Pulse(receiver.HandPos(b.HolderHand),perfect ? new Color("fff068") : pass ? new Color("56ffbc") : b.MatchShell?.Accent ?? new Color("97f3ff"),true,false);
+    }
+    void Parry(Player p,Ball b)
+    {
+        if (b==Ball) Pulse(b.GlobalPosition,new Color("ff9646"),false,true);
+    }
+    void Throw(Ball b,Player p,Player? target,int tier,bool pass,bool counter)
+    {
+        if (b!=Ball) return;
+        b.MatchShell?.Kick();
+        Trail.Clear();
+        Trail.Freeze(false);
+        Trail.Push(b.GlobalPosition);
+        Pulse(b.GlobalPosition,pass ? new Color("39ffbf") : FxKit.TeamColor(p.Team),false,false);
+    }
+    public override void _ExitTree()
+    {
+        GameEvents.Caught-=Catch;
+        GameEvents.Parried-=Parry;
+        GameEvents.BallThrown-=Throw;
+    }
+
     public override void _Ready()
     {
         Visual = new Node3D { Name = "Visuel", TopLevel = true };
@@ -65,7 +112,7 @@ public partial class BallFx : Node3D
         bool bomb = Ball.Kind == BallKind.Bomb;
 
         // Corps : seulement si le lot « cœur de jeu » n'en a pas déjà posé un.
-        bool hasMesh = false;
+        bool hasMesh = Ball.MatchShell!=null;
         foreach (var c in Ball.GetChildren()) if (c is MeshInstance3D) hasMesh = true;
         if (!hasMesh)
         {
@@ -106,6 +153,15 @@ public partial class BallFx : Node3D
         Padlock = new Sprite3D { Name = "Cadenas", Texture = FxKit.Padlock(), PixelSize = 0.0018f, Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, Shaded = false, Visible = false, Position = new Vector3(0, 0.22f, 0) };
         Visual.AddChild(Padlock);
 
+        pulse = new ShaderMaterial { Shader=GD.Load<Shader>("res://shaders/impact.gdshader") };
+        impact = new MeshInstance3D { Name="Onde", Visible=false, TopLevel=true,
+            Mesh=new QuadMesh { Size=new Vector2(.64f,.64f) }, MaterialOverride=pulse,
+            CastShadow=GeometryInstance3D.ShadowCastingSetting.Off };
+        AddChild(impact);
+        GameEvents.Caught+=Catch;
+        GameEvents.Parried+=Parry;
+        GameEvents.BallThrown+=Throw;
+        Flame.ColorRamp=ramp;
         Trail = new TrailRibbon { Name = "Trainee" };
         AddChild(Trail);
 
@@ -144,9 +200,34 @@ public partial class BallFx : Node3D
         Color col = FxKit.TeamColor(owned ? team : null);
         bool flying = Ball.State == BallState.Flying;
         if (flying && Ball.IsPass) col = new Color("39ffbf");
-        else if (flying && Ball.Bend != 0) col = new Color("d976ff");
+
         float speed = flying ? Ball.Velocity.Length() : 0f;
         float flash = FxKit.Flash;
+        if (impact.Visible)
+        {
+            float age=(float)(now-started)/.265f;
+            impact.Visible=age<1f;
+            pulse.SetShaderParameter("elapsed",Mathf.Clamp(age,0f,1f));
+        }
+        float charge=holder!=null ? Mathf.Max(holder.Charge01,Tier/3f) : flying ? Mathf.Min(1f,Tier*.5f) : 0f;
+        if (Ball.MatchShell is { } shell)
+        {
+            shell.Visible=!inPipe;
+            if (holder?.Driver is PcDriver pc)
+            {
+                var point=pc.DisplayCentre(holder,Ball);
+                pcOffset=!point.IsEqualApprox(Ball.GlobalPosition);
+                shell.GlobalPosition=point;
+                Visual.GlobalPosition=point;
+            }
+            else if(pcOffset)
+            {
+                shell.Position=Vector3.Zero;
+                pcOffset=false;
+            }
+            if (!frozen && !inPipe)
+                shell.Display(Ball,holder,charge,flying?Mathf.Clamp(speed*.08f,0f,1f):0f,(float)delta);
+        }
 
         // Liseré d'équipe + clignotement d'anti-attente (6 s en main)
         float rimStrength = owned ? 1.1f : 0.3f;
@@ -158,8 +239,19 @@ public partial class BallFx : Node3D
             blinkOn = Mathf.Sin((float)now * hz * Mathf.Tau) > 0f ? 1f : 0f;
             rimStrength += blinkOn * 1.6f * (Tuning.C.Feel.ReduceFlashes ? 0.5f : 1f);
         }
-        rimMat.SetShaderParameter("color", col);
-        rimMat.SetShaderParameter("strength", rimStrength);
+        if (Ball.MatchShell != null)
+        {
+            // Le revêtement et les voyants sont lisibles directement sur le gant.
+            // Le liseré d'alerte reste présent si le porteur garde la balle trop longtemps.
+            Rim.Visible=flying || blinking;
+            Rim.Scale=Vector3.One*(flying?.929f:.868f);
+            if (!blinking) rimStrength*=.56f;
+        }
+        if (Rim.Visible)
+        {
+            rimMat.SetShaderParameter("color", col);
+            rimMat.SetShaderParameter("strength", rimStrength);
+        }
         if (bodyMine && bodyMat != null)
         {
             Color baseC = Ball.Kind == BallKind.Bomb ? new Color(0.12f, 0.12f, 0.14f) : new Color(1f, 0.97f, 0.88f);
@@ -171,35 +263,50 @@ public partial class BallFx : Node3D
         ringAngle += frozen ? 0f : (float)delta * Mathf.Tau * 2.2f;
         for (int i = 0; i < 2; i++)
         {
-            Rings[i].Visible = i < rings;
-            if (i >= rings) continue;
-            ringMat[i].AlbedoColor = new Color(col.R, col.G, col.B, 0.95f);
+            // Les deux cadrans et les neuf témoins sur chaque bande suffisent en main.
+            // Le contour de vitesse n'apparaît qu'au départ de la balle.
+            Rings[i].Visible = i < rings && Ball.MatchShell == null;
+            if (i >= rings || Ball.MatchShell != null) continue;
+            float power = flying ? 1f : .45f+charge*.55f;
+            Rings[i].Scale=Vector3.One*(flying ? .62f : .66f+.18f*charge);
+            ringMat[i].AlbedoColor = new Color(col.R, col.G, col.B, .74f*power);
             var tilt = Basis.FromEuler(new Vector3(i == 0 ? 1.15f : -0.5f, 0, i == 0 ? 0f : 1.0f));
-            Rings[i].Basis = tilt * new Basis(Vector3.Up, ringAngle * (i == 0 ? 1f : -1.4f));
+            Rings[i].Basis = tilt * new Basis(Vector3.Right, ringAngle * (i == 0 ? 1f : -1.4f));
         }
 
         // Flamme au palier 3
-        bool flame = Tier >= 3 && (flying || holder != null);
+        bool flame = Ball.MatchShell == null && Tier >= 3 && (flying || holder != null);
         if (Flame.Emitting != flame) Flame.Emitting = flame;
-        if (flame)
+        if (flame && flameColor!=col)
         {
-            Flame.ColorRamp = new Gradient { Colors = new[] { new Color(1f, 0.97f, 0.85f, 0.9f * Mathf.Max(flash, 0.5f)), new Color(col.R, col.G, col.B, 0.55f), new Color(col.R, col.G, col.B, 0f) }, Offsets = new[] { 0f, 0.35f, 1f } };
+            flameColor=col;
+            ramp.SetColor(0, new Color(1f,.97f,.85f,.85f*Mathf.Max(flash,.5f)));
+            ramp.SetColor(1,new Color(col.R,col.G,col.B,.55f));
+            ramp.SetColor(2,new Color(col.R,col.G,col.B,0f));
         }
 
         // Traînée : plus longue par palier et par vitesse
-        Trail.Color = col;
-        Trail.Heat = Tier >= 2 ? (Tier >= 3 ? 1f : 0.55f) : 0f;
-        Trail.Width = 0.085f + 0.022f * Tier;
-        float speedK = Mathf.Clamp(speed / 12f, 0.55f, 1.4f);
-        Trail.Lifetime = (0.17f + 0.085f * Tier) * speedK;
-        if (flying && speed > 3.5f) Trail.Push(Ball.GlobalPosition);
+        // Conserver la couleur du fil jusqu'à son extinction, y compris au rebond.
+        if (flying && speed>3.5f)
+        {
+            Trail.Color=col;
+            Trail.Family=Ball.MatchShell==null || Ball.IsPass ? -1 : Ball.StudioIndex;
+            Trail.Curl=Mathf.Clamp(Ball.Bend,-1f,1f);
+            Trail.Pass=Ball.IsPass;
+            Trail.Heat=Tier/3f;
+            float energy=Mathf.Clamp((speed-4f)/10f,0f,1f);
+            Trail.Width=(Ball.IsPass?.19f:.235f)+.041f*Tier+.057f*energy;
+            Trail.Lifetime=Ball.IsPass?.218f:
+                (.203f+.032f*Tier+.074f*Mathf.Abs(Trail.Curl))*(.8f+.2f*energy);
+            Trail.Push(Ball.GlobalPosition);
+        }
 
         // Sifflement de vol : plus aigu avec le palier et la vitesse
         if (flying && !frozen)
         {
             if (!whistle.Playing) whistle.Play();
             whistle.PitchScale = Mathf.Lerp(0.75f, 2.0f, Mathf.Clamp(Tier / 3f * 0.65f + speed / 17f * 0.35f, 0f, 1f));
-            whistle.VolumeDb = Mathf.Lerp(-18f, -6f, Mathf.Clamp(speed / 14f, 0f, 1f));
+            whistle.VolumeDb = Mathf.Lerp(-25f, -11f, Mathf.Clamp(speed / 14f, 0f, 1f));
         }
         else if (whistle.Playing) whistle.Stop();
 
@@ -218,13 +325,13 @@ public partial class BallFx : Node3D
         else if (incoming)
         {
             var c = FxKit.TeamColor(Ball.LastThrower?.Team);
-            haloMat.AlbedoColor = new Color(c.R, c.G, c.B, 0.35f * Mathf.Max(flash, 0.5f));
+            haloMat.AlbedoColor = new Color(c.R, c.G, c.B, 0.21f * Mathf.Max(flash, 0.5f));
             Halo.Scale = Vector3.One * 1.4f;
         }
         else if (airborne)
         {
             var c = FxKit.TeamColor(Ball.LastThrower?.Team);
-            haloMat.AlbedoColor = new Color(c.R, c.G, c.B, 0.4f);
+            haloMat.AlbedoColor = new Color(c.R, c.G, c.B, .19f*flash);
             Halo.Scale = Vector3.One * 1.15f;
         }
         // cadenas : seulement pour ceux qui n'ont pas la réservation (le réservataire voit juste le halo)

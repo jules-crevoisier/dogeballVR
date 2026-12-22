@@ -10,7 +10,9 @@ namespace EvaArene;
 /// </summary>
 public partial class Arena : Node3D
 {
-    public bool Station => Layout.Name == "Halle 10";
+    public bool Gallery => Layout.Balconies.Count!=0;
+    public bool Station => Layout.IsStation;
+    internal Vector3[] CompactStations { get; private set; } = System.Array.Empty<Vector3>();
     public bool GroundCourt => Station || Rooftop;
     public static Arena? Current { get; private set; }
     public MapLayout Layout { get; private set; } = new();
@@ -19,7 +21,12 @@ public partial class Arena : Node3D
     public override void _ExitTree() { if (Current == this) Current = null; }
 
     /// <summary>Construit la carte (appelé une fois par Main).</summary>
-    public void Build(MapLayout layout) { Layout = layout; OnBuild(); }
+    public void Build(MapLayout layout)
+    {
+        Layout=layout;
+        CompactStations=layout.Stations.ConvertAll(point=>MapLayout.V(point)).ToArray();
+        OnBuild();
+    }
 
     /// <summary>Vrai si rien de solide (couche Decor) ne coupe le segment a→b.</summary>
     public bool LineOfSight(Vector3 a, Vector3 b) { bool r = true; OnLineOfSight(a, b, ref r); return r; }

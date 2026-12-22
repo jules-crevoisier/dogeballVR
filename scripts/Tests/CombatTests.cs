@@ -635,7 +635,7 @@ public sealed class CombatPassTest : IAreneTest
 
         // passe décisive : relance dans la seconde, verrou immédiat (cône 30°) sans armer
         var (e1, de1) = CT.Mk(t, Team.Bleu, new Vector3(8, 2.05f, 0), Vector3.Left);
-        a2.Driver = a2.Driver;
+        t.Check(a2.RelayReady, "reprise de volée disponible après réception");
         d2.Script = null; d2.GripR = false;
         d2.LookAtPoint(e1.Torso);
         yield return 0.05f;
@@ -643,6 +643,7 @@ public sealed class CombatPassTest : IAreneTest
         var hd = a2.HeldHand;
         a2.Release(hd, (e1.Torso - a2.HandPos(hd)).Normalized() * 14f, Vector3.Zero);
         t.Check(b.Target == e1, "balle verrouillée sur l'adversaire sans armé ni charge");
+        t.Check(b.Tier == 2 && !a2.RelayReady, "relance immédiate au palier 2 et bonus consommé");
     }
 }
 

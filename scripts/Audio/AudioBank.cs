@@ -18,10 +18,23 @@ public static class AudioBank
         "compte_go", "fin_manche", "menace", "ramasse", "alerte_attente", "objet_recu", "banniere", "coup_special", "foule_loop", "musique_arene",
     };
 
+    public static readonly string[] HalleSounds =
+    {
+        "h10_tir0", "h10_tir1", "h10_tir2", "h10_passe", "h10_gants", "h10_retour", "h10_parade", "h10_contre",
+        "h10_sol", "h10_mousse", "h10_contact", "h10_charge1", "h10_charge2", "h10_charge3", "h10_vise", "h10_valide",
+        "h10_effet", "h10_coupure", "h10_reprise", "h10_montee", "h10_descente", "h10_cible",
+        "h10_lob", "h10_touche", "h10_filet", "h10_panier"
+    };
+
     public static readonly string[] Voices =
     {
-        "contre", "parfait", "double", "bombe", "go", "go_phrase", "manche_1", "manche_2", "manche_3", "manche_4", "manche_5",
+        "contre", "double", "bombe", "go", "go_phrase", "manche_1", "manche_2", "manche_3", "manche_4", "manche_5",
         "objets_debloques", "balle_speciale", "victoire_orange", "victoire_bleu", "prolongation",
+        "trois", "deux", "un", "depart", "ko_orange", "ko_bleu", "point_orange", "point_bleu",
+        "pause_courte", "pause_poste", "pause_regie", "cinq", "marques", "derniere", "egalite", "fin_orange", "fin_bleu",
+        "balle_orange", "balle_bleu", "retour", "effet", "majeur", "pivote", "lache",
+        "prendre", "lancer", "attraper", "renvoyer", "devier", "changer", "passer",
+        "bravo", "tribune", "descente", "panier", "filet", "cinq_paniers",
     };
 
     static readonly HashSet<string> Loops = new() { "sifflement_vol", "foule_loop", "musique_arene", "meche", "monte_charge" };

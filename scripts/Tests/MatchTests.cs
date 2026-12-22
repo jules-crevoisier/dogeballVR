@@ -696,7 +696,7 @@ public sealed class MatchTestDesamorcage : IAreneTest
         MT.Hand(p3, 0, at3 + new Vector3(-0.1f, 0, 0)); MT.Hand(p3, 1, at3 + new Vector3(0.1f, 0, 0));
         p3.SetButtons(true, true, true, true);
         yield return 0.2f;
-        p3.SetButtons(true, true, false, false);
+        p3.SetButtons(false, true, true, true);
         yield return 0.1f;
         t.Check(p3.Hearts == 1 && p3.HeldBall == null, "gâchettes lâchées avant 0,5 s : explose dans les mains (1 cœur)");
     }

@@ -101,6 +101,11 @@ public partial class FxDirector
         PerfectMomentCount++;
         var at = IsInstanceValid(b) ? p.HandPos(b.HolderHand) : p.Torso;
         var gold = new Color(1f, 0.82f, 0.2f);
+        if (Arena.Current?.Station==true)
+        {
+            SparksAt(at,gold,.67f,true);
+            return;
+        }
         if (IsViewer(p) || NearViewer(at))
         {
             // Vu de l'intérieur du casque : l'effet naît dans les mains, à 40 cm des yeux. Petit et bref, sinon il bouche toute la vue
@@ -112,7 +117,8 @@ public partial class FxDirector
         Wave(at, Colors.White, 0.2f, 2.2f, 0.35f);
         Wave(at, gold, 0.1f, 1.4f, 0.5f);
         Burst(at, gold, 40, 0.8f, 0.14f, 1.5f, 5f, 1f);
-        WorldText("PARFAIT !", gold, at + Vector3.Up * 0.35f, 1f, 1f);
+        if (Arena.Current?.Station != true)
+            WorldText("PARFAIT !", gold, at + Vector3.Up * 0.35f, 1f, 1f);
     }
 
     /// <summary>Contre : traînée épaisse sur la balle renvoyée (particules continues sur la balle, 1,2 s) et flash sur la victime.</summary>
@@ -120,6 +126,11 @@ public partial class FxDirector
     {
         CounterMomentCount++;
         var c = FxKit.TeamColor(by.Team);
+        if (Arena.Current?.Station==true)
+        {
+            if (IsInstanceValid(victim)) SparksAt(victim.Torso,c,.82f);
+            return;
+        }
         Ball? ball = null;
         foreach (var b in Ball.All) if (IsInstanceValid(b) && b.LastThrower == by) { ball = b; break; }
         if (ball != null)
@@ -138,6 +149,13 @@ public partial class FxDirector
     void KoMoment(Player victim, Color color)
     {
         KoMomentCount++;
+        if (Arena.Current?.Station==true)
+        {
+            SparksAt(victim.Torso,color,1.32f);
+            Wave(new Vector3(victim.HeadPos.X,victim.FloorY+.022f,victim.HeadPos.Z),
+                new Color("ffc153"),.17f,1.29f,.42f,true);
+            return;
+        }
         int count = Mathf.Min(63, Mathf.Max(8, (int)(Tuning.C.Feel.ConfettiCount * FxKit.Flash)));
         var at = victim.HeadPos;
         var n = Spawn(at, 1.6f);
@@ -151,6 +169,7 @@ public partial class FxDirector
         float flash = FxKit.Flash;
         var start = g.GlobalPosition;
         g.Tick = (nd, k) => { nd.GlobalPosition = start + Vector3.Up * 1.2f * k; mat.AlbedoColor = new Color(color.R, color.G, color.B, (1f - k) * 0.45f * flash); };
-        WorldText("KO !", Colors.White.Lerp(color, 0.3f), at + Vector3.Up * 0.5f, 1.3f, 1.6f);
+        if (Arena.Current?.Station != true)
+            WorldText("KO !", Colors.White.Lerp(color, 0.3f), at + Vector3.Up * 0.5f, 1.3f, 1.6f);
     }
 }

@@ -3,24 +3,29 @@ namespace EvaArene;
 
 public partial class MatchOverlay : Node3D
 {
-    internal Player Viewer = null!;
+    internal Player? Viewer;
     static MatchOverlay? current;
-    internal static bool HasLocalView => current != null;
+    internal static bool HasLocalView => current?.Viewer != null;
     public static bool BlockShortcuts { get; private set; }
     readonly PauseMenu panel = new() { Name = "MenuPause", Visible = false };
-    Label3D toast=null!, warning=null!;
+    Node3D toast=null!, warning=null!;
+    Label3D notice=null!, incoming=null!;
+    MeshInstance3D mark=null!;
     readonly AimDisplay aim = new() { Name = "Visée" };
+    readonly GloveContact contact = new() { Name = "Contact" };
+    HitMarker impact=null!;
     bool paused, down, held, leaving;
     double until;
-    static readonly Color Mint=new("64ffdc"), Gold=new("ffbc39");
+    static readonly Color Mint=new("92edff"), Gold=ArenaUi.Gold;
 
-    Label3D Label(Node3D parent, string text, float x,float y,float size,Color c)
+    // Un seul bref retour visuel par action, hors de la zone de visée.
+    Node3D Cue(float width,float height,out Label3D label)
     {
-        var label = ArenaUi.Text(parent, text, new(x, y, -1.55f), size, c, true, 110);
-        label.OutlineSize = 14;
-        label.OutlineRenderPriority = 109;
-        label.OutlineModulate = ArenaUi.Ink;
-        return label;
+        var root=new Node3D();
+        AddChild(root);
+        ArenaUi.Plate(root,new(width,.123f),new(0,0,-.008f),ArenaUi.Milk,12,107);
+        label=ArenaUi.Caption(root,"",0,0,height,ArenaUi.Carbon,true,order:110);
+        return root;
     }
 
     public override void _Ready()
@@ -29,8 +34,13 @@ public partial class MatchOverlay : Node3D
         current=this;
         AddChild(panel);
         AddChild(aim);
-        toast=Label(this,"",0,-.32f,.074f,Mint);
-        warning=Label(this,"",0,0,.082f,Gold);
+        AddChild(contact);
+        impact=new HitMarker(this);
+        GameEvents.Hit+=ConfirmHit;
+        toast=Cue(.595f,.054f,out notice);
+        toast.Position=new(0,-.386f,-1.55f);
+        warning=Cue(.44f,.055f,out incoming);
+        mark=ArenaUi.Plate(warning,new(.03f,.085f),Vector3.Zero,ArenaUi.Amber,1,109);
         toast.Visible=warning.Visible=false;
         GameEvents.Caught+=Catch;
         GameEvents.Parried+=Parry;
@@ -38,28 +48,44 @@ public partial class MatchOverlay : Node3D
 
     public override void _ExitTree()
     {
+        GameEvents.Hit-=ConfirmHit;
         GameEvents.Caught-=Catch;
         GameEvents.Parried-=Parry;
         if (current==this) { current=null; BlockShortcuts=false; }
         if (paused) GameClock.Pause(false);
     }
 
+    void ConfirmHit(Player victim,Player? shooter,Ball ball,Vector3 at)
+        => impact.Confirm(Viewer,victim,shooter,at);
+
     public static void Message(string text,Color color)
     {
         if(current==null) return;
-        current.toast.Text=text;
-        current.toast.Modulate=color;
+        string normal=text switch {
+            "PASSE  ››"=>"Passe", "PASSE REÇUE  +1"=>"Passe  ·  Charge +1",
+            "CATCH PARFAIT  +1"=>"Charge +1","CATCH"=>"Attrapé","PARADE"=>"Parade",
+            "PASSE IMPOSSIBLE"=>"Passe impossible","TIR BLOQUÉ"=>"Tir bloqué",
+            "PARTENAIRE INDISPONIBLE"=>"Partenaire indisponible",
+            _=>text.Length>1?text[..1]+text[1..].ToLowerInvariant():text
+        };
+        current.notice.Text=normal;
+        current.notice.Modulate=color==ArenaUi.Orange ? new Color("864816") : ArenaUi.DeepTeal;
+        ArenaUi.Fit(current.notice,.535f,.055f);
         current.until=GameClock.Now+.68;
     }
 
     void Catch(Player p,Player? from,Ball b,bool perfect,bool pass)
     {
-        if(p==Viewer) Message(pass?"PASSE REÇUE  +1":perfect?"CATCH PARFAIT  +1":"CATCH",Mint);
+        if(p!=Viewer)return;
+        contact.ShowAt(b,false,perfect);
+        Message(pass?"PASSE REÇUE  +1":perfect?"CATCH PARFAIT  +1":"CATCH",Mint);
     }
 
     void Parry(Player p,Ball b)
     {
-        if(p==Viewer) Message("PARADE  ››",Gold);
+        if(p!=Viewer)return;
+        contact.ShowAt(b,true);
+        Message("PARADE",Gold);
     }
 
     public void Toggle()
@@ -73,7 +99,7 @@ public partial class MatchOverlay : Node3D
             if (node is Node3D banner) banner.Visible = !paused;
         GameClock.Pause(paused);
         GetTree().Paused=paused;
-        if (!paused && Viewer.Driver is VrDriver d) d.Resume();
+        if (!paused && Viewer?.Driver is VrDriver d) d.Resume();
     }
 
     public void Lobby()
@@ -81,10 +107,7 @@ public partial class MatchOverlay : Node3D
         if(!paused || leaving) return;
         Toggle();
         leaving=true;
-        Haptics.Unbind();
-        PlayArea.Reset();
-        GameEvents.ClearAll();
-        GetTree().ReloadCurrentScene();
+        Main.Instance?.BackToLobby();
     }
 
     public override void _Process(double delta)
@@ -108,14 +131,23 @@ public partial class MatchOverlay : Node3D
         held = resume || lobby || help;
         if (!paused && !held) BlockShortcuts = false;
         warning.Visible=toast.Visible=false;
+        impact.Draw(cam,!paused && Viewer!=null && ShowcaseDirector.Instance?.Menu==null);
+        if (Viewer==null)
+        {
+            // Le seul contrôle partagé avec le jeu est la pause et son menu.
+            aim.Visible=false;
+            contact.Draw(cam,false);
+            return;
+        }
         aim.Visible = !paused && ShowcaseDirector.Instance?.Menu == null && Viewer.IsHuman &&
             (ShowcaseDirector.Instance?.Tuto != null || MatchDirector.Current?.Phase is MatchPhase.Playing or MatchPhase.Overtime);
+        contact.Draw(cam,aim.Visible);
         if (aim.Visible) aim.Refresh(Viewer, cam);
         if(paused || ShowcaseDirector.Instance?.Menu!=null) return;
-        if(GameClock.Now<until && ShowcaseDirector.Instance?.Tuto == null)
+        if(GameClock.Now<until && ShowcaseDirector.Instance?.Tuto == null && !BasketHoops.Aim(Viewer,out _))
         {
             toast.Visible=true;
-            toast.Scale=Vector3.One*(1+.14f*Mathf.Clamp(((float)(until-GameClock.Now)-.54f)/.14f,0,1));
+
         }
         float nearest=1.5f;
         foreach(var b in Ball.All)
@@ -128,10 +160,13 @@ public partial class MatchOverlay : Node3D
             if(local.Z<-.76f) continue;
             nearest=time;
             warning.Visible=true;
-            warning.Modulate=time<.42f?new Color("ff5236"):Gold;
+            int sign=local.X<0?-1:1;
             bool behind=local.Z>.65f;
-            warning.Text=local.X<0?(behind?"‹‹  DOS":"‹‹  BALLE"):(behind?"DOS  ››":"BALLE  ››");
-            warning.Position=new(local.X<0?-.79f:.79f,behind?-.21f:.07f,-1.55f);
+            string message=behind?"Derrière":"Balle";
+            incoming.Text=sign<0?"‹   "+message:message+"   ›";
+            incoming.Modulate=time<.42f?new Color("923800"):ArenaUi.Carbon;
+            mark.Position=new(.186f*sign,0,0);
+            warning.Position=new(.832f*sign,behind?-.21f:.07f,-1.55f);
         }
     }
 }

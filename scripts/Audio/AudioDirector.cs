@@ -19,17 +19,21 @@ public partial class AudioDirector : Node
     readonly List<AudioStreamPlayer3D> pool3D = new();
     readonly List<AudioStreamPlayer> pool2D = new();
     readonly Dictionary<string, double> lastPlayed = new();
-    AudioStreamPlayer music = null!, crowd = null!;
+    AudioStreamPlayer crowd = null!;
     double duckUntil;
     float musicDb = MusicDb;
     float crowdIntensity = 0.25f;
     double lastLift = -10;
+    double lastCheer = -10;
+    // Horloge de timbre indépendante des tirages de la simulation.
+    readonly System.Random timbre = new(714);
+    float Variation() => .968f + (float)timbre.NextDouble() * .064f;
 
     /// <summary>Compteur de sons déclenchés par nom (utile aux tests : « tel événement a joué tel son »).</summary>
     public readonly Dictionary<string, int> Played = new();
     /// <summary>Intensité de la foule 0..1 (monte avec l'action, redescend vers le calme).</summary>
     public float CrowdIntensity => crowdIntensity;
-    public bool MusicPlaying => music != null && music.Playing;
+    public bool MusicPlaying => playing >= 0 && deck[playing].Playing;
 
     /// <summary>Crée les bus du jeu s'ils n'existent pas (idempotent).</summary>
     public static void EnsureBuses()
@@ -68,6 +72,8 @@ public partial class AudioDirector : Node
 
     public override void _Ready()
     {
+        foreach (var key in AudioBank.HalleSounds) AudioBank.Get(key);
+        foreach (var key in new[] { "foule_cri", "foule_ooh", "contre", "ko", "ramasse" }) AudioBank.Get(key);
         for (int i = 0; i < 14; i++)
         {
             var p = new AudioStreamPlayer3D { Bus = BusSfx, MaxDistance = 40f, UnitSize = 5f, MaxPolyphony = 1 };
@@ -78,10 +84,9 @@ public partial class AudioDirector : Node
             var p = new AudioStreamPlayer { Bus = BusSfx };
             AddChild(p); pool2D.Add(p);
         }
-        music = new AudioStreamPlayer { Name = "Musique", Bus = BusMusic, Stream = AudioBank.Get("musique_arene"), VolumeDb = 0f };
+        PrepareMusic();
         crowd = new AudioStreamPlayer { Name = "Foule", Bus = BusCrowd, Stream = AudioBank.Get("foule_loop"), VolumeDb = CrowdMinDb };
-        AddChild(music); AddChild(crowd);
-        if (music.Stream != null) music.Play();
+        AddChild(crowd);
         if (crowd.Stream != null) crowd.Play();
         AudioServer.SetBusVolumeDb(AudioServer.GetBusIndex(BusMusic), MusicDb);
     }
@@ -102,12 +107,13 @@ public partial class AudioDirector : Node
     }
 
     /// <summary>Joue un son non positionnel (interface, joueur humain).</summary>
-    public AudioStreamPlayer? Play2D(string sound, float db = 0f, float pitch = 1f, float minGap = 0.04f)
+    public AudioStreamPlayer? Play2D(string sound, float db = 0f, float pitch = 1f, float minGap = 0.04f, string bus = BusSfx)
     {
         if (!Allowed(sound, minGap)) return null;
         var s = AudioBank.Get(sound);
         if (s == null) return null;
         AudioStreamPlayer? p = pool2D.Find(x => !x.Playing) ?? pool2D[0];
+        p.Bus = bus;
         p.Stream = s; p.VolumeDb = db + SfxDb; p.PitchScale = pitch;
         p.Play();
         Count(sound);
@@ -130,29 +136,54 @@ public partial class AudioDirector : Node
     /// <summary>Monte l'ambiance de la foule (contre, KO, bombe).</summary>
     public void Excite(float amount) => crowdIntensity = Mathf.Clamp(crowdIntensity + amount, 0f, 1f);
 
+    void Crowd(string key, float db)
+    {
+        // Une seule réaction si le contre donne aussi un K.O. et clôt la manche.
+        if (GameClock.Now - lastCheer < 1.65) return;
+        if (Play2D(key, db, Variation(), bus: BusCrowd) != null) lastCheer = GameClock.Now;
+    }
+
+    Player? recovering;
     public override void _Process(double delta)
     {
+        if (recovering!=null)
+        {
+            if (!IsInstanceValid(recovering) || recovering.IsGhost || !recovering.IsInsideTree())
+                recovering=null;
+            else if (recovering.StunLeft<=0 && recovering.HandsState!=HandsState.Stunned)
+            {
+                if (recovering.HandsState==HandsState.Free) Play2D("h10_reprise",-2f);
+                recovering=null;
+            }
+        }
         float dt = (float)delta;
         bool ducked = GameClock.Now < duckUntil;
-        float target = ducked ? MusicDuckedDb : MusicDb;
+        float target = (ducked ? MusicDuckedDb : MusicDb) + UpdateMusic(dt);
         musicDb = Mathf.MoveToward(musicDb, target, dt * (ducked ? 60f : 12f));
         int mi = AudioServer.GetBusIndex(BusMusic);
         if (mi >= 0) AudioServer.SetBusVolumeDb(mi, musicDb);
-        // la foule redescend lentement vers un fond calme qui dépend du nombre de joueurs en vie
+        // Éviter les sauts de volume et de hauteur au déclenchement de la foule.
         crowdIntensity = Mathf.MoveToward(crowdIntensity, 0.25f, dt * 0.25f);
         if (crowd != null)
         {
-            crowd.VolumeDb = Mathf.Lerp(CrowdMinDb, CrowdMaxDb, crowdIntensity);
-            crowd.PitchScale = 0.95f + 0.15f * crowdIntensity;
+            float bed = Mathf.Lerp(CrowdMinDb, CrowdMaxDb, crowdIntensity);
+            crowd.VolumeDb = Mathf.MoveToward(crowd.VolumeDb, bed, dt * 44f);
+            crowd.PitchScale = .98f + .035f * crowdIntensity;
+            int ci = AudioServer.GetBusIndex(BusCrowd);
+            if (ci >= 0)
+                AudioServer.SetBusVolumeDb(ci, Mathf.MoveToward(AudioServer.GetBusVolumeDb(ci),
+                    ducked ? -6f : 0f, dt * (ducked ? 46f : 9f)));
         }
     }
 
     // ---------- Événements ----------
 
-    Player? Human => Player.All.Find(p => p.IsHuman);
+    static bool Local(Player p)=>p.IsHuman && !RoomHost.Wanted;
+    Player? Human => Player.All.Find(p => Local(p));
 
     void Subscribe()
     {
+        BasketHoops.Scored += OnBasket;
         GameEvents.BallThrown += OnThrown;
         GameEvents.CannonFired += OnCannon;
         GameEvents.BallBounced += OnBounced;
@@ -175,6 +206,7 @@ public partial class AudioDirector : Node
         GameEvents.MatchEnded += OnMatchEnded;
         GameEvents.CountdownTick += OnCountdown;
         GameEvents.LiftMoved += OnLift;
+        GameEvents.LevelChanged += OnDeck;
         GameEvents.FadeRequested += OnFade;
         GameEvents.ItemGranted += OnItem;
         GameEvents.BombExploded += OnBomb;
@@ -184,6 +216,7 @@ public partial class AudioDirector : Node
 
     void Unsubscribe()
     {
+        BasketHoops.Scored -= OnBasket;
         GameEvents.BallThrown -= OnThrown;
         GameEvents.CannonFired -= OnCannon;
         GameEvents.BallBounced -= OnBounced;
@@ -206,6 +239,7 @@ public partial class AudioDirector : Node
         GameEvents.MatchEnded -= OnMatchEnded;
         GameEvents.CountdownTick -= OnCountdown;
         GameEvents.LiftMoved -= OnLift;
+        GameEvents.LevelChanged -= OnDeck;
         GameEvents.FadeRequested -= OnFade;
         GameEvents.ItemGranted -= OnItem;
         GameEvents.BombExploded -= OnBomb;
@@ -213,30 +247,51 @@ public partial class AudioDirector : Node
         GameEvents.SpecialIncoming -= OnSpecial;
     }
 
+    // Le geste local garde la priorité, même si deux joueurs tirent au même instant.
+    void Sport(string cue, Player player, Vector3 at, float db, float pitch = 1f)
+    {
+        if (Local(player)) Play2D(cue, db, pitch, 0f);
+        else if (RoomHost.Wanted && player.IsHuman) Play2D(cue,db-2f,pitch,.034f);
+        else Play3D(cue, at, db - 3f, pitch, .026f);
+    }
+
     void OnThrown(Ball b, Player by, Player? target, int tier, bool pass, bool counter)
     {
-        string s = counter || tier >= 2 ? "lancer_fort" : tier == 1 ? "lancer_moyen" : "lancer_faible";
-        if (pass) s = "lancer_faible";
-        Play3D(s, b.GlobalPosition, 0f, 1f + 0.04f * tier);
+        lastTier.Remove(by);
+        string cue = pass ? "h10_passe" : counter || tier >= 2 ? "h10_tir2" : tier == 1 ? "h10_tir1" : "h10_tir0";
+        float launchDb = b.IsLob || b.Bend!=0 ? -6f : pass ? -5.5f : -4f;
+        Sport(cue, by, b.GlobalPosition, launchDb, Variation()*(.956f + Mathf.Clamp(b.Velocity.Length(),0f,24f)*.004f));
+        if (b.IsLob) Sport("h10_lob",by,b.GlobalPosition,-3f);
+        else if (b.Bend!=0)
+            Sport("h10_effet",by,b.GlobalPosition,-3f,Mathf.Clamp(1.14f-.066f*Mathf.Abs(b.Bend),.83f,1.14f));
         if (b.Kind == BallKind.Bomb) Excite(0.3f);
     }
     void OnCannon(Ball b, Vector3 to) => Play3D("lancer_fort", b.GlobalPosition, -2f, 0.8f);
     void OnBounced(Ball b, Vector3 at, Vector3 n, float speed)
     {
         if (speed < 2f) return;
-        Play3D("rebond", at, Mathf.Clamp((speed - 12f) * 0.5f, -10f, 0f), 0.9f + Mathf.Clamp(speed / 40f, 0f, 0.3f), 0.05f);
+        Play3D(n.Y > .66f ? "h10_sol" : "h10_mousse", at, Mathf.Clamp((speed - 12f) * 0.65f, -13f, -2f), Variation()*(0.9f + Mathf.Clamp(speed / 40f, 0f, 0.3f)), 0.05f);
     }
-    void OnPicked(Ball b, Player p) => Play3D("ramasse", b.GlobalPosition, -4f);
+    void OnPicked(Ball b, Player p)
+    {
+        lastTier.Remove(p);
+        Play3D("ramasse", b.GlobalPosition, -4f);
+    }
     void OnHoldWarning(Ball b) => Play3D("alerte_attente", b.GlobalPosition, 0f, 1f, 0.2f);
     void OnLockChanged(Player p, Player? t)
     {
         if (t == null) return;
-        if (p.IsHuman) Play2D("verrou", 0f, 1f, 0.15f);
+        if (Arena.Current?.Station==true)
+        {
+            if (Local(p)) Play2D("h10_cible",-5f,t.Team==p.Team ? .88f : 1f,.32f);
+            return;
+        }
+        if (Local(p)) Play2D("verrou", 0f, 1f, 0.15f);
         else Play3D("verrou", p.HeadPos, -8f, 1f, 0.15f);
     }
     void OnLockBlocked(Player p, bool blocked)
     {
-        if (blocked && p.IsHuman) Play2D("verrou_bloque", -2f, 1f, 0.3f);
+        if (blocked && Local(p)) Play2D("verrou_bloque", -2f, 1f, 0.3f);
     }
 
     readonly Dictionary<Player, int> lastTier = new();
@@ -244,53 +299,69 @@ public partial class AudioDirector : Node
     {
         lastTier.TryGetValue(p, out int prev);
         lastTier[p] = tier;
-        if (tier > prev && tier >= 1)
+        if (tier >= 1 && (tier > prev || (RoomClient.Current == null && p.Charge01 < 1f && prev == tier)))
         {
-            string s = "palier_" + Mathf.Clamp(tier, 1, 3);
-            if (p.IsHuman) Play2D(s, 0f, 1f, 0.1f); else Play3D(s, p.HeadPos, -6f, 1f, 0.1f);
+            string s = "h10_charge" + Mathf.Clamp(tier, 1, 3);
+            if (Local(p)) Play2D(s, 0f, 1f, 0.1f); else Play3D(s, p.HeadPos, -6f, 1f, 0.1f);
         }
     }
     void OnOverheat(Player p)
     {
-        if (p.IsHuman) Play2D("surchauffe"); else Play3D("surchauffe", p.HeadPos, -4f);
+        if (Local(p)) Play2D("surchauffe"); else Play3D("surchauffe", p.HeadPos, -4f);
     }
     void OnThreat(Player victim, Player by)
     {
-        if (victim.IsHuman) Play2D("menace", 0f, 1f, 0.5f);
+        if (Local(victim)) Play2D("menace", 0f, 1f, 0.5f);
     }
     void OnCaught(Player p, Player? from, Ball b, bool perfect, bool pass)
     {
+        lastTier.Remove(p);
         Vector3 at = p.HandPos(b.HolderHand);
-        if (perfect) { Play3D("parfaite", at, 2f, 1f, 0.1f); Play3D("palier_3", at, -2f, 1.7f, 0.1f); Excite(0.25f); }
-        else Play3D("attrape", at, 0f, 1f, 0.1f);
+        Sport(pass ? "h10_retour" : perfect ? "h10_contre" : "h10_gants", p, at, -1f, Variation());
+        if (perfect) Excite(.25f);
     }
-    void OnDisarmed(Player p) => Play3D("desarme", p.HeadPos, p.IsHuman ? 0f : -4f);
-    void OnStunned(Player p, float s) => Play3D("etourdi", p.HeadPos + new Vector3(0, 0.3f, 0), 0f);
-    void OnParried(Player p, Ball b) => Play3D("rebond", b.GlobalPosition, 0f, 1.25f);
+    void OnDisarmed(Player p) => Play3D("desarme", p.HeadPos, Local(p) ? 0f : -4f);
+    void OnStunned(Player p, float s)
+    {
+        Sport("h10_coupure",p,p.HeadPos,-1f,s>.9f?.95f:1.04f);
+        if(Local(p)) recovering=p;
+    }
+    void OnParried(Player p, Ball b) => Sport("h10_parade", p, b.GlobalPosition, -1f, Variation());
     void OnCounter(Player by, Player victim)
     {
-        Play3D("contre", victim.HeadPos, 2f, 1f, 0.3f);
-        Excite(0.7);
-        Play2D("foule_cri", -3f, 1f, 0.3f);
+        Play3D("contre", victim.HeadPos, -3f, 1f, 0.3f);
+        Excite(.53f);
+        Crowd("foule_cri", -8f);
     }
-    void Excite(double a) => Excite((float)a);
+    internal void OnBasket(Player by, Vector3 rim, int total)
+    {
+        Play3D("h10_filet", rim, -1f, Variation());
+        bool own = Local(by) || RoomHost.Wanted;
+        Play2D("h10_panier", own ? -2.5f : -7.5f);
+        Crowd("foule_cri", -6f);
+        Excite(.65f);
+        if (!own) return;
+        if (total == 1) Announcer.Current?.Say("panier");
+        else if (total == 5) Announcer.Current?.Say("cinq_paniers");
+        else if (total > 5 && total % 5 == 0) Announcer.Current?.Say("filet");
+    }
     void OnHit(Player v, Player? by, Ball b, Vector3 at)
     {
-        Play3D("impact_joueur", at, 3f, 0.92f + (b.Tier * 0.05f), 0.08f);
+        Sport("h10_contact", v, at, -1f, Variation()*(.94f + b.Tier * .04f));
+        if (by != null && by != v && Local(by)) Play2D("h10_touche", -1.5f, 1f, .06f);
         Excite(0.12f);
     }
     void OnKo(Player v, Player? by)
     {
-        Play3D("ko", v.HeadPos, 0f, 1f, 0.2f);
-        Play2D("foule_ooh", -6f, 1f, 0.5f);
-        Play2D("foule_cri", -5f, 1.1f, 0.5f);
+        Play3D("ko", v.HeadPos, -4f, 1f, 0.2f);
+        Crowd(Local(v) ? "foule_ooh" : "foule_cri", -7f);
         Excite(0.4f);
     }
-    void OnRegen(Player p) { if (p.IsHuman) Play2D("palier_1", -6f, 1.3f, 0.5f); }
+    void OnRegen(Player p) { if (Local(p)) Play2D("palier_1", -6f, 1.3f, 0.5f); }
     void OnRoundEnded(int n, Team? w)
     {
         Play2D("fin_manche", 0f, 1f, 1f);
-        Play2D("foule_cri", -2f, 1f, 1f);
+        Crowd("foule_cri", -5f);
         Excite(0.6f);
     }
     void OnMatchEnded(Team w)
@@ -310,25 +381,34 @@ public partial class AudioDirector : Node
         var at = h != null ? h.HeadPos : Vector3.Zero;
         Play3D("monte_charge", at, -4f, up ? 1f : 0.85f, 0.5f);
     }
+    void OnDeck(Player p,int level)
+    {
+        if (Arena.Current?.Gallery!=true) return;
+        string cue=level>0 ? "h10_montee":"h10_descente";
+        if (Local(p) || RoomHost.Wanted && p.IsHuman) Play2D(cue,-2.5f,1,.20f);
+        else Play3D(cue,p.HeadPos,-5f,1,.20f);
+    }
+
     void OnFade(Player p, float seconds)
     {
+        if (Arena.Current?.Gallery==true) return;
         // Tuyau (aspiration) si ce fondu n'accompagne pas un monte-charge (qui joue déjà son moteur).
         var timer = GetTree().CreateTimer(0.1);
         timer.Timeout += () =>
         {
             if (!IsInsideTree()) return;
-            if (GameClock.Now - lastLift > 0.6) Play3D("tuyau", p.HeadPos, p.IsHuman ? 0f : -3f, 1f, 0.3f);
+            if (GameClock.Now - lastLift > 0.6) Play3D("tuyau", p.HeadPos, Local(p) ? 0f : -3f, 1f, 0.3f);
         };
     }
     void OnItem(Player p, ItemKind k)
     {
-        if (p.IsHuman) Play2D("objet_recu", 0f, 1f, 0.3f); else Play3D("objet_recu", p.HeadPos, -6f);
+        if (Local(p)) Play2D("objet_recu", 0f, 1f, 0.3f); else Play3D("objet_recu", p.HeadPos, -6f);
     }
     void OnBomb(Vector3 at, Team t)
     {
         Play3D("bombe_explosion", at, 3f, 1f, 0.1f);
         Excite(0.6f);
-        Play2D("foule_ooh", -3f, 0.9f, 0.5f);
+        Crowd("foule_ooh", -7f);
     }
     void OnShield(Player p, Ball b)
     {

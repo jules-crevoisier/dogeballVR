@@ -102,6 +102,7 @@ public partial class VerticalSystem : Node
     public override void _PhysicsProcess(double delta)
     {
         if (arena == null) return;
+        if (arena.Gallery) { TickGates((float)delta);return; }
         float dt = (float)delta;
         double now = GameClock.Now;
         var players = new List<Player>(Player.All);

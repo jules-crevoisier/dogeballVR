@@ -1,0 +1,752 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<base href="./">
+<title>Dogeball VR · Halle 10</title>
+<link rel="icon" href="Images/ecusson.svg">
+<style>
+@font-face{font-family:Piste;src:url('Images/Anton-Regular.ttf') format('truetype');font-display:swap}
+:root{--noir:#101d27;--noir2:#0b141c;--paper:#f3efe3;--orange:#c3391b;--or:#ffb927;--mute:#5d645e}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--paper);color:var(--noir);font:15px/1.45 'Segoe UI',system-ui,sans-serif}
+button,a{color:inherit;font:inherit;background:none;border:0;text-decoration:none;padding:0;cursor:pointer}
+a:hover{text-decoration:underline;text-underline-offset:.2em}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #009ce7;outline-offset:3px}
+svg{fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle;width:22px;height:22px;flex-shrink:0}
+header{background:var(--noir);color:var(--paper);box-shadow:inset 0 -1px 0 #0006}
+header .line,main,footer{margin:0 auto;width:min(94%,1660px)}
+header .line{height:81px;display:flex;align-items:center;gap:clamp(18px,3.8vw,82px)}
+#home{width:181px;max-width:18vw;flex-shrink:0}
+#home img{width:100%;display:block}
+nav{display:flex;gap:clamp(12px,2.25vw,46px);align-items:stretch;height:100%;overflow-x:auto;scrollbar-width:none;flex-grow:1}
+nav::-webkit-scrollbar,#list::-webkit-scrollbar{display:none}
+nav button,.poster,.toolbar button,.source,.heading,.chapter b,.fileeyebrow{font-family:Piste,Impact,sans-serif;font-weight:400;text-transform:uppercase;letter-spacing:.021em}
+nav button{white-space:nowrap;position:relative;font-size:clamp(15px,1.34vw,23px)}
+nav button[aria-pressed=true],nav button:hover,.source:hover{color:var(--or)}
+nav button[aria-pressed=true]:after{content:"";position:absolute;height:5px;bottom:0;background:var(--or);left:-1px;right:-1px;transform:skew(-22deg)}
+.source{display:flex;align-items:center;gap:9px;font-size:16px}
+main{padding-top:clamp(16px,2vw,34px)}
+.mast{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+#caption{display:flex;align-items:baseline;gap:14px;min-width:0}
+.heading{margin:0;line-height:1.18;font-size:clamp(26px,2.8vw,51px);letter-spacing:-.006em}
+.medium,.folio,.fileeyebrow{font-size:12px;font-weight:720;letter-spacing:.07em;color:var(--mute);text-transform:uppercase}
+.medium{color:var(--orange)}
+#steps{display:flex;align-items:center;gap:10px;flex-shrink:0}
+#steps button{min-width:34px;min-height:36px}
+#steps button:hover{color:var(--orange)}
+.folio{font-variant-numeric:tabular-nums;color:var(--noir);letter-spacing:.14em}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) clamp(220px,19vw,318px);gap:clamp(18px,2.5vw,41px);align-items:start}
+.show{min-width:0;background:var(--noir2)}
+.frame{position:relative;display:grid;overflow:hidden;background:radial-gradient(ellipse at 50% 50%,#3b4c5d,#101e2a);aspect-ratio:16/9;align-items:center}
+.frame>img,.frame video{display:block;width:100%;height:100%;position:absolute;inset:0;object-fit:contain;user-select:none;-webkit-user-drag:none}
+.frame[data-kind=spin]{cursor:grab;touch-action:pan-y}
+.frame[data-kind=spin]:active{cursor:grabbing}
+.frame[data-kind=cmp]{touch-action:pan-y}
+#left{clip-path:inset(0 calc(100% - var(--cut,0%)) 0 0)}
+#divider{position:absolute;height:100%;width:2px;box-shadow:0 0 5px #0007;background:white;left:var(--cut,0%);pointer-events:none}
+#divider svg{position:absolute;left:1px;top:50%;transform:translate(-50%,-50%);background:var(--paper);box-shadow:0 1px 6px #0006;width:36px;height:36px;padding:6px;border-radius:50%}
+.spot{position:absolute;transform:translate(-50%,-50%);border-radius:8px;outline-offset:0!important}
+.spot:hover,.spot:focus-visible{outline:2px solid var(--or);box-shadow:inset 0 0 9px #ffcf4870}
+.spot.ball{border-radius:50%}
+#stamp{position:absolute;bottom:13px;left:12px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--noir);background:var(--or);padding:4px 11px;font-weight:700;pointer-events:none}
+.toolbar{min-height:53px;display:flex;align-items:center;gap:21px;padding:4px 18px;color:var(--paper);background:var(--noir)}
+.toolbar button{font-size:15px;letter-spacing:.045em;min-height:40px}
+.toolbar button:hover,.toolbar button[aria-pressed=true],.toolbar a:hover{color:var(--or)}
+.toolbar button:has(svg),.toolbar a{min-width:27px}
+#scrub{flex:1;display:flex;align-items:center;gap:15px;min-width:0}
+#scrub input{margin:0;width:100%;min-width:45px;accent-color:var(--or);flex:1;height:24px;cursor:ew-resize}
+.toolbar .note{font-size:14px;font-weight:500;line-height:1.3;color:#e3e1da}
+#degrees{font:650 13px/1 system-ui;font-variant-numeric:tabular-nums;text-align:center;min-width:34px;color:var(--or)}
+#zoom{margin-left:auto}.toolbar .note+ a{margin-left:auto}.toolbar .note+ a+ #zoom{margin-left:0}
+#list{border-top:3px solid;display:flex;flex-direction:column;max-height:min(65vh,52vw);overflow:auto;scrollbar-width:thin;scrollbar-color:#60676344 transparent}
+.chapter{border-bottom:1px solid #17242833;display:flex;gap:12px;align-items:center;padding:11px 6px 11px 0;text-align:left;line-height:1.24;position:relative}
+.chapter>span{display:flex;flex-direction:column;gap:3px}
+.chapter img{width:clamp(65px,6.1vw,101px);aspect-ratio:1.63;object-fit:cover;background:#243545;display:block}
+.chapter b{font-size:clamp(16px,1.31vw,23px)}
+.chapter small{font-size:12px;color:var(--mute)}
+.chapter[aria-pressed=true] b,.chapter:hover b{color:var(--orange)}
+.chapter[aria-pressed=true] img{outline:3px solid var(--or);outline-offset:-3px}
+.chapter[aria-pressed=true]:after{content:"";height:23px;width:5px;background:var(--orange);margin-left:auto;transform:skew(-9deg)}
+#desc{margin:13px 0;font-size:15px;max-width:83ch;font-weight:470}
+footer{display:flex;justify-content:space-between;align-items:center;gap:12px;border-top:1px solid #14243140;font-size:12px;margin:12px auto;padding:12px 0 20px;color:var(--mute)}
+footer i{margin:0 10px 0 0;display:inline-block;width:28px;height:9px;transform:skew(-19deg);background:repeating-linear-gradient(90deg,var(--orange) 0 5px,transparent 5px 8px)}
+footer a{text-decoration:underline;text-underline-offset:3px}
+body.big main{width:100%;padding:0}
+body.big{background:var(--noir2)}
+body.big .layout{display:block}
+body.big .frame{height:calc(100dvh - 57px);width:100%;aspect-ratio:auto}
+body.big .show{position:fixed;inset:0;z-index:5}
+body.big #desc,body.big #list,body.big .mast,body.big header,body.big footer,body.big .spot{display:none!important}
+dialog{max-width:94vw;background:var(--paper);border:0;padding:27px;width:580px;color:var(--noir);box-shadow:0 12px 44px #05090b45}
+dialog::backdrop{background:#010a12c9}
+dialog h2{margin-bottom:20px!important}
+dialog>button{position:absolute;top:21px;right:26px;width:40px;height:43px}
+.downloads{border-top:2px solid var(--noir)}
+.downloads>div{display:flex;gap:12px;align-items:center;border-bottom:1px solid #10233344;min-height:50px}
+.downloads>div{flex-wrap:wrap;padding:6px 0}
+@media(max-width:450px){.downloads>div{gap:9px}.downloads a{font-size:13px}dialog{padding:18px}}
+.downloads strong{margin-right:auto}
+.downloads a{font-size:14px;font-weight:650;color:var(--orange)}
+dialog p{font-size:14px;margin:15px 0 0}
+#archive{display:flex;align-items:center;color:var(--noir);background:var(--or);justify-content:space-between;padding:15px 17px;font-weight:700;margin:22px 0 10px}
+#problem{color:var(--paper);text-align:center;position:absolute;inset:40% 0}
+@media(min-width:1000px) and (max-height:820px){
+header .line{height:65px}main{padding-top:15px}.heading{font-size:32px}
+header .line,main,footer{max-width:min(94vw,calc(155vh + 200px))}
+.mast{margin-bottom:8px}.chapter{padding-block:8px}#list{max-height:71vh}
+}
+@media(min-width:981px) and (max-height:796px) {
+ main,header .line,footer{max-width:min(94vw,calc(177.77vh - 424px + 21.5vw))}
+ .chapter{padding-block:7px}
+}
+@media(max-width:980px){
+header .line{display:grid;grid-template-columns:auto auto;gap:0;grid-template-rows:61px 42px;height:auto}
+#home{width:152px;max-width:unset}.source{justify-self:end}
+nav{grid-column:span 2;grid-row:2;gap:26px}nav button{font-size:18px}
+.layout{grid-template-columns:auto;gap:10px;display:block}
+#list{border:0;flex-direction:row;gap:12px;padding:10px 0 14px;scrollbar-width:thin;scroll-snap-type:x proximity}
+.chapter{padding:0;gap:6px;flex-direction:column;flex:0 0 min(155px,26vw);align-items:flex-start;scroll-snap-align:start;border:0}
+.chapter b{font-size:16px}.chapter small,.chapter:after{display:none!important}
+.chapter img{width:100%;aspect-ratio:16/9}
+#desc{margin:11px 0}.medium{font-size:11px}.folio{font-size:11px}
+}
+@media(max-width:620px){
+header .line,main,footer{width:94%}#home{width:128px}
+header .line{grid-template-rows:52px 42px}
+nav{gap:20px}nav button{font-size:16px}.source{font-size:14px}.source svg{width:18px}
+.toolbar{min-height:47px;gap:11px;padding:3px 11px}
+.toolbar button,.toolbar .note{font-size:13px}
+#caption{display:block}.medium{display:block;margin-bottom:2px}
+#steps{gap:3px}#steps button{min-width:28px}#desc{font-size:14px}#scrub{gap:9px}
+.heading{font-size:25px}#list{gap:10px}.chapter{flex-basis:32vw}
+.folio{display:none}footer{flex-wrap:wrap}footer i{display:none}
+.frame{margin:0 -3vw;width:100vw}
+.show{margin:0 -3vw;padding:0 3vw}
+body.big .show{margin:0;padding:0}body.big .frame{margin:0}
+.toolbar{margin:0 -3vw}body.big .toolbar{margin:0}
+}
+@media(prefers-reduced-motion:no-preference){.chapter b,nav button{transition:color .12s}}
+</style>
+</head>
+<body>
+<header>
+ <div class="line">
+  <button id="home" aria-label="Retour à l’accueil"><img alt="Dogeball VR" src="Images/dogeball.svg"></button>
+  <nav aria-label="Chapitres"></nav>
+  <button class="source" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 18V5h7l2 2h10v12H2.5Z M3 10H21"/></svg>Fichiers</button>
+ </div>
+</header>
+<main>
+ <div class="mast">
+  <div id="caption" aria-live="polite" aria-atomic="true"><span class="medium"></span><h1 class="heading"></h1></div>
+  <div id="steps">
+   <button id="prev" title="Vue précédente (←)" aria-label="Vue précédente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
+   <span class="folio"></span>
+   <button id="next" title="Vue suivante (→)" aria-label="Vue suivante"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+  </div>
+ </div>
+ <div class="layout">
+  <div class="viewer">
+   <div class="show">
+    <div class="frame" aria-label="Visionneuse">
+     <img id="right" alt="" draggable="false">
+     <img id="left" alt="" draggable="false" hidden>
+     <video controls playsinline preload="metadata" hidden></video>
+     <div id="stamp" hidden>Avant</div>
+     <div id="divider" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5m8-10 5 5-5 5"/></svg></div>
+     <div id="problem" role="status" hidden>Fichier absent. Ouvre la revue dans son dossier décompressé.</div>
+    </div>
+    <div class="toolbar">
+     <div id="scrub" hidden>
+      <button id="start" type="button">Avant</button>
+      <input id="seek" type="range" min="0" max="100" step="1" value="0" aria-label="Position de la séparation">
+      <button id="end" type="button">Après</button>
+      <span id="degrees" hidden></span>
+     </div>
+     <button id="half" title="Séparer en deux" aria-label="Comparer côte à côte" hidden><svg viewBox="0 0 24 24"><path d="M12 2v20M9 5H3v14h6m6-14h6v14h-6"/></svg></button>
+     <span id="note" class="note"></span>
+     <a id="raw" target="_blank" rel="noopener" title="Ouvrir l’original" aria-label="Ouvrir l’original"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 10V3h-7m7 0L10 14m0-9H4v15h15v-6"/></svg></a>
+     <button id="zoom" type="button" title="Agrandir (F)" aria-label="Agrandir"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M9 20H4v-5m11 5h5v-5"/></svg></button>
+    </div>
+   </div>
+   <p id="desc"></p>
+  </div>
+  <aside id="list" aria-label="Vues du chapitre"></aside>
+ </div>
+</main>
+<footer><span><i></i>Halle 10 &nbsp; / &nbsp; Troyes &nbsp; · &nbsp; Revue sur PC</span><span>← → &nbsp; Parcourir &nbsp; &nbsp; F &nbsp; Agrandir</span></footer>
+<dialog aria-labelledby="titreFichiers">
+ <button id="close" aria-label="Fermer"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+ <h2 id="titreFichiers" class="heading">Fichiers</h2>
+ <div class="downloads">
+  <div><strong>Relais</strong><a download href="Modeles/Relais.blend">Blender</a><a download href="Modeles/Relais.glb">GLB</a></div>
+  <div><strong>Sillage</strong><a download href="Modeles/Sillage.blend">Blender</a><a download href="Modeles/Sillage.glb">GLB</a></div>
+  <div><strong>Ballon Flèche 10</strong><a download href="Modeles/Fleche-10.blend">Blender</a><a download href="Modeles/Fleche-10.glb">GLB</a></div>
+  <div><strong>Gants</strong><a download href="Modeles/Paume.blend">Paume</a><a download href="Modeles/Prise.blend">Prise</a></div>
+  <div><strong>Chaussures</strong><a download href="Modeles/Chaussures.blend">Blender</a></div>
+  <div><strong>La halle</strong><a download href="Modeles/Halle10.blend">Blender</a></div>
+  <div><strong>Vidéos</strong><a download href="Parcours.mp4">Match</a><a download href="Exercices.mp4">Exercices</a><a download href="Halle10.mp4">Échauffement</a></div>
+ </div>
+ <a id="archive" download href="Halle10-Atelier.zip">Télécharger le dossier complet <svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg></a>
+ <p>Les rotations à 360° ont été rendues dans Blender. Les captures du jeu et des manettes simulées viennent de Godot sur PC.</p>
+</dialog>
+<script>
+const series=[
+ [
+  "accueil",
+  "Accueil",
+  [
+   [
+    "entree",
+    "Au centre de la halle",
+    "Final/Lobby.png",
+    "Clique sur le ballon pour voir le match. En jeu, vise-le et presse la gâchette.",
+    "Avant/Lobby.png"
+   ],
+   [
+    "survol",
+    "Ballon visé",
+    "Final/Focus.png",
+    "Le ballon se soulève et son cadran s’éclaire. Presse la gâchette pour confirmer, ou clique sur PC."
+   ],
+   [
+    "options",
+    "Réglages",
+    "Final/Reglages.png",
+    "Espace de jeu, lancer et choix de la main qui pointe.",
+    "Avant/Reglages.png"
+   ],
+   [
+    "pause",
+    "Pause",
+    "Final/Pause.png",
+    "Sur PC, P ouvre la pause. X affiche les commandes et L ramène à l’accueil.",
+    "Avant/Pause.png"
+   ],
+   [
+    "commandes",
+    "Commandes",
+    "Final/Commandes.png",
+    "Les gestes et les raccourcis dépendent du mode choisi.",
+    "Avant/Commandes.png"
+   ],
+   [
+    "liaison",
+    "Salle PC",
+    "Final/Salle.png",
+    "La détection Wi-Fi est automatique. Ce pavé sert uniquement à saisir une adresse à la main.",
+    "Avant/Salle.png"
+   ],
+   [
+    "parcours",
+    "Du menu au match",
+    "Parcours.mp4",
+    "Séquence enregistrée dans Godot sur PC. Clics et touches sont programmés pour répéter la même partie.",
+    null,
+    "Final/Lobby.png"
+   ]
+  ]
+ ],
+ [
+  "ballon",
+  "Ballon",
+  [
+   [
+    "fleche",
+    "Flèche 10",
+    "@fleche",
+    "Fais tourner le ballon avec la souris ou le doigt. Les trois panneaux s’enroulent autour du cadran de charge."
+   ],
+   [
+    "motif",
+    "Les trois faces",
+    "Modeles/Trio.png",
+    "La même balle vue sous trois angles. Surface grenue, joints en creux et cartouches émaillés."
+   ],
+   [
+    "enmain",
+    "Échelle en jeu",
+    "Final/Prise.png",
+    "Le ballon de match mesure 18 cm de diamètre. Les doigts se placent autour du caoutchouc.",
+    "Avant/Prise.png"
+   ],
+   [
+    "arme",
+    "Charge complète",
+    "Direct/Charge.png",
+    "Le cadran et les filets prennent la couleur de l’équipe. Le viseur confirme le verrouillage."
+   ],
+   [
+    "tir",
+    "Départ du tir",
+    "Direct/Tir.png",
+    "À la sortie de la paume, la traînée indique le sens du lancer."
+   ],
+   [
+    "passe",
+    "La passe",
+    "Halle10.mp4",
+    "Échauffement sur le PC de salle avec une passe dans chaque sens. Les sons du jeu sont synchronisés au montage.",
+    null,
+    "Final/Passe105.png"
+   ]
+  ]
+ ],
+ [
+  "gants",
+  "Mains",
+  [
+   [
+    "prise",
+    "La prise",
+    "@prise",
+    "Le pouce s’oppose aux quatre doigts. Le gant et le ballon utilisent le même centre de prise."
+   ],
+   [
+    "paume",
+    "Main ouverte",
+    "@paume",
+    "Quinze articulations par main. Les renforts suivent les plis de la paume."
+   ],
+   [
+    "doigts",
+    "Dos du gant",
+    "Final/Doigts.png",
+    "Main de Relais à la réception. Même instant de l’échauffement dans les deux versions.",
+    "Avant/Doigts.png"
+   ],
+   [
+    "contact",
+    "Sous le ballon",
+    "Final/Contact.png",
+    "Le poignet porte le poids du ballon et les doigts se replient autour.",
+    "Avant/Contact.png"
+   ],
+   [
+    "droite",
+    "Main droite",
+    "ManettesC/Premiere42.png",
+    "Contrôle du modèle de première personne avec les deux manettes simulées sur PC."
+   ],
+   [
+    "gauche",
+    "Main gauche",
+    "ManettesC/Premiere78.png",
+    "Vérification de la pose en miroir avec le modèle de première personne sur PC."
+   ],
+   [
+    "ouvert",
+    "Après le lâcher",
+    "ManettesC/Premiere109.png",
+    "Pose des mains après le lâcher, vérifiée dans la même simulation."
+   ]
+  ]
+ ],
+ [
+  "pieds",
+  "Chaussures",
+  [
+   [
+    "relais-pied",
+    "Relais",
+    "@chaussure-r",
+    "Semelle gomme, tige orange perforée et œillets en laiton."
+   ],
+   [
+    "sillage-pied",
+    "Sillage",
+    "@chaussure-s",
+    "Talon ajouré, semelle sombre et lacets bleu clair."
+   ],
+   [
+    "echange",
+    "Les deux paires",
+    "Modeles/Empeigne.png",
+    "Les renforts reprennent le tracé des maillots. La doublure est creusée à la cheville."
+   ],
+   [
+    "crampons",
+    "Semelles",
+    "Modeles/Crampons.png",
+    "Chevrons et zones de pivot sur les modèles de présentation."
+   ],
+   [
+    "sol-orange",
+    "Relais en jeu",
+    "Final/Semelle.png",
+    "Forme de l’avant-pied et contact avec le sol.",
+    "Avant/Semelle.png"
+   ],
+   [
+    "sol-bleu",
+    "Sillage en jeu",
+    "Final/Course.png",
+    "Profil, maintien de la cheville et semelle du modèle PC.",
+    "Avant/Course.png"
+   ],
+   [
+    "leger",
+    "Modèle allégé",
+    "Leger/Course.png",
+    "Aperçu PC du modèle prévu pour le Quest. Les cordons et les œillets restent en volume."
+   ]
+  ]
+ ],
+ [
+  "duo",
+  "Joueurs",
+  [
+   [
+    "duel",
+    "Relais et Sillage",
+    "Final/Duo.png",
+    "Relais et Sillage dans la halle. Les deux versions sont filmées du même endroit.",
+    "Avant/Duo.png"
+   ],
+   [
+    "relais",
+    "Relais 10",
+    "@relais",
+    "Orange, cadran circulaire, bande en diagonale."
+   ],
+   [
+    "sillage",
+    "Sillage 08",
+    "@sillage",
+    "Bleu, optique triangulaire et épaulières articulées."
+   ],
+   [
+    "studio",
+    "Portraits",
+    "Modeles/Studio.png",
+    "Les deux modèles de présentation, posés avec les squelettes de leurs gants."
+   ],
+   [
+    "dos",
+    "Vue arrière",
+    "Final/Dos.png",
+    "Contrôle des épaules, des maillots et des chevilles en jeu.",
+    "Avant/Dos.png"
+   ],
+   [
+    "dessin",
+    "Intention d’origine",
+    "References/07-relais-sillage.png",
+    "Illustration retenue pour le duo. Les autres vues présentent les modèles 3D."
+   ],
+   [
+    "planche1",
+    "Dessin de Relais",
+    "References/01-relais.png",
+    "Planche de référence du numéro 10."
+   ],
+   [
+    "planche2",
+    "Dessin de Sillage",
+    "References/05-sillage.png",
+    "Planche de référence du numéro 08."
+   ]
+  ]
+ ],
+ [
+  "match",
+  "En jeu",
+  [
+   [
+    "film",
+    "De l’accueil à la TV",
+    "Parcours.mp4",
+    "Séquence PC avec commandes simulées. On peut suivre le lancer, la pause, puis le passage à la caméra spectateur.",
+    null,
+    "Direct/Joueur.png"
+   ],
+   [
+    "tele",
+    "Tribune",
+    "Direct/Tele.png",
+    "Caméra spectateur pendant une partie de quatre bots. Les points et les cœurs sont en bord d’image."
+   ],
+   [
+    "spectateur",
+    "Pause en tribune",
+    "Direct/PauseTV.png",
+    "La pause s’aligne sur la caméra du moment, même en plongée."
+   ],
+   [
+    "joueur",
+    "Vue joueur",
+    "Direct/Joueur.png",
+    "Le gant et le ballon sont visibles à la souris. Sur le Quest les cœurs sont au poignet."
+   ],
+   [
+    "echauffement",
+    "Échauffement",
+    "Halle10.mp4",
+    "Présentation de la salle en attente de joueurs, avec les sons de passe et de réception du jeu.",
+    null,
+    "Final/Passe31.png"
+   ]
+  ]
+ ],
+ [
+  "gestes",
+  "Exercices",
+  [
+   [
+    "entrainement",
+    "Les sept gestes",
+    "Exercices.mp4",
+    "Parcours sans raccourci, joué avec les commandes PC simulées. La dernière passe réussie ramène à l’accueil.",
+    null,
+    "Direct/Tutoriel.png"
+   ],
+   [
+    "attrape",
+    "Prise en main",
+    "Direct/Tutoriel.png",
+    "Les pistes d’exercice sont sous la verrière. Le dessin de la souris indique le bouton à tenir.",
+    "Avant/Atelier.png"
+   ],
+   [
+    "viser",
+    "Visée",
+    "Direct/Lancer.png",
+    "Vise le joueur bleu. Tiens le clic gauche pour charger et relâche pour lancer."
+   ],
+   [
+    "signal",
+    "Réception",
+    "Direct/Signal.png",
+    "Au signal, maintiens le clic droit. Avec les manettes, serre la poignée au moment du contact."
+   ],
+   [
+    "bloque",
+    "Contre",
+    "Direct/Arret.png",
+    "Les arcs se referment autour du ballon. Renvoie-le tout de suite pour contrer."
+   ],
+   [
+    "devier",
+    "Main ouverte",
+    "Direct/Devier.png",
+    "Le geste de parade se fait main ouverte. Sur PC, appuie sur Espace au signal.",
+    "Avant/Devier.png"
+   ],
+   [
+    "parade",
+    "Parade",
+    "Direct/Parade.png",
+    "Les éclats partent du point de contact et le ballon repart immédiatement."
+   ],
+   [
+    "main-main",
+    "Changement de main",
+    "Direct/Transfert.png",
+    "Rapproche les mains, serre la seconde poignée et ouvre la première. Sur PC, F change la main pendant cet exercice."
+   ],
+   [
+    "appui",
+    "Passe à un allié",
+    "Direct/Passe.png",
+    "Balle en main, appuie sur A avec la manette droite, ou sur F au clavier."
+   ],
+   [
+    "reception",
+    "Passe en vol",
+    "Direct/Arrivee.png",
+    "Le partenaire orange reçoit la passe. Elle termine l’entraînement."
+   ]
+  ]
+ ],
+ [
+  "piste",
+  "Terrain",
+  [
+   [
+    "halle",
+    "La verrière",
+    "Final/Terrain.png",
+    "La halle de Troyes reste le décor du match. L’accueil reprend le terrain et son horloge."
+   ],
+   [
+    "large",
+    "Les deux camps",
+    "Final/Large.png",
+    "Les six abris et les lignes de jeu sont conservés."
+   ],
+   [
+    "poste",
+    "Depuis le camp orange",
+    "Final/Poste.png",
+    "Axe de jeu depuis le départ du camp orange."
+   ],
+   [
+    "trajet",
+    "En plein vol",
+    "Final/Passe105.png",
+    "La passe entre Relais et Sillage pendant l’échauffement sur le PC de salle.",
+    "Avant/Passe105.png"
+   ]
+  ]
+ ]
+];
+
+const $=q=>document.querySelector(q), el=tag=>document.createElement(tag), pad=i=>String(i).padStart(2,'0');
+const frame=$('.frame'),right=$('#right'),left=$('#left'),film=$('video'),problem=$('#problem');
+const bar=$('#scrub'),a=$('#start'),b=$('#end'),seek=$('#seek'),deg=$('#degrees'),half=$('#half');
+const list=$('#list'),nav=$('nav'),dialog=$('dialog'),raw=$('#raw'),zoom=$('#zoom');
+const all=series.flatMap(ch=>ch[2]);
+const kind=s=>s[2][0]==='@'?'spin':s[2].endsWith('.mp4')?'film':s[4]?'cmp':'image';
+const still=(s,n=0)=>kind(s)==='spin'?'Rotation/'+s[2].slice(1)+'/'+pad(n)+'.jpg':s[5]||s[2];
+const origin=s=>({spin:'Blender · 360°',film:'Film PC',cmp:'Avant / Après'}[kind(s)]||
+  (s[2].startsWith('References')?'Dessin':s[2].startsWith('Modeles')?'Blender':s[2].startsWith('Manettes')?'Simulation PC':s[2].startsWith('Leger')?'Modèle Quest sur PC':'Jeu PC'));
+let group,shot,mode,drag,preload=[],spin=0,cut=0;
+function makeButton(title,fn){
+ const bt=el('button');bt.type='button';bt.setAttribute('aria-label',title);bt.onclick=fn;return bt;
+}
+function watch(asset){
+ asset.addEventListener('error',()=>{if(!asset.hidden && asset.getAttribute('src'))problem.hidden=false;});
+}
+[right,left,film].forEach(watch);
+for(const ch of series){
+ const bt=makeButton(ch[1],()=>visit(ch[2][0][0]));
+ bt.textContent=ch[1]; nav.append(bt);
+}
+function choose(ch){
+ group=ch;list.replaceChildren();
+ for(const tab of nav.children){
+  const active=ch[1]===tab.textContent;tab.setAttribute('aria-pressed',active);
+  if(active && nav.scrollWidth>nav.clientWidth)nav.scrollLeft+=tab.getBoundingClientRect().left-nav.getBoundingClientRect().left-12;
+ }
+ for(const s of ch[2]){
+  const bt=makeButton(s[1],()=>visit(s[0]));bt.className='chapter';
+  const thumbnail=el('img'),label=el('span'),title=el('b'),type=el('small');
+  thumbnail.alt='';thumbnail.src='Images/v-'+s[0]+'.jpg';thumbnail.decoding='async';
+  thumbnail.onerror=()=>{thumbnail.onerror=null;thumbnail.src=still(s)};
+  title.textContent=s[1];type.textContent=origin(s);label.append(title,type);
+  bt.append(thumbnail,label);list.append(bt);
+ }
+ list.scrollTop=list.scrollLeft=0;
+}
+function split(n){
+ cut=Math.round(Math.max(0,Math.min(100,n)));seek.value=String(cut);
+ frame.style.setProperty('--cut',cut+'%');$('#divider').hidden=cut===0||cut===100;
+ $('#stamp').hidden=cut<13;
+ a.setAttribute('aria-pressed',cut===100);b.setAttribute('aria-pressed',cut===0);half.setAttribute('aria-pressed',cut===50);
+ seek.setAttribute('aria-valuetext',cut+' % avant, '+(100-cut)+' % après');
+ raw.href=cut===100?shot[4]:shot[2];
+ frame.querySelectorAll('.spot').forEach(el=>el.hidden=cut>0);
+ if(cut>0 && shot[0]==='entree')right.src=shot[2];
+}
+function rotate(n){
+ spin=((Math.round(n)%72)+72)%72;seek.value=String(spin);
+ deg.textContent=(spin*5)+'°';seek.setAttribute('aria-valuetext',deg.textContent);
+ const src=still(shot,spin);raw.href=src;right.src=src;
+}
+function hotspot(text,dest,x,y,w,h,t){
+ const bt=makeButton(text,()=>visit(dest,t));
+ bt.className='spot'+(dest==='film'&&x===50&&y<70?' ball':'');bt.title=text;
+ bt.style.cssText='left:'+x+'%;top:'+y+'%;width:'+w+'%;height:'+h+'%';
+ if(dest==='film'&&x===50){
+  const ready=()=>{if(cut===0)right.src='Final/Focus.png'};
+  const rest=()=>{if(shot[0]==='entree')right.src=shot[2]};
+  bt.onpointerenter=bt.onfocus=ready;bt.onpointerleave=bt.onblur=rest;
+ }
+ frame.append(bt);
+}
+function present(s,time){
+ shot=s;mode=kind(s);drag=null;preload=[];
+ const ch=series.find(g=>g[2].includes(s));
+ if(ch!==group)choose(ch);
+ const i=group[2].indexOf(s);
+ document.title=s[1]+' · Dogeball VR';
+ $('h1').textContent=s[1];$('.medium').textContent=origin(s);$('#desc').textContent=s[3];
+ $('.folio').textContent=pad(i+1)+' / '+pad(group[2].length);
+ for(const [j,bt] of [...list.children].entries())bt.setAttribute('aria-pressed',j===i);
+ const active=list.children[i],r=active.getBoundingClientRect(),box=list.getBoundingClientRect();
+ if(r.bottom>box.bottom)list.scrollTop+=r.bottom-box.bottom;else if(r.top<box.top)list.scrollTop+=r.top-box.top;
+ if(r.right>box.right)list.scrollLeft+=r.right-box.right;else if(r.left<box.left)list.scrollLeft+=r.left-box.left;
+ frame.querySelectorAll('.spot').forEach(el=>el.remove());
+ film.pause();film.onloadedmetadata=null;
+ if(film.hasAttribute('src')){film.removeAttribute('src');film.removeAttribute('poster');film.load();}
+ frame.dataset.kind=mode;problem.hidden=true;right.hidden=mode==='film';film.hidden=!right.hidden;
+ left.hidden=half.hidden=mode!=='cmp';$('#divider').hidden=$('#stamp').hidden=true;
+ deg.hidden=mode!=='spin';bar.hidden=half.hidden&&deg.hidden;
+ $('#note').hidden=!bar.hidden;$('#note').textContent=mode==='film'?'Capture PC · son stéréo':origin(s);
+ raw.href=still(s);right.alt=s[1];left.alt=s[1]+' avant les modifications';
+ if(mode==='film'){
+  raw.href=s[2];film.poster=s[5];film.setAttribute('aria-label',s[1]);
+  film.src=s[2];
+  if(time!==undefined){film.currentTime=time;film.play().catch(()=>{});}
+  return;
+ }
+ if(mode==='spin'){
+  seek.max=71; seek.setAttribute('aria-label','Angle de rotation');
+  a.textContent='− 5°';b.textContent='+ 5°';a.title='Tourner à gauche';b.title='Tourner à droite';
+  a.removeAttribute('aria-pressed');b.removeAttribute('aria-pressed');rotate(0);
+  for(let j=1;j<72;j++){
+   const pic=new Image();pic.src=still(s,j%2?(j+1)/2:72-j/2);preload.push(pic);
+  }
+  return;
+ }
+ right.src=s[2];
+ if(mode==='cmp'){
+  left.src=s[4];seek.max=100;seek.setAttribute('aria-label','Position de la séparation');
+  a.textContent='Avant';b.textContent='Après';a.title='Voir l’ancienne version';b.title='Voir la version actuelle';
+  split(0);
+  if(s[0]==='entree'){
+   hotspot('Jouer · voir le début du match','film',50,55.3,9.3,16.5,4.05);
+   hotspot('Jouer · voir le début du match','film',50,73.1,10.4,6.2,4.05);
+   hotspot('Voir l’entraînement','entrainement',37,82.1,13.2,9,.23);
+   hotspot('Voir les réglages','options',47.2,82.1,4.4,8);
+   hotspot('Voir la connexion au PC','liaison',52.8,82.1,4.4,8);
+   hotspot('Voir le mode spectateur','film',63,82.1,13.2,9,19.5);
+  }
+ }
+}
+function route(id){return all.find(s=>s[0]===id)||all[0];}
+function visit(id,t){
+ const s=route(id);if(location.hash!=='#'+s[0])location.hash=s[0];
+ present(s,t);
+}
+window.addEventListener('hashchange',()=>{const s=route(location.hash.slice(1));if(s!==shot)present(s);});
+function advance(n){const data=group[2];visit(data[(data.indexOf(shot)+n+data.length)%data.length][0]);}
+$('#prev').onclick=()=>advance(-1);$('#next').onclick=()=>advance(1);$('#home').onclick=()=>visit('entree');
+a.onclick=()=>mode==='spin'?rotate(spin-1):split(100);
+b.onclick=()=>mode==='spin'?rotate(spin+1):split(0);
+half.onclick=()=>split(cut===50?0:50);
+function set(n){if(mode==='spin')rotate(n);else if(mode==='cmp')split(n);}
+seek.oninput=()=>set(Number(seek.value));
+frame.onpointerdown=e=>{
+ if(!e.isPrimary || e.button!==0 || e.target.closest('button') || bar.hidden)return;
+ const r=frame.getBoundingClientRect();drag={id:e.pointerId,x:e.clientX,spin,w:r.width,left:r.left};
+ frame.setPointerCapture(e.pointerId);
+};
+frame.onpointermove=e=>{
+ if(!drag||drag.id!==e.pointerId)return;
+ const dx=e.clientX-drag.x;
+ if(Math.abs(dx)>3||drag.moved){drag.moved=true;set(mode==='spin'?drag.spin+dx/drag.w*96:(e.clientX-drag.left)/drag.w*100);}
+};
+frame.onlostpointercapture=()=>drag=null;
+zoom.onclick=()=>{
+ const full=document.body.classList.toggle('big');
+ zoom.title=full?'Réduire (Échap)':'Agrandir (F)';zoom.setAttribute('aria-label',full?'Réduire':'Agrandir');
+ zoom.querySelector('path').setAttribute('d',full?'M4 9h5V4m11 5h-5V4M4 15h5v5m11-5h-5v5':'M9 4H4v5m11-5h5v5M9 20H4v-5m11 5h5v-5');
+};
+$('.source').onclick=()=>dialog.showModal();$('#close').onclick=()=>dialog.close();
+dialog.addEventListener('click',e=>{if(e.target===dialog && !dialog.matches(':hover'))dialog.close();});
+document.addEventListener('keydown',e=>{
+ if(dialog.open||document.fullscreenElement||e.altKey||e.ctrlKey||e.metaKey)return;
+ if(e.key==='Escape'&&document.body.classList.contains('big')){zoom.click();return;}
+ if(e.target.matches('input,video'))return;
+ if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();advance(e.key==='ArrowRight'?1:-1);}
+ if(e.key.toLowerCase()==='f')zoom.click();
+});
+present(route(location.hash.slice(1)));
+
+</script>
+</body>
+</html>

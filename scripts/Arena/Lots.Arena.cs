@@ -30,12 +30,12 @@ public static partial class Lots
         env.TonemapMode = Godot.Environment.ToneMapper.Filmic;
         env.TonemapExposure = 1.05f;
         env.TonemapWhite = 4.0f;
-        env.AdjustmentEnabled = !Main.VrActive;
+        env.AdjustmentEnabled = !Halle.Mobile;
         env.AdjustmentSaturation = 1.1f;
         env.AdjustmentContrast = 1.18f;
         env.SsaoEnabled = false; env.SsrEnabled = false; env.GlowEnabled = false; env.SdfgiEnabled = false;
         // Brouillard de profondeur léger, bleu-pêche (fond de place qui s'estompe ; le terrain de 15 m reste net).
-        env.FogEnabled = !Main.VrActive;
+        env.FogEnabled = !Halle.Mobile;
         env.FogLightColor = new Color("e0d3c4");
         env.FogLightEnergy = 1f;
         env.FogDensity = 0.0045f;
@@ -50,12 +50,14 @@ public static partial class Lots
         }
         if (m.Arena?.Station == true)
         {
-            if (!Main.VrActive) m.GetViewport().Msaa3D=Viewport.Msaa.Msaa2X;
+            if (!Halle.Mobile) m.GetViewport().Msaa3D=Main.Flags.Contains("legere") ? Viewport.Msaa.Msaa2X : Viewport.Msaa.Msaa4X;
             env.TonemapExposure=1.0f;
-            sky.SkyMaterial=new ProceduralSkyMaterial {
-                SkyTopColor=new Color("194276"), SkyHorizonColor=new Color("ffbb84"),
-                GroundHorizonColor=new Color("ffba89"), GroundBottomColor=new Color("0d192e"),
-                SkyCurve=.45f, SunAngleMax=8f };
+            env.GlowEnabled = !Halle.Mobile;
+            env.GlowIntensity = .57f;
+            env.GlowStrength = .89f;
+            env.GlowHdrThreshold = 1.09f;
+            env.GlowBloom = .02f;
+            sky.SkyMaterial = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/verriere.gdshader") };
         }
         m.AddChild(new WorldEnvironment { Name = "Environnement", Environment = env });
 
@@ -66,12 +68,20 @@ public static partial class Lots
             LightColor = new Color(m.Arena?.GroundCourt == true ? "ffe9cf" : "ffcb8a"),
             LightEnergy = m.Arena?.GroundCourt == true ? 1.45f : 2.0f,
             RotationDegrees = new Vector3(-21f, -52f, 0f),
-            ShadowEnabled = !Main.VrActive,
+            ShadowEnabled = !Halle.Mobile,
             DirectionalShadowMode = DirectionalLight3D.ShadowMode.Orthogonal,
             DirectionalShadowMaxDistance = 30f,
             ShadowBias = 0.04f,
             ShadowBlur = 1.6f,
         };
+        if (m.Arena?.Station == true)
+        {
+            sun.RotationDegrees = new Vector3(-24.4f, -106.78f, 0);
+            sun.DirectionalShadowMaxDistance = 21f;
+            sun.ShadowNormalBias = 1.75f;
+            sun.ShadowBias = .115f;
+            sun.ShadowBlur = 1.06f;
+        }
         m.AddChild(sun);
         if (m.Arena != null && !m.Arena.GroundCourt) ArenaStyle.Court(m.Arena);
         // Le décor de fond (place_troyes.glb ou secours) est posé par Arena.BuildVisuals.

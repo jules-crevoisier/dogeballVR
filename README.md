@@ -14,22 +14,51 @@ La **Halle 10** conserve les 15 × 8 m et la marge de 50 cm. Le couloir central 
 Les sources de modélisation, la reconstruction des fichiers Blender et les choix de rendu sont détaillés dans [la fiche Halle 10](tools/blender/halle/README.md).
 
 - **Pause** — clique le stick gauche ou appuie sur Menu. Vise un choix et presse la gâchette, ou utilise A pour reprendre, X pour afficher ou masquer les commandes et Y pour revenir au lobby depuis la pause. Sur PC, P ouvre ou ferme la pause et L revient au lobby depuis la pause.
-- **Passe** — balle en main, appuie sur **A**. Le clic du stick droit fonctionne aussi. Sur PC, appuie sur **F**. Ton partenaire doit être libre et visible. Le trait vert signale une passe. Pour changer de main, rapproche les mains à moins de 32 cm, serre la poignée libre et relâche celle qui tenait la balle.
-- **Effet** — incline le stick droit à gauche ou à droite en lançant sur une cible verrouillée à plus de 3 m. La traînée violette indique un tir courbe.
-- **Défense** — serre et maintiens la poignée au contact pour garder la balle. Main ouverte, frappe vers la balle pour la dévier. Une flèche signale les tirs menaçants de côté ou de dos.
+- **Prise et réception** — appuie sur la gâchette sous l’index de la main gauche ou droite, puis maintiens-la pour garder le ballon. Au contact d’un tir, presse l’index pour l’attraper.
+- **Courbe** — en gardant l’index appuyé, serre la poignée sous le majeur gauche pour contourner par la gauche, ou le majeur droit pour contourner par la droite. La main qui tient la balle et la rotation de la tête ne changent pas le côté.
+- **Lob** — serre les deux poignées en même temps. Vérifie que le HUD affiche « LOB ». Lance puis relâche l’index. Le guide estime le passage entre les obstacles. Si le bout du tracé devient rouge, choisis un autre angle.
+- **Contre et parade** — après une réception, renvoie avec l’index seul pour contrer. Une poignée te permet de choisir une courbe à la place du contre. Pour parer, frappe la balle avec la main ouverte. Pendant un étourdissement, la parade reste possible et la prise est désactivée. Les cœurs s’affichent au-dessus du poignet gauche.
+- **Passe** — balle en main, appuie sur **A** ou clique le stick droit. Sur PC, appuie sur **F**. Ton partenaire doit être libre et visible. Pour changer de main, garde les mains à moins de 32 cm, sans élan. Presse l’autre index puis relâche le premier. Si tu as sélectionné un lob avec les deux poignées et que tu donnes de l’élan, le lob est prioritaire.
+- **Retour au jeu** — dans la Halle et les Tribunes, une balle normale au sol entame son retour après 2,4 s. Elle revient à portée d’un joueur disponible de l’équipe la moins fournie, ou sur le plot. Core, Kinetic et Plasma ont des animations et des effets distincts. Les mêmes règles s’appliquent aux trois.
 
 Dans le lobby, pointe et valide à la gâchette. Ouvre **Réglages** pour choisir ton espace de jeu, le type de lancer et la main qui pointe. Sur PC, clique directement sur les boutons.
 
 - **Test 2 m** est le mode par défaut lorsque la zone est petite ou inconnue. Reste au centre de ton espace dégagé, limites du casque actives. En match, X avance d’un poste, Y revient au précédent et A revient au départ quand les mains sont vides. Les postes correspondent à des emplacements virtuels vérifiés sur cette carte. Aucun glissement. Les manches ne demandent pas de rejoindre la marque à pied.
-- **Lancer au geste**. Serre la poignée pour prendre la balle, garde-la serrée, regarde la cible. En Arène EVA, amène la main près de l’épaule. Avance la main et relâche la poignée, sans lâcher la manette. En Test 2 m, la charge est automatique. Le réticule confirme la cible et la jauge passe au vert au maximum. Un geste court vers l’avant suffit. En Test 2 m, si tu as déjà une balle normale en main, une nouvelle pression sur la gâchette de cette main tire immédiatement, même sans élan. Une gâchette déjà serrée pendant le catch doit être relâchée avant de la presser à nouveau. Sur une cible verrouillée, ouvrir la poignée suffit aussi pour tirer. Pour poser la balle, regarde le sol et ouvre la main sans élan. Une seule main suffit pour rattraper une balle normale, même chargée. Les bombes demandent les deux mains. Pour contrer, attrape puis renvoie immédiatement.
+- **Lancer au geste**. Vise et avance la main en relâchant l’index. En Arène EVA, arme le bras près de l’épaule. En Test 2 m, la charge est automatique et un geste court vers l’avant suffit. Le réticule confirme la cible et la jauge passe au turquoise au maximum. Pour poser la balle, relâche au repos.
 - **Salon**. Choisis « Lancer gâchette » pour garder la balle en main, charger à la gâchette et tirer au relâchement. En match, maintiens X et vise le sol à gauche avec la manette, puis relâche sur le cercle vert.
 - **Arène EVA**. Marche et gestes physiques uniquement. Prévoir un espace adapté.
-- **Entraînement**. L’Atelier est une carte à part, avec sept exercices pour apprendre la prise, le tir, le catch, le contre, la parade, le transfert et la passe. Y recommence l’exercice, A le passe. Sur PC, Espace permet de parer, F sert au transfert puis à la passe dans les exercices 6 et 7. R recommence et Entrée passe une étape. Retour au lobby après le dernier exercice.
+- **Entraînement**. L’Atelier est une carte à part, avec huit exercices pour apprendre la prise, le tir, le catch, le contre, la parade, le transfert, la passe et les effets. Y recommence l’exercice, X le passe. Sur PC, Espace permet de parer, F sert au transfert puis à la passe dans les exercices 6 et 7. R recommence et Entrée passe une étape. Retour au lobby après le dernier exercice.
 - **Trace automatique sur Quest**. REC indique que le jeu enregistre localement les poses virtuelles, commandes, événements, balles et FPS. Aucune vidéo, aucun son ni envoi automatique. B arrête ou reprend l’enregistrement pour cette session. Au retour dans l’application après une perte de focus, la capture reprend si elle était active. Le jeu garde les 12 derniers fichiers privés `user://trace-auto-*.csv`, chacun limité à environ 5 minutes ou 4 Mio. Les anciennes traces manuelles restent intactes.
 
 ## Salle PC et spectateurs
 
-Le PC arbitre une partie 2 contre 2 sur la Halle 10 et affiche la caméra TV. De un à quatre clients occupent les places orange et bleue en alternance. Des bots prennent les places restantes. Le PC reçoit les poses virtuelles et les commandes et renvoie le match aux casques. Chaque Quest calcule son image en OpenXR. Les traces de diagnostic restent sur le casque.
+Le PC arbitre une partie 2 contre 2 et affiche la caméra TV. Un à quatre casques occupent les places orange et bleue, en alternance par défaut. Des bots prennent les places restantes. Le PC reçoit les poses virtuelles et les commandes et renvoie le match aux casques. Chaque Quest calcule son image en OpenXR. Les traces de diagnostic restent sur le casque.
+
+### Choisir une séance
+
+**Pour vous entraîner à deux sans bots**, ouvrez `Entrainement-a-deux.cmd` sur le PC puis **Salle PC** sur chaque Quest, sur le même Wi-Fi. Le bouton solo ouvre le tutoriel. Dans la salle, vous êtes face à face avec un seul ballon. Le premier peut s’échauffer en attendant le second. Une place libérée reste vide.
+
+Avec le ballon en main, appuie sur **A** à droite pour une passe guidée vers une main libre du partenaire. Une passe ne fait perdre aucun cœur. Pour un vrai tir, avance la main et relâche l’index. Le partenaire peut attraper le tir à l’index ou le parer. Si le ballon tombe, il revient à portée. Le PC affiche le nombre de casques sur deux.
+
+À salle vide, clique sur les choix de la régie ou utilise leurs touches. Le PC envoie le terrain à chaque casque. Une fois les joueurs connectés, le terrain reste fixe.
+
+| Touche | Choix |
+| --- | --- |
+| H | Halle 10, couloir central |
+| T | Les Tribunes, deux niveaux avec téléporteurs |
+| E | Écluse, grandes vannes et contournements latéraux |
+| F | Forges, axe central ouvert et couverts décalés |
+| B | À deux sans bots, passes et tirs, sans chrono. Accepte deux casques au maximum. |
+| F6 | Recaler la taille des avatars connectés. Restez droits, casque et manettes suivis, pendant une seconde. La régie affiche la hauteur des yeux au-dessus du sol virtuel de chaque joueur. |
+| L | Entraînement libre avec bots, sans chrono ni limite de points |
+| V ou D | En libre, place les deux premiers casques face à face (V) ou dans la même équipe (D) |
+| M | Match classique. En séance libre, démarre le match sans reconnecter les casques. |
+
+En libre, les bots espacent leurs attaques. Les joueurs reviennent sur place après un K.O. Les réceptions de chaque équipe apparaissent sur le panneau de la salle. En match, la régie peut repasser une action filmée à demi-vitesse pendant une interruption. Le casque reste en temps réel.
+
+Pour ouvrir la salle directement sur Écluse, ajoute `--ecluse --entrainement` aux arguments de jeu du serveur. Ajoute `--duo` pour jouer ensemble contre les bots ou `--binome` pour les échanges à deux sans bots. Les autres terrains sont `--halle`, `--tribune` et `--forges`.
+
+### Rejoindre la salle
 
 1. Installe la même version sur le PC et les Quest. Les lanceurs Windows supposent Godot 4.3 .NET, le SDK .NET et ADB. Les chemins personnalisés se passent à `tools/Salle-PC.ps1` avec les options `-Godot` et `-Adb`.
 2. En USB, branche le Quest autorisé en mode développeur puis ouvre `Salle-USB.cmd`. Dans le lobby, pointe **Salle PC** puis **USB**. Le pont ADB local utilise le port TCP 39710. Pour un lancement groupé, le régisseur peut déposer le fichier vide `user://salle-usb.once` avant le démarrage du jeu. Le casque le consomme une seule fois.

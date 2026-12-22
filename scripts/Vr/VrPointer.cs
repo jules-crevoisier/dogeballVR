@@ -16,7 +16,7 @@ public partial class VrPointer : Node3D
     Func<bool>? _trigger;
     bool _prevTrigger;
     IVrPressable? _hover;
-    MeshInstance3D? _beam, _cursor;
+    MeshInstance3D? _beam, _cursor, _centre;
 
     /// <summary>Élément survolé (null si aucun).</summary>
     public IVrPressable? Hovered => _hover;
@@ -41,18 +41,25 @@ public partial class VrPointer : Node3D
         {
             Name = "Rayon", CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             Mesh = new CylinderMesh { TopRadius = .00135f, BottomRadius = .0022f, Height = 1f, RadialSegments = 6, Rings = 1 },
-            MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = ArenaUi.Lime },
+            MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = ArenaUi.Gold },
             Visible = false,
         };
         AddChild(_beam);
         _cursor = new MeshInstance3D
         {
             Name = "Point", CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            Mesh = new SphereMesh { Radius = .012f, Height = .024f, RadialSegments = 12, Rings = 6 },
-            MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color("1485ff") },
+            Mesh = new SphereMesh { Radius = .013f, Height = .026f, RadialSegments = 12, Rings = 6 },
+            MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = ArenaUi.Ink },
             Visible = false
         };
         AddChild(_cursor);
+        _centre = new MeshInstance3D
+        {
+            Name="Centre",CastShadow=GeometryInstance3D.ShadowCastingSetting.Off,
+            Mesh = new SphereMesh { Radius=.0087f, Height=.0174f, RadialSegments=12, Rings=6 },
+            MaterialOverride = new StandardMaterial3D { ShadingMode=BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor=Colors.White },
+        };
+        _cursor.AddChild(_centre);
     }
 
     public override void _PhysicsProcess(double delta)
@@ -109,7 +116,12 @@ public partial class VrPointer : Node3D
         if (_cursor != null)
         {
             _cursor.Visible = on && _hover != null;
-            if (_cursor.Visible) _cursor.GlobalPosition = b;
+            if (_cursor.Visible)
+            {
+                _cursor.GlobalPosition = b;
+                var eye=GetViewport().GetCamera3D();
+                if (_centre!=null) _centre.GlobalPosition=b+((eye?.GlobalPosition??a)-b).Normalized()*.011f;
+            }
         }
         if (!on || !_beam.IsInsideTree()) return;
         float l = Mathf.Max(a.DistanceTo(b), 0.01f);

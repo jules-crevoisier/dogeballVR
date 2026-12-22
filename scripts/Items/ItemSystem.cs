@@ -147,7 +147,7 @@ public sealed class ItemSystem
         for (int h = 0; h < 2; h++)
         {
             bool busy = p.HeldBall != null && (int)p.HeldHand == h;
-            if (busy || !p.Grip[h]) continue;
+            if (busy || !p.Grab[h]) continue;
             if (p.HandPos((HandSide)h).DistanceTo(c.Pos) > Tuning.C.Items.CrateGrabRadius) continue;
             int deficit = Mathf.Clamp(dir.RoundKo[(int)TeamColors.Other(p.Team)] - dir.RoundKo[(int)p.Team], 0, 2);
             var item = ItemRules.Draw(deficit, dir.Rng);
@@ -185,7 +185,7 @@ public sealed class ItemSystem
         double now = GameClock.Now;
         foreach (var p in dir.Players)
         {
-            bool gripR = p.Grip[(int)HandSide.Right];
+            bool gripR = p.Grab[(int)HandSide.Right];
             prevGripR.TryGetValue(p, out bool was);
             prevGripR[p] = gripR;
 
@@ -314,7 +314,7 @@ public sealed class ItemSystem
                 if (st.Caught && !st.Defused && h.ActiveItem != ItemKind.Shield)
                 {
                     float r = Tuning.C.Defense.TwoHandMaxDist;
-                    bool two = h.Trigger[0] && h.Trigger[1]
+                    bool two = h.Grab[0] && h.Grab[1]
                                && h.HandPos(HandSide.Left).DistanceTo(b.GlobalPosition) <= r
                                && h.HandPos(HandSide.Right).DistanceTo(b.GlobalPosition) <= r;
                     if (two)
@@ -391,6 +391,7 @@ public sealed class ItemSystem
     {
         if (!p.Touchable) return;
         p.Hearts = Mathf.Max(0, p.Hearts - 1);
+        dir.ProtectAfterDamage(p);
         if (p.Hearts <= 0) GameEvents.RaiseKnockedOut(p, by);
     }
 

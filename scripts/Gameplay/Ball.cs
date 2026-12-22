@@ -14,6 +14,8 @@ public partial class Ball : Node3D
     public static readonly List<Ball> All = new();
 
     public BallKind Kind = BallKind.Normal;
+    /// <summary>Modèle purement visuel, attribué une seule fois par la salle.</summary>
+    public byte StudioIndex { get; private set; }
     public BallState State = BallState.Loose;
     public Vector3 Velocity;
     public Vector3 Spin;
@@ -55,9 +57,27 @@ public partial class Ball : Node3D
     public override void _ExitTree() => All.Remove(this);
 
     /// <summary>Crée une balle sous <paramref name="parent"/> à la position donnée (repère carte) et annonce BallSpawned.</summary>
-    public static Ball Spawn(Node parent, Vector3 position, BallKind kind = BallKind.Normal)
+    public static Ball Spawn(Node parent, Vector3 position, BallKind kind = BallKind.Normal, int studioIndex = -1)
     {
         var b = new Ball { Name = kind == BallKind.Bomb ? "Bombe" : "Balle", Kind = kind };
+        if (kind == BallKind.Normal)
+        {
+            if (studioIndex<0)
+            {
+                // Chaque match ou atelier possède sa propre rotation. Si une
+                // balle part au recyclage, préférer le modèle absent du terrain.
+                int occupied=0;
+                foreach (var other in All)
+                    if (other.Kind==BallKind.Normal && !other.IsQueuedForDeletion() && other.GetParent()==parent)
+                        occupied|=1<<other.StudioIndex;
+                studioIndex=parent.GetMeta("prochain_ballon",0).AsInt32();
+                for(int i=0;i<2 && (occupied&(1<<studioIndex))!=0 && occupied!=7;i++)
+                    studioIndex=(studioIndex+1)%3;
+                parent.SetMeta("prochain_ballon",(studioIndex+1)%3);
+            }
+            if (studioIndex>2) throw new System.ArgumentOutOfRangeException(nameof(studioIndex));
+            b.StudioIndex=(byte)studioIndex;
+        }
         parent.AddChild(b);
         b.GlobalPosition = position;
         b.OnSpawned();

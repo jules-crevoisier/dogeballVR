@@ -14,11 +14,12 @@ public partial class Arena
     /// <summary>Un volume solide du JSON : rectangle au sol (x,z) et hauteur depuis le sol réel. Sert au test de colonne et à la distance des mains.</summary>
     public readonly struct Solid
     {
-        public readonly string Id; public readonly Vector2 Min, Max; public readonly float Height;
-        public Solid(string id, Vector2 min, Vector2 max, float height) { Id = id; Min = min; Max = max; Height = height; }
+        public readonly string Id; public readonly Vector2 Min, Max; public readonly float Height, Bottom;
+        public Solid(string id, Vector2 min, Vector2 max, float height,float bottom=0) { Id=id; Min=min; Max=max; Height=height; Bottom=bottom; }
     }
 
     readonly List<Solid> solids = new();
+    RespawnTable[] tables = Array.Empty<RespawnTable>();
     StaticBody3D? decorBody, floorBody;
     Vector2 launcherPos; float launcherRadius, launcherHeight;
 
@@ -42,6 +43,7 @@ public partial class Arena
     partial void OnBuild()
     {
         solids.Clear();
+        BotDriver.ResetNav();
         decorBody = new StaticBody3D { Name = "Decor", CollisionLayer = Layers.Decor, CollisionMask = 0 };
         floorBody = new StaticBody3D { Name = "Sols", CollisionLayer = Layers.Floor, CollisionMask = 0 };
         AddChild(decorBody); AddChild(floorBody);
@@ -52,9 +54,14 @@ public partial class Arena
 
         foreach (var b in Layout.Blocks)
         {
-            solids.Add(new Solid(b.Id, new Vector2(b.Min[0], b.Min[1]), new Vector2(b.Max[0], b.Max[1]), b.Height));
-            AddBox(decorBody, new Vector3(b.Min[0], 0, b.Min[1]), new Vector3(b.Max[0], b.Height, b.Max[1]));
+            solids.Add(new Solid(b.Id, new Vector2(b.Min[0], b.Min[1]), new Vector2(b.Max[0], b.Max[1]), b.Height,b.Bottom));
+            AddBox(decorBody, new Vector3(b.Min[0], b.Bottom, b.Min[1]), new Vector3(b.Max[0], b.Height, b.Max[1]));
         }
+
+        // Les plots restent accessibles à la main. Leur profil arrête les
+        // projectiles et masque les joueurs sans agrandir la zone hors jeu.
+        tables = RespawnTable.From(Layout);
+        foreach (var table in tables) table.AddCover(decorBody);
 
         foreach (var t in Layout.Terraces)
         {
@@ -245,10 +252,20 @@ public partial class Arena
         foreach (var s in solids)
         {
             // Sur une terrasse (sol à 1,2 m) ou une tour, on n'est pas « dans » ce bloc : seul compte ce qui dépasse du sol virtuel.
-            if (s.Height <= floorY + eps) continue;
+            if (s.Height <= floorY + eps || s.Bottom>Mathf.Max(floorY+1.9f,head.Y+.08f)) continue;
             if (DistToRect(p, s.Min, s.Max) < radius) { inside = true; return; }
         }
         if (launcherHeight > floorY + eps && (p - launcherPos).Length() < launcherRadius + radius) inside = true;
+    }
+
+    /// <summary>Distance pour le guide visuel de tir. Les distributeurs sont
+    /// des abris mais restent accessibles au ramassage et à la marche.</summary>
+    public float DistanceToShotObstacle(Vector3 p)
+    {
+        float distance=DistanceToSolid(p);
+        if (Training) return distance;
+        foreach (var table in tables) distance=Mathf.Min(distance,table.DistanceTo(p));
+        return distance;
     }
 
     partial void OnDistanceToSolid(Vector3 p, ref float distance)
@@ -259,7 +276,7 @@ public partial class Arena
         {
             float dx = Mathf.Max(Mathf.Max(s.Min.X - p.X, 0f), p.X - s.Max.X);
             float dz = Mathf.Max(Mathf.Max(s.Min.Y - p.Z, 0f), p.Z - s.Max.Y);
-            float dy = Mathf.Max(Mathf.Max(0f - p.Y, 0f), p.Y - s.Height);
+            float dy = Mathf.Max(Mathf.Max(s.Bottom-p.Y, 0f), p.Y - s.Height);
             best = Mathf.Min(best, Mathf.Sqrt(dx * dx + dy * dy + dz * dz));
         }
         {
@@ -283,7 +300,7 @@ public partial class Arena
         bool any = false;
         foreach (var s in solids)
         {
-            if (s.Height <= floorY + eps || DistToRect(p, s.Min, s.Max) >= radius) continue;
+            if (s.Height <= floorY + eps || s.Bottom>Mathf.Max(floorY+1.9f,head.Y+.08f) || DistToRect(p, s.Min, s.Max) >= radius) continue;
             any = true;
             cands.Add(new Vector2(s.Min.X - radius - p.X, 0)); cands.Add(new Vector2(s.Max.X + radius - p.X, 0));
             cands.Add(new Vector2(0, s.Min.Y - radius - p.Y)); cands.Add(new Vector2(0, s.Max.Y + radius - p.Y));
@@ -300,7 +317,7 @@ public partial class Arena
         {
             var q = p + d * 1.001f;
             bool free = true;
-            foreach (var s in solids) if (s.Height > floorY + eps && DistToRect(q, s.Min, s.Max) < radius - 0.005f) { free = false; break; }
+            foreach (var s in solids) if (s.Height > floorY + eps && s.Bottom<=Mathf.Max(floorY+1.9f,head.Y+.08f) && DistToRect(q, s.Min, s.Max) < radius - 0.005f) { free = false; break; }
             if (free && Mathf.Abs(q.X) <= Layout.HalfX && Mathf.Abs(q.Y) <= Layout.HalfZ) return new Vector3(d.X, 0, d.Y);
         }
         return new Vector3(cands[0].X, 0, cands[0].Y);

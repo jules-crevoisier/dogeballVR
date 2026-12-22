@@ -54,14 +54,35 @@ public sealed class Vr2PcDriverThrow : IAreneTest
         var gaze = -p.Head.Basis.Z;
         float behind = (p.HandPos(HandSide.Right) - p.HeadPos).Dot(gaze);
         t.Check(behind < -0.05f, $"main droite derrière la tête ({behind:0.00})");
-        t.Check(p.Trigger[1], "gâchette droite signalée");
+        t.Check(p.Modifier[1], "gâchette droite signalée");
         d.AimHeld = false;
         yield return 0.3f;
         float front = (p.HandPos(HandSide.Right) - p.HeadPos).Dot(gaze);
         t.Check(front > 0.1f, "geste avant terminé, main devant");
         d.GripHeld = true;
         yield return 0.1f;
-        t.Check(p.Grip[1], "grip = clic droit");
+        t.Check(p.Grab[1], "grip = clic droit");
+    }
+}
+
+public sealed class PcLeftThrow : IAreneTest
+{
+    public string Suite => "vr2";
+    public string Name => "pc_lance_apres_reception_gauche";
+    public IEnumerable Run(TestContext t)
+    {
+        var driver = new PcDriver { Manual = true, Yaw = -Mathf.Pi / 2f };
+        t.Root.AddChild(driver);
+        var p = t.AddPlayer(Team.Orange, new Vector3(-3,0,0), driver);
+        yield return null;
+        var ball = Ball.Spawn(t.Root,p.HandPos(HandSide.Left));
+        p.GiveBall(ball,HandSide.Left);
+        driver.AimHeld=true;
+        yield return .22f;
+        t.Check(p.Modifier[0] && !p.Modifier[1], "charge dans la main de réception");
+        driver.AimHeld=false;
+        yield return .23f;
+        t.Check(p.HeldBall==null && ball.LastThrower==p && ball.Velocity.X>0,"la balle part vers la cible");
     }
 }
 
@@ -176,7 +197,7 @@ public sealed class SalonCadenceTest : IAreneTest
 public sealed class SalonArcadeTest : IAreneTest
 {
     public string Suite => "vr2";
-    public string Name => "salon_gachette_charge_verrou_et_perte_suivi";
+    public string Name => "salon_poignee_charge_verrou_et_perte_suivi";
     public IEnumerable Run(TestContext t)
     {
         var p = t.AddPlayer(Team.Orange, Vector3.Zero);
@@ -199,7 +220,11 @@ public sealed class SalonArcadeTest : IAreneTest
         t.Check(p.HeldBall == b, "pas de tir à la perte de suivi");
         p.HandTracked[1] = true;
         input.Update(p, true, false, false);
-        input.Update(p, true, true, false);
+        input.Update(p,true,true,false);
+        yield return .07f;
+        t.Check(!p.Armed && p.HeldBall==b,"la main libre ne tire pas");
+        input.Update(p,true,false,false);
+        input.Update(p,true,false,true);
         yield return Tuning.C.Throw.TierEvery + .1f;
         t.Check(p.ChargeTier > 0, "charge sans mouvement");
         input.Update(p, true, false, false);

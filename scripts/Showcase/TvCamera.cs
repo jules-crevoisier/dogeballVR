@@ -51,8 +51,18 @@ public partial class TvCamera : Node3D
     {
         Camera = new Camera3D { Name = "CameraTV", Fov = Tuning.C.Tv.Fov, Near = 0.1f, Far = 60f };
         AddChild(Camera);
-        bool tvIsMain = Main.Mode == GameMode.Spectacle && !Main.VrActive || Main.Flags.Contains("tv");
+        bool tvIsMain = !Main.HeadsetView && (Main.Mode == GameMode.Spectacle || Main.Flags.Contains("tv"));
         if (tvIsMain && !HeadsetCam.Wanted) { Camera.Current = true; if (!RoomHost.Wanted) AddChild(new TvScoreOverlay { Name = "BandeauScore" }); }
+        study = RoomHost.Wanted && Main.Flags.Contains("intercepteur");
+        if (study)
+        {
+            // Le squelette est résolu au rang 8. Aucun montage ni zoom d'impact
+            // pendant l'étude. RoomHost garde la main sur Espace et le plan large.
+            ProcessPhysicsPriority = 12;
+            Camera.CullMask |= AvatarBody.HumanOwnLayer;
+            GD.Print("[Régie] Intercepteur • 1 à 4 pour suivre J1 à J4 • Espace pour le plan large");
+            return;
+        }
         GameEvents.Caught += OnCaught;
         GameEvents.CounterReady += OnCounterReady;
         GameEvents.CounterHit += OnCounterHit;
@@ -110,6 +120,7 @@ public partial class TvCamera : Node3D
     void CutTo(TvShot s, Player? subject, float hold, int priority, Player? other)
     {
         double now = GameClock.Now;
+        if (stand!=Stand.Live) return;
         if (now - lastCutAt < Tuning.C.Tv.MinShot) return;
         if (now < lockUntil && priority < curPriority) return;
         curPriority = priority;
@@ -139,7 +150,7 @@ public partial class TvCamera : Node3D
     /// <summary>Position utilisable : dans le décor de fond, hors des volumes de la carte, à plus de <see cref="Margin"/> de tout collider Decor et d'un joueur.</summary>
     bool Free(Vector3 pos)
     {
-        if (Arena.Current?.Station == true && pos.Y>5.38f) return false;
+        if (Arena.Current is { Station:true } venue && pos.Y>(venue.Gallery?7.27f:5.38f)) return false;
         if (!Map.InBounds(pos.X, pos.Z, -1.5f)) return false;
         foreach (var s in Map.Solids)
             if (pos.Y < s.Height + 1.7f && s.Contains(pos.X, pos.Z, 0.9f)) return false;   // les garde-corps vitrés (visuels, sans collider) montent à ~1,2 m au-dessus des terrasses
@@ -438,10 +449,308 @@ public partial class TvCamera : Node3D
         return false;
     }
 
+    // Trois emplacements fixes de régie dans la verrière. En attente on cadre
+    // les deux camps. Au service on alterne de côté à chaque manche, sauf
+    // si ses joueurs ne sont pas sur les marques. Aucun montage côté casque.
+    enum Stand { Live, Hall, Orange, Blue }
+    Stand stand;
+    internal static (Vector3 pos,Vector3 target,float fov) Panorama(bool upper) =>
+        upper ? (new(-5.15f,7.23f,6.8f),new(-1.38f,.82f,.55f),65f)
+              : (new(0,6.65f,7.28f),new(0,1.52f,0),68f);
+
+    bool BetweenPlays(double now)
+    {
+        if (Main.HeadsetView || !Camera.Current || Arena.Current is not { Station:true } court ||
+            MatchDirector.Current is not { } m) return false;
+        Stand next=m.Phase switch {
+            MatchPhase.WaitingMarks or MatchPhase.MatchEnd or MatchPhase.Pause => Stand.Hall,
+            MatchPhase.RoundEnd when m.PhaseTime>.72f => Stand.Hall,
+            MatchPhase.Countdown => m.Round%2==1 ? Stand.Orange : Stand.Blue,
+            _ => Stand.Live
+        };
+        if (next is Stand.Orange or Stand.Blue)
+        {
+            // Si le match commence avec un joueur absent, ne pas montrer une zone vide.
+            Team chosen=next==Stand.Orange ? Team.Orange:Team.Bleu;
+            bool any=false;
+            foreach (var p in m.Players)
+                if (p.Team==chosen && p.Level==0 && p.HeadPos.DistanceTo(
+                    court.StartMark(p.Team,p.Slot)+Vector3.Up*p.StandingHeight)<1.55f)
+                { any=true; break; }
+            if (!any) next=Stand.Hall;
+        }
+        if (next==stand) return stand!=Stand.Live;
+        stand=next;
+        hiddenFor=occludedFor=0;
+        lockUntil=0; curPriority=0;
+        Subject=subject2=impactVictim=null;
+        impactStart=shakeStart=-100;
+        followBall=null;
+        Camera.Position=Vector3.Zero;
+        if (stand==Stand.Live)
+        {
+            // Donner le temps de voir le coup d'envoi avant la première coupe.
+            Cut(TvShot.Wide,null,now);
+            return false;
+        }
+        Shot=TvShot.Overview; Cuts++; lastCutAt=now;
+        if (stand==Stand.Hall)
+        {
+            var (pos,target,fov)=Panorama(court.Gallery);
+            SetFov(fov);
+            Apply(pos,target);
+        }
+        else
+        {
+            float side=stand==Stand.Orange ? -1 : 1;
+            SetFov(68);
+            Apply(new(9.81f*side,4.24f,.12f*side),new(3.11f*side,1.4f,0));
+        }
+        keysBuf.Clear();keysBuf.Add(focusNow);
+        return true;
+    }
+
+    // Régie PC, --intercepteur. Espace bascule entre cette caméra et le
+    // panorama de RoomHost. La caméra ne pilote jamais la vue du casque.
+    bool study;
+    Player? tracked;
+    Vector3 studyCenter;
+    float studyYaw, studyFov, sideFor, followThrough, blockedFor, safeFor;
+    int placement, studyArm, requestedSeat;
+    bool wasHolding;
+
+    // Positions relatives à l'axe du tir, en miroir pour un gaucher. Garder
+    // le même flanc en montant ou en se rapprochant avant de changer de côté.
+    static readonly (float Degrees, float Height, float Distance)[] GestureEyes =
+    {
+        (77, .31f, 2.55f), (77, 1.08f, 2.4f), (101, .48f, 2.4f),
+        (63, .61f, 2.3f), (113, 1.12f, 2.15f), (78, .68f, 1.68f),
+        (66, 1.45f, 1.23f), (-83, .91f, 2.25f), (-110, 1.16f, 1.8f)
+    };
+
+    public override void _UnhandledKeyInput(InputEvent e)
+    {
+        if (!study || e is not InputEventKey { Pressed: true, Echo: false,
+            CtrlPressed: false, AltPressed: false, MetaPressed: false } key) return;
+        // Rangée physique pour les claviers AZERTY, ou chiffre du pavé numérique.
+        static int Seat(Key k) => k switch
+        {
+            Key.Key1 or Key.Kp1 => 1, Key.Key2 or Key.Kp2 => 2,
+            Key.Key3 or Key.Kp3 => 3, Key.Key4 or Key.Kp4 => 4, _ => 0
+        };
+        int seat = Seat(key.PhysicalKeycode);
+        if (seat == 0) seat = Seat(key.Keycode);
+        if (seat != 0) requestedSeat = seat;
+    }
+
+    // Les robots n'ont pas de collider Decor. Estimer leur silhouette une
+    // seule fois par pas, puis la tester contre les rayons de chaque objectif.
+    readonly List<(Vector3 Center, float Radius)> foreground = new(32);
+    void GatherForeground(Player subject)
+    {
+        foreground.Clear();
+        foreach (var other in Player.All)
+        {
+            if (other == subject || other.IsGhost || !other.IsVisibleInTree()) continue;
+            foreground.Add((other.HeadPos, .21f));
+            foreground.Add((other.Torso, .29f));
+            foreground.Add((other.Torso - Vector3.Up * .31f, .24f));
+            var body = other.GetNodeOrNull<AvatarBody>("Avatar");
+            for (int h = 0; h < 2; h++)
+            {
+                if (body?.Skel != null) foreground.Add((body.ElbowPosition(h), .15f));
+                if (other.HandTracked[h]) foreground.Add((other.Hands[h].Origin, .145f));
+            }
+        }
+    }
+
+    bool RobotInFront(Vector3 eye, Vector3 point)
+    {
+        Vector3 ray = point - eye;
+        float length2 = ray.LengthSquared();
+        if (length2 < .001f) return false;
+        foreach (var (center, radius) in foreground)
+        {
+            Vector3 offset = center - eye;
+            float t = offset.Dot(ray) / length2;
+            if (t < 1f && (offset - ray * Mathf.Max(0, t)).LengthSquared() < radius * radius)
+                return true;
+        }
+        return false;
+    }
+
+    void FrameGesture(float dt)
+    {
+        Player? human = null, selected = null;
+        int count = 0;
+        foreach (var p in Player.All)
+        {
+            if (!p.IsHuman || !p.IsInsideTree() || p.IsGhost) continue;
+            count++;
+            if (p.SeatNumber == requestedSeat) selected = p;
+            if (human == null || p == tracked || human != tracked && p.SeatNumber < human.SeatNumber) human = p;
+        }
+        if (count > 1 && selected != null) human = selected;
+        requestedSeat = 0;
+        keysBuf.Clear();
+        if (human == null)
+        {
+            var (eye, center, fov) = Panorama(Arena.Current?.Gallery == true);
+            Shot = TvShot.Overview;
+            Subject = tracked = null;
+            SetFov(fov);
+            Apply(eye, center);
+            keysBuf.Add(center);
+            return;
+        }
+
+        var head = human.HeadPos;
+        bool reset = tracked != human || studyCenter.DistanceSquaredTo(human.Torso) > 1.35f;
+        bool holding = human.HeldBall != null;
+        int arm = holding ? (int)human.HeldHand : reset ? (human.LeftServe ? 0 : 1) : studyArm;
+        // Valider un transfert de main avant de couper directement sur l'autre
+        // profil. Une orbite entre les deux passerait en plein dans le tir.
+        sideFor = arm != studyArm ? sideFor + dt : 0f;
+        if (reset || sideFor > .12f)
+        {
+            reset = true;
+            placement = 0;
+            studyArm = arm;
+            sideFor = safeFor = blockedFor = 0f;
+            Cuts++;
+        }
+        // Un joueur peut regarder ailleurs pour imprimer de l'effet. Privilégier
+        // l'axe du verrou, puis tenir le profil pendant la fin du geste.
+        followThrough = reset || holding ? 0 : wasHolding ? .52f : Mathf.Max(0f,followThrough-dt);
+        wasHolding = holding;
+        var gaze = holding && !human.LockBlocked && human.LockTarget is { IsGhost:false } target
+            ? target.Torso - human.Torso : human.Gaze;
+        gaze.Y = 0;
+        if (reset && gaze.LengthSquared() < .09f) gaze = Vector3.Up.Cross(human.Head.Basis.X);
+        float yaw = Mathf.Atan2(gaze.X,-gaze.Z);
+        if (reset) studyYaw = yaw;
+        else if (followThrough <= 0f && gaze.LengthSquared() > .09f)
+        {
+            float diff = Mathf.Atan2(Mathf.Sin(yaw-studyYaw),Mathf.Cos(yaw-studyYaw));
+            if (Mathf.Abs(diff) > .07f)
+                studyYaw += Mathf.Clamp(diff*(1f-Mathf.Exp(-5f*dt)), -2.35f*dt, 2.35f*dt);
+        }
+        Shot = TvShot.Thrower;
+        Subject = tracked = human;
+        keysBuf.Add(head);
+        keysBuf.Add(human.Torso);
+        keysBuf.Add(head - Vector3.Up*.72f);
+        var body = human.GetNodeOrNull<AvatarBody>("Avatar");
+        var elbow = body?.Skel != null ? body.ElbowPosition(arm) : human.Torso;
+        var palm = body?.Skel != null ? body.PalmPosition((HandSide)arm) :
+            human.HandTracked[arm] ? human.Hands[arm].Origin : elbow;
+        var centerWanted = head - Vector3.Up*.24f;
+        for (int h = 0; h < 2; h++)
+        {
+            var hand = human.Hands[h].Origin;
+            if (human.HandTracked[h] && hand.DistanceSquaredTo(head) < 2.73f)
+            {
+                keysBuf.Add(hand);
+                centerWanted += (hand-human.Torso)*.095f;
+            }
+            if (body?.Skel != null)
+            {
+                keysBuf.Add(body.ShoulderPosition(h));
+                keysBuf.Add(body.ElbowPosition(h));
+                keysBuf.Add(body.PalmPosition((HandSide)h));
+            }
+        }
+        if (human.HeldBall is { } ball && IsInstanceValid(ball))
+            keysBuf.Add(ball.GlobalPosition);
+        studyCenter = reset ? centerWanted : studyCenter.Lerp(centerWanted,1f-Mathf.Exp(-7f*dt));
+
+        GatherForeground(human);
+        Vector3 Eye(int i)
+        {
+            var (degrees, y, dist) = GestureEyes[i];
+            float a = studyYaw + (studyArm == 0 ? -1 : 1) * Mathf.DegToRad(degrees);
+            return studyCenter + new Vector3(Mathf.Sin(a)*dist, y, -Mathf.Cos(a)*dist);
+        }
+        // Si un bras traverse momentanément une caisse, comparer aussi les
+        // solutions partielles pour conserver le meilleur cadrage possible.
+        int Obstruction(Vector3 pos)
+        {
+            if (!Map.InBounds(pos.X,pos.Z,-.65f)) return 20;
+            foreach (var s in Map.Solids)
+                if (pos.Y > s.Bottom-.18f && pos.Y < s.Height+.18f && s.Contains(pos.X,pos.Z,.18f)) return 20;
+            int penalty = (Sees(pos,head) ? 0 : 6) + (Sees(pos,elbow) ? 0 : 4)
+                     + (Sees(pos,palm) ? 0 : 4) + (Sees(pos,human.Torso) ? 0 : 2);
+            if (RobotInFront(pos,head) || RobotInFront(pos,elbow) || RobotInFront(pos,palm)
+                || RobotInFront(pos,human.Torso)) penalty++;
+            return penalty;
+        }
+        int previous = placement;
+        int cost = Obstruction(Eye(placement));
+        blockedFor = cost == 1 ? blockedFor + dt : 0f;
+        // Ignorer un bras adverse qui traverse brièvement le champ. Le décor
+        // reste prioritaire, y compris si l'objectif lui-même est dans un mur.
+        if (cost > 1 || cost > 0 && (reset || blockedFor >= .09f))
+        {
+            for (int i = 0; i < GestureEyes.Length && cost > 0; i++)
+            {
+                if (i == placement) continue;
+                int next = Obstruction(Eye(i));
+                if (next >= cost) continue;
+                placement = i;
+                cost = next;
+                blockedFor = 0;
+            }
+            safeFor = 0;
+        }
+        else if (placement != 0)
+        {
+            safeFor = Obstruction(Eye(0)) == 0 ? safeFor+dt : 0f;
+            if (safeFor > 1.15f && followThrough <= 0f && !human.Armed)
+            {
+                placement = 0;
+                cost = 0;
+                safeFor = 0;
+            }
+        }
+        // Ne pas faire traverser le buste à l'objectif en quittant un flanc
+        // bloqué par le bord du terrain, ni lors du retour au flanc préféré.
+        if (!reset && GestureEyes[previous].Degrees * GestureEyes[placement].Degrees < 0f)
+        {
+            reset = true;
+            Cuts++;
+        }
+        var desired = Eye(placement);
+        var pos = reset ? desired : GlobalPosition.Lerp(desired,1f-Mathf.Exp(-9f*dt));
+        if (!reset && Obstruction(pos) > cost && blockedFor == 0f) pos = desired;
+        Apply(pos,studyCenter);
+
+        // Projection exacte sur les axes de la caméra. Marge pour les doigts,
+        // le ballon et le bandeau de score. Ouvrir aussitôt, resserrer lentement.
+        var size = Camera.GetViewport().GetVisibleRect().Size;
+        float aspect = size.X/Mathf.Max(1f,size.Y);
+        var basis = Camera.GlobalBasis;
+        float tangent = .334f;
+        foreach (var key in keysBuf)
+        {
+            var v = key-pos;
+            float radius = .167f;
+            float depth = Mathf.Max(.2f,-v.Dot(basis.Z)-radius);
+            float x = (Mathf.Abs(v.Dot(basis.X))+radius)/Mathf.Max(.3f,aspect*.87f);
+            float y = (Mathf.Abs(v.Dot(basis.Y))+radius)/.74f;
+            tangent = Mathf.Max(tangent,Mathf.Max(x,y)/depth);
+        }
+        float wanted = Mathf.Min(105f,Mathf.RadToDeg(2f*Mathf.Atan(tangent)));
+        studyFov = reset ? wanted : Mathf.Max(wanted,Mathf.Lerp(studyFov,wanted,1f-Mathf.Exp(-2f*dt)));
+        SetFov(studyFov);
+    }
+
     public override void _PhysicsProcess(double delta)
     {
         double now = GameClock.Now;
         float dt = (float)delta;
+        if (study) { FrameGesture(dt); return; }
+        if (Main.HeadsetView && !Camera.Current) return;
+        if (BetweenPlays(now)) return;
         // Suivi interne au plan : la caméra reste, elle pivote vers son sujet et resserre le champ ; plan masqué > 0,6 s : on coupe.
         KeyPoints(Shot, keysBuf);
         if (keysBuf.Count > 0)

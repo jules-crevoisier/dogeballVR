@@ -13,14 +13,18 @@ public partial class MatchDirector : Node
     public static MatchDirector? Current { get; private set; }
 
     public MatchPhase Phase { get; protected set; } = MatchPhase.Boot;
+    /// <summary>Session libre de la salle, sans manches. Sur un casque distant, la régie fixe ce choix.</summary>
+    public bool Practice { get; internal set; } = Main.Flags.Contains("entrainement") || Main.Flags.Contains("binome");
+    bool binome = Main.Flags.Contains("binome");
+    public bool Binome { get => Practice && binome; internal set => binome = value; }
     public int Round { get; protected set; }
     /// <summary>Temps écoulé dans la manche (s).</summary>
     public float RoundTime { get; protected set; }
-    public float RoundTimeLeft => Mathf.Max(0f, Tuning.C.Match.RoundSeconds - RoundTime);
+    public float RoundTimeLeft => Practice ? 0f : Mathf.Max(0f, Tuning.C.Match.RoundSeconds - RoundTime);
     public readonly int[] RoundsWon = new int[2];
     public readonly int[] RoundKo = new int[2];
     public readonly int[] RoundCatches = new int[2];
-    public bool ItemsUnlocked => Round >= Tuning.C.Match.ItemsFromRound;
+    public bool ItemsUnlocked => !Practice && Round >= Tuning.C.Match.ItemsFromRound;
     public IReadOnlyList<Player> Players => players;
     protected readonly List<Player> players = new();
     protected Arena? arena;

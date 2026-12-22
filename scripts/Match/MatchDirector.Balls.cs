@@ -19,6 +19,7 @@ public partial class MatchDirector
         public BallState LastState = BallState.Loose;
         public double WarnedFor = -1;
         public float FloatTarget;
+        public Vector3? ReturnPoint;
     }
 
     readonly Dictionary<Ball, BallTrack> tracks = new();
@@ -42,7 +43,8 @@ public partial class MatchDirector
     int OwnedBalls(Team t) => Ball.All.Count(b => Alive(b) && b.Kind == BallKind.Normal && b.OwnerTeam == t);
 
     /// <summary>Maximum de balles normales à cet instant : 2 avant la balle 3 du lanceur, puis 3.</summary>
-    public int MaxBallsNow => RoundTime < Tuning.C.Match.ThirdBallAt ? Tuning.C.Match.MaxBallsEarly : Tuning.C.Match.MaxBalls;
+    public int MaxBallsNow => Binome ? 1 :
+        !Practice && RoundTime < Tuning.C.Match.ThirdBallAt ? Tuning.C.Match.MaxBallsEarly : Tuning.C.Match.MaxBalls;
 
     /// <summary>Équipe qui a le moins de balles ; égalité : équipe menée (moins de KO marqués), sinon à tour de rôle.</summary>
     public Team TeamWithFewestBalls()
@@ -92,6 +94,7 @@ public partial class MatchDirector
         void Consider(float h) { if (h <= p.Y + 0.15f && h > best) best = h; }
         foreach (var t in l.Terraces) if (t.ContainsXZ(p)) Consider(t.Height);
         foreach (var t in l.Towers) if (t.ContainsXZ(p)) Consider(t.Height);
+        foreach (var t in l.Balconies) if (t.ContainsXZ(p)) Consider(t.Height);
         if (arena.GroundCourt) return best;
         var a = new Vector2(l.Catwalk.From[0], l.Catwalk.From[1]);
         var b = new Vector2(l.Catwalk.To[0], l.Catwalk.To[1]);
@@ -106,8 +109,16 @@ public partial class MatchDirector
     Vector3 PadSpot(Team t)
     {
         var pos = arena!.PadBallPosition(t);
-        int near = Ball.All.Count(b => Alive(b) && b.State == BallState.OnPad && b.GlobalPosition.DistanceTo(pos) < 0.3f);
-        return pos + new Vector3(0, 0, 0.18f * near);
+        // Réutiliser l'emplacement libéré, y compris au milieu de deux balles.
+        float diameter = Tuning.C.Throw.BallRadius * 2f;
+        for (int i = 0; i <= Ball.All.Count; i++)
+        {
+            int offset = (i + 1) / 2 * (i % 2 == 0 ? 1 : -1);
+            var spot = pos + Vector3.Back * (offset * (diameter + .02f));
+            if (!Ball.All.Any(b => Alive(b) && b.State == BallState.OnPad &&
+                                  b.GlobalPosition.DistanceTo(spot) < diameter)) return spot;
+        }
+        return pos;
     }
 
     // ------------------------------------------------------------------ Boucle
@@ -117,7 +128,7 @@ public partial class MatchDirector
         var m = Tuning.C.Match;
 
         // Balle 3 : une fois par manche, à ThirdBallAt, si moins de MaxBalls en jeu.
-        if (!thirdBallDone && RoundTime >= m.ThirdBallAt)
+        if (!Practice && !thirdBallDone && RoundTime >= m.ThirdBallAt)
         {
             thirdBallDone = true;
             if (NormalBallCount() < m.MaxBalls) LaunchNormalBall(TeamWithFewestBalls());
@@ -127,7 +138,17 @@ public partial class MatchDirector
         if (NormalBallCount() < MaxBallsNow)
         {
             padTimer += dt;
-            if (padTimer >= m.PadRespawnDelay) { padTimer = 0f; SpawnOnPad(TeamWithFewestBalls()); }
+            if (padTimer >= (Practice ? Tuning.C.Practice.SupplyDelay : m.PadRespawnDelay))
+            {
+                padTimer = 0f;
+                var placed = SpawnOnPad(TeamWithFewestBalls());
+                if (Practice && WaitingForPracticeBall(placed) is { } receiver)
+                {
+                    var track = new BallTrack { Anchor = placed.GlobalPosition, AnchorSince = GameClock.Now };
+                    tracks[placed] = track;
+                    BeginCourtReturn(placed, track, receiver);
+                }
+            }
         }
         else padTimer = 0f;
 
@@ -171,7 +192,11 @@ public partial class MatchDirector
         }
         if (b.Kind == BallKind.Bomb) return;
 
-        if (b.State != tr.LastState) { tr.LastState = b.State; tr.Anchor = pos; tr.AnchorSince = now; tr.LowSince = -1; }
+        if (b.State != tr.LastState)
+        {
+            tr.LastState = b.State; tr.Anchor = pos; tr.AnchorSince = now;
+            tr.LowSince = -1; tr.ReturnPoint = null;
+        }
 
         switch (b.State)
         {
@@ -181,6 +206,17 @@ public partial class MatchDirector
             case BallState.Loose:
                 {
                     float h = pos.Y - FloorAt(pos);
+                    if (arena.GroundCourt || Practice)
+                    {
+                        // Le premier contact bas démarre le délai. Les petits
+                        // rebonds et le roulage ne le remettent jamais à zéro.
+                        if (h < m.GroundHeight && tr.LowSince < 0) tr.LowSince = now;
+                        if (tr.LowSince >= 0 && now - tr.LowSince >= (Practice ? Tuning.C.Practice.GroundReturn : m.CourtReturnAfter) &&
+                            (!Practice || CanRecyclePracticeBall(b)))
+                            BeginCourtReturn(b, tr, Practice ? WaitingForPracticeBall(b) : null);
+                        else TickIdle(b, tr, pos, now);
+                        break;
+                    }
                     if (h < m.GroundHeight)
                     {
                         if (tr.LowSince < 0) tr.LowSince = now;
@@ -190,8 +226,26 @@ public partial class MatchDirector
                     TickIdle(b, tr, pos, now);
                     break;
                 }
+            case BallState.OnPad:
             case BallState.Floating:
                 {
+                    if (tr.ReturnPoint is { } to)
+                    {
+                        MoveCourtReturn(b, tr, to, dt);
+                        break;
+                    }
+                    // Un casque rejoint la partie ou la balle est restée loin
+                    // de son destinataire. Réutiliser la même instance libre.
+                    if (Practice && now - tr.AnchorSince >= Tuning.C.Practice.SupplyDelay)
+                    {
+                        tr.AnchorSince = now;
+                        if (CanRecyclePracticeBall(b) && WaitingForPracticeBall(b) is { } receiver)
+                        {
+                            BeginCourtReturn(b, tr, receiver);
+                            break;
+                        }
+                    }
+                    if (b.State == BallState.OnPad) break;
                     if (pos.Y < tr.FloatTarget)
                         b.GlobalPosition = new Vector3(pos.X, Mathf.Min(tr.FloatTarget, pos.Y + m.RiseSpeed * dt), pos.Z);
                     TickIdle(b, tr, b.GlobalPosition, now);
@@ -217,10 +271,101 @@ public partial class MatchDirector
         ReserveFor(b, TeamWithFewestBalls(), b.GlobalPosition);
     }
 
-    void ReturnToPad(Ball b, BallTrack tr)
+    // La balle reste la même instance libre, ramassable à l'index. Elle rejoint
+    // un point fixe devant le receveur et ne poursuit pas ses déplacements.
+    void BeginCourtReturn(Ball b, BallTrack tr, Player? practiceReceiver = null)
     {
-        var team = TeamWithFewestBalls();
+        var team = practiceReceiver?.Team ?? TeamWithFewestBalls();
+        Player? receiver = practiceReceiver;
+        float nearest = float.MaxValue;
+        foreach (var p in players)
+        {
+            if (practiceReceiver != null) break;
+            if (p.Team != team || p.HeldBall != null || !p.HandsActive || p.GuardOpen ||
+                p.GateBusy || !p.HandTracked[0] && !p.HandTracked[1]) continue;
+            if (Ball.All.Any(other => other != b && Alive(other) && other.IsFree &&
+                other.ReservedFor == p && other.ReservedUntil > GameClock.Now)) continue;
+            // Un joueur en Test 2 m ne peut pas traverser la salle à pied.
+            float d = p.HeadPos.DistanceSquaredTo(b.GlobalPosition);
+            bool compact = p.IsHuman && (p.Compact || p.Arcade);
+            bool preferred = receiver != null && receiver.IsHuman && (receiver.Compact || receiver.Arcade);
+            if (receiver != null && (preferred != compact ? preferred : d >= nearest)) continue;
+            receiver = p;
+            nearest = d;
+        }
+        if (receiver == null) { ReturnToPad(b, tr, team); return; }
+        Vector3 ahead = receiver.Gaze;
+        ahead.Y = 0;
+        if (ahead.LengthSquared() < .04f) ahead = Vector3.Up.Cross(receiver.Head.Basis.X);
+        var to = receiver.Torso + ahead.Normalized() * .42f - Vector3.Up * .08f;
+        to.Y = Mathf.Max(receiver.FloorY + .4f, to.Y);
+        if (Mathf.Abs(to.X) > arena!.Layout.HalfX - b.Radius || Mathf.Abs(to.Z) > arena.Layout.HalfZ - b.Radius ||
+            arena.DistanceToShotObstacle(to) < b.Radius || !arena.LineOfSight(receiver.HeadPos, to) ||
+            Ball.All.Any(other => other != b && Alive(other) && other.IsFree &&
+                other.GlobalPosition.DistanceTo(to) < 2f * b.Radius))
+        {
+            ReturnToPad(b, tr, team);
+            return;
+        }
+
+        PrepareReturn(b);
+        b.State = tr.LastState = BallState.Floating;
+        tr.ReturnPoint = to;
+        tr.FloatTarget = to.Y;
+        tr.LowSince = -1;
+        float duration = b.GlobalPosition.DistanceTo(to) / Mathf.Max(.1f, Tuning.C.Match.CourtReturnSpeed);
+        // Si un casque ne saisit pas le ballon, le prochain service libre
+        // revient au suivant dans la file et le premier peut toujours le prendre.
+        if (practiceReceiver != null) practiceWaiting[practiceReceiver] = GameClock.Now;
+        b.Reserve(receiver, duration + Tuning.C.Match.ReserveSeconds);
+    }
+
+    void MoveCourtReturn(Ball b, BallTrack tr, Vector3 to, float dt)
+    {
+        var receiver = b.ReservedFor;
+        var next = b.GlobalPosition.MoveToward(to, Mathf.Max(.1f, Tuning.C.Match.CourtReturnSpeed) * dt);
+        if (receiver == null || !receiver.HandsActive || receiver.HeldBall != null)
+        {
+            ReturnToPad(b, tr, receiver?.Team);
+            return;
+        }
+        if (arena!.DistanceToShotObstacle(next) + .002f < b.Radius || !arena.LineOfSight(b.GlobalPosition, next))
+        {
+            // Un muret entre la balle au sol et le joueur ne doit pas obliger
+            // à traverser la salle. Faire réapparaître la même balle à portée.
+            if (receiver.Torso.DistanceTo(to)>.95f || !arena.LineOfSight(receiver.HeadPos,to) ||
+                Ball.All.Any(other => other!=b && Alive(other) && other.IsFree &&
+                    other.GlobalPosition.DistanceTo(to)<2*b.Radius))
+            {
+                ReturnToPad(b,tr,receiver.Team);
+                return;
+            }
+            next=to;
+            b.ReservedUntil=GameClock.Now+Tuning.C.Match.ReserveSeconds;
+        }
+        b.GlobalPosition = next;
+        if (next != to) return;
+        tr.ReturnPoint = null;
+        tr.Anchor = to;
+        tr.AnchorSince = GameClock.Now;
+    }
+
+    static void PrepareReturn(Ball b)
+    {
+        b.EndThreat();
+        b.LastThrower = b.Holder = b.Target = b.ReservedFor = null;
+        b.ReservedUntil = 0;
+        b.Tier = 0;
+        b.IsPass = b.IsCounter = false;
+        b.Velocity = b.Spin = Vector3.Zero;
+    }
+
+    void ReturnToPad(Ball b, BallTrack tr, Team? destination = null)
+    {
+        var team = destination ?? TeamWithFewestBalls();
         var spot = PadSpot(team);
+        PrepareReturn(b);
+        tr.ReturnPoint = null;
         b.PlaceOnPad(spot);
         tr.LastState = BallState.OnPad; tr.LowSince = -1; tr.Anchor = spot; tr.AnchorSince = GameClock.Now;
         ReserveFor(b, team, spot);
@@ -229,16 +374,19 @@ public partial class MatchDirector
     /// <summary>Anti-attente : avertissement à HoldWarnAfter, la balle s'échappe vers le plot adverse à HoldEscapeAfter.</summary>
     void TickHeld(Ball b, BallTrack tr, double now)
     {
+        if (Binome) return; // On peut attendre le partenaire, balle en main.
         var holder = b.Holder;
         if (holder == null) return;
         var m = Tuning.C.Match;
         double held = now - b.HeldSince;
-        if (held >= m.HoldWarnAfter && tr.WarnedFor != b.HeldSince)
+        float escapeAfter = Practice && holder.IsHuman ? Tuning.C.Practice.HumanHold : m.HoldEscapeAfter;
+        float warnAfter = Practice && holder.IsHuman ? escapeAfter - 2f : m.HoldWarnAfter;
+        if (held >= warnAfter && tr.WarnedFor != b.HeldSince)
         {
             tr.WarnedFor = b.HeldSince;
             GameEvents.RaiseBallHoldWarning(b);
         }
-        if (held < m.HoldEscapeAfter) return;
+        if (held < escapeAfter) return;
         var opp = TeamColors.Other(holder.Team);
         var from = holder.HandPos(b.HolderHand);
         var to = arena!.PadBallPosition(opp);
@@ -251,12 +399,13 @@ public partial class MatchDirector
 
     // ------------------------------------------------------------------ Apparitions
 
-    void SpawnOnPad(Team team)
+    Ball SpawnOnPad(Team team)
     {
         var spot = PadSpot(team);
         var b = Ball.Spawn(ballsRoot!, spot);
         b.PlaceOnPad(spot);
         ReserveFor(b, team, spot);
+        return b;
     }
 
     /// <summary>Balle 3 : tir en cloche du lanceur central vers le plot, réservée au plus proche de l'équipe destinataire.</summary>

@@ -10,6 +10,9 @@ public sealed partial class BotDriver
     readonly Vector3[] hp = new Vector3[2];
     readonly Vector3[] hDir = new Vector3[2];
     bool poseInit;
+    readonly Vector3[] tgt = new Vector3[2], dir = new Vector3[2];
+    readonly bool[] grip = new bool[2];
+    readonly Transform3D[] hands = new Transform3D[2];
     double reachSince = -1;
 
     void InitPose()
@@ -92,8 +95,7 @@ public sealed partial class BotDriver
         var headT = new Transform3D(headBasis, head);
 
         // ---------------- mains : cibles
-        var tgt = new Vector3[2];
-        var dir = new Vector3[2];
+        ThrowMotion.Pose? motion = null;
         var fwd = FwdFlat;
         float swing = Mathf.Sin(gait) * Mathf.Min(1f, sp) * .155f;
         for (int i = 0; i < 2; i++)
@@ -103,7 +105,7 @@ public sealed partial class BotDriver
             tgt[i] = Local(head, s * (.267f-.035f*ready), -.59f+.15f*ready+s*swing*.38f, .14f + s*swing);
             dir[i] = (fwd * 0.5f + Vector3.Down * 0.8f).Normalized();
         }
-        bool[] grip = new bool[2];
+        grip[0] = grip[1] = false;
         bool holding = p.HeldBall != null && !ghost;
         int hh = Idx(p.HeldHand);
         bool smooth = true;
@@ -112,41 +114,23 @@ public sealed partial class BotDriver
         else if (Act != ThrowAct.None)
         {
             int ti = Idx(ThrowHand), oi = 1 - ti;
-            float s = SideSign(ti);
-            var arm = Local(head, s * 0.28f, -0.05f, -0.30f);
-            var apex = Local(head, s * 0.20f, 0.20f, 0.20f);
-            var rel = Local(head, s * 0.12f, -0.12f, 0.48f);
-            var follow = Local(head, -s * .15f, -.47f, .33f);
-            double t = now - actT0;
-            // main libre : pointe vers la cible (équilibre du geste)
-            tgt[oi] = Local(head, -s * 0.12f, -0.15f, 0.50f);
-            dir[oi] = fwd;
-            grip[ti] = true;
-            switch (Act)
+            float time = (float)(now-actT0);
+            float draw = Act == ThrowAct.Aim ? time/ThrowMotion.DrawTime : 1f;
+            float swingT = Act == ThrowAct.Aim ? 0f : Act == ThrowAct.Follow ? 1f :
+                feinting ? .54f*Mathf.Sin(Mathf.Clamp(time/Tuning.C.Bots.SwingTime,0,1)*Mathf.Pi) :
+                time / (Tuning.C.Bots.SwingTime*ThrowMotion.ReleasePart);
+            float recover = Act == ThrowAct.Follow ? time/ThrowMotion.FollowTime : 0f;
+            if (ShotTarget != null && !ShotTarget.IsGhost)
             {
-                case ThrowAct.Aim:
-                    tgt[ti] = arm + Vector3.Up * (0.02f * Mathf.Sin((float)t * 9f));   // léger tremblement de charge
-                    dir[ti] = (Vector3.Up * 0.9f + fwd * 0.3f).Normalized();
-                    break;
-                case ThrowAct.Swing:
-                {
-                    float u = Mathf.Clamp((float)(t / Tuning.C.Bots.SwingTime), 0f, 1f);
-                    float a = 1f - u;
-                    tgt[ti] = arm * (a * a) + apex * (2f * a * u) + rel * (u * u);
-                    dir[ti] = fwd + Vector3.Up * (0.3f - 0.3f * u);
-                    smooth = false;
-                    grip[ti] = !releasedThisSwing || feinting;
-                    break;
-                }
-                case ThrowAct.Follow:
-                {
-                    float u = Mathf.Clamp((float)(t / 0.25), 0f, 1f);
-                    tgt[oi] = Local(head, -s*(.12f+.17f*u), -.15f-.34f*u, .5f-.46f*u);
-                    tgt[ti] = rel.Lerp(follow, u*(2-u)); dir[ti] = fwd + Vector3.Down * 0.4f;
-                    smooth = false; grip[ti] = false;
-                    break;
-                }
+                var to = ShotTarget.Torso - head;
+                float elevation = Mathf.Atan2(to.Y, new Vector2(to.X,to.Z).Length());
+                motion = ThrowMotion.Sample(head,new Basis(Vector3.Up,headYaw),elevation,ThrowHand,
+                    draw,swingT,recover,ShotIsPass,standing);
+                tgt[ti] = motion.Value.Throwing.Origin; tgt[oi] = motion.Value.Balance.Origin;
+                dir[ti] = -motion.Value.Throwing.Basis.Z; dir[oi] = -motion.Value.Balance.Basis.Z;
+                smooth = false;
             }
+            grip[ti] = Act != ThrowAct.Follow;
         }
         else if (holding)
         {
@@ -176,7 +160,7 @@ public sealed partial class BotDriver
         else reachSince = -1;
 
         // ---------------- défense : garde et attrape
-        if (!ghost && def.Kind == DefKind.Catch && def.B != null && GodotObject.IsInstanceValid(def.B) && now >= def.SeenAt - 0.05 && now < def.EndAt)
+        if (!ghost && def.Kind == DefKind.Catch && def.B != null && GodotObject.IsInstanceValid(def.B) && now >= def.SeenAt && now < def.EndAt)
         {
             var torso = p.Torso;
             var toBall = def.B.GlobalPosition - torso;
@@ -194,11 +178,12 @@ public sealed partial class BotDriver
                 int ci = Idx(def.Hand);
                 tgt[ci] = guard; dir[ci] = d; grip[ci] = closed;
             }
-            smooth = true;
+            smooth = true; motion = null;
         }
         // ---------------- réception d'une passe
         if (!ghost && recvBall != null && GodotObject.IsInstanceValid(recvBall))
         {
+            motion = null;
             int ri = 1 - (holding ? hh : Idx(prefHand));
             if (holding) ri = 1 - hh;
             var bp = recvBall.GlobalPosition + recvBall.Velocity * 0.06f;
@@ -211,9 +196,16 @@ public sealed partial class BotDriver
 
         // ---------------- lissage des mains et écriture
         float alpha = smooth ? 1f - Mathf.Exp(-dt / 0.07f) : 1f;
-        var hands = new Transform3D[2];
+
         for (int i = 0; i < 2; i++)
         {
+            if (motion is ThrowMotion.Pose m)
+            {
+                hands[i] = i == Idx(ThrowHand) ? m.Throwing : m.Balance;
+                hp[i] = hands[i].Origin;
+                hDir[i] = -hands[i].Basis.Z;
+                continue;
+            }
             hp[i] = hp[i].Lerp(tgt[i], alpha);
             hDir[i] = hDir[i].Lerp(dir[i], 1f - Mathf.Exp(-dt / 0.06f)).Normalized();
             var d = hDir[i];

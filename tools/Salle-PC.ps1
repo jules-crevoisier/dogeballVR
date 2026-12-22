@@ -1,5 +1,8 @@
 param(
     [switch]$ReseauLocal,
+    [switch]$Tribunes,
+    [switch]$Intercepteur,
+    [switch]$Binome,
     [string]$Godot = "$env:LOCALAPPDATA\DogeVRTools\Godot_v4.3-stable_mono_win64\Godot_v4.3-stable_mono_win64.exe",
     [string]$Adb = "$env:ProgramFiles\Meta VR Developer Hub\resources\bin\adb.exe"
 )
@@ -16,12 +19,15 @@ $linked = @()
 try {
     & dotnet build -v quiet
     if ($LASTEXITCODE) { throw "Compilation impossible." }
-    if (-not (Test-Path -LiteralPath ".godot\imported")) {
+    if ($Intercepteur -or -not (Test-Path -LiteralPath ".godot\imported")) {
         Start-Process -FilePath $Godot -WindowStyle Hidden -ArgumentList '--headless','--xr-mode','off','--import' -Wait
     }
     $encoder = "$env:LOCALAPPDATA\DogeVRTools\ffmpeg.exe"
     if (Test-Path -LiteralPath $encoder) { $env:DOGEBALL_FFMPEG = $encoder }
     $options = @('--xr-mode','off','--resolution','1600x900','--max-fps','72','--','--pc','--host')
+    if ($Tribunes) { $options += '--tribune' }
+    if ($Binome) { $options += @('--entrainement','--binome') }
+    if ($Intercepteur) { $options += '--intercepteur' }
     if ($ReseauLocal) { $options += '--lan' }
     else {
         if (-not (Test-Path -LiteralPath $Adb)) { throw "Preciser -Adb avec le chemin de adb.exe." }

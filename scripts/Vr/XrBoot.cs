@@ -5,6 +5,7 @@ namespace EvaArene;
 /// <summary>Démarrage OpenXR (Meta Quest) : 72 Hz, sans MSAA 3D, ombres dures (pièges relevés au casque dans le prototype Lancer).</summary>
 public static class XrBoot
 {
+    internal static bool Focused { get; private set; }
     public static OpenXRInterface? OpenXr { get; private set; }
 
     /// <summary>Active le rendu XR si un casque tourne. Renvoie vrai si OpenXR est initialisé.</summary>
@@ -18,6 +19,13 @@ public static class XrBoot
         if (xr is OpenXRInterface device && OS.HasFeature("android"))
             device.RenderTargetSizeMultiplier = .75;
         viewport.UseXR = true;
+        // Mobile (Vulkan) : seul le tampon stéréo reçoit la densité variable.
+        // Les interfaces 2D et le rendu de régie gardent leur définition native.
+        if (OS.HasFeature("android"))
+        {
+            viewport.VrsMode=Viewport.VrsModeEnum.XR;
+            viewport.VrsUpdateMode=Viewport.VrsUpdateModeEnum.Once;
+        }
         // Pas de MSAA 3D (le GPU du Quest 2 tombait à 52 i/s) ; ombres dures, atlas réduit.
         viewport.Msaa3D = Viewport.Msaa.Disabled;
         RenderingServer.DirectionalShadowAtlasSetSize(1024, true);
@@ -26,9 +34,13 @@ public static class XrBoot
         if (OpenXr != null)
         {
             OpenXr.SessionBegun += OnSessionBegun;
+            OpenXr.SessionFocussed += () => Focused=true;
+            OpenXr.SessionVisible += () => Focused=false;
+            OpenXr.SessionStopping += () => Focused=false;
+            OpenXr.SessionLossPending += () => Focused=false;
             OpenXr.PoseRecentered += () => GD.Print("[Vr] recentrage demandé par le casque");
         }
-        GD.Print("[Vr] OpenXR actif");
+        GD.Print($"[Vr] OpenXR actif, vue {xr.GetRenderTargetSize()}, VRS {viewport.VrsMode}");
         return true;
     }
 

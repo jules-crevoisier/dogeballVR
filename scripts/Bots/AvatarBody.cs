@@ -3,10 +3,10 @@ using Godot;
 namespace EvaArene;
 
 /// <summary>
-/// Corps visible d'un joueur (mannequin Quaternius, glb dans assets/models/avatars) : suit la tête (position + lacet),
-/// bras en IK deux os vers les mains, jambes en IK deux os qui marchent selon la vitesse de la tête (balancement procédural,
-/// pieds au sol virtuel), accroupi par flexion des genoux et buste penché. Aucune animation du glb n'est jouée : tout est posé
-/// par code à chaque pas de physique (déterministe, testable sans rendu).
+/// Le casque et les deux contrôleurs sont les seules mesures. Le squelette
+/// est reconstruit autour de ces trois ancrages, sans mouvements déclenchés
+/// par le lancer, les impacts, la réception ou le chronomètre. Un bot fournit
+/// lui-même ses trois poses par son pilote.
 ///
 /// COUCHES DE RENDU (à connaître du lot VR) :
 ///  - les corps des autres joueurs sont sur la couche de rendu 1 (visibles de toutes les caméras) ;
@@ -33,9 +33,14 @@ public partial class AvatarBody : Node3D
     public bool Ghosted { get; private set; }
 
     Node3D? model;
-    bool athlete;
+    bool athlete, interceptor;
+    InterceptorHands? mechanical;
+    static readonly Basis StudioFront = new(Vector3.Up,Mathf.Pi);
+    readonly GlovePose?[] gloves = new GlovePose?[2];
+    readonly float[] holding = new float[2];
     ShaderMaterial? raceSuit;
     MeshInstance3D? shadow;
+    readonly SoleContact?[] marks = new SoleContact?[2];
     Node3D? gear;
     MeshInstance3D? mesh;
     StandardMaterial3D[] solidMats = new StandardMaterial3D[0];
@@ -43,55 +48,51 @@ public partial class AvatarBody : Node3D
 
     int bPelvis, bNeck, bHead, bChest;
     Transform3D restChest;
-    float wind, twist, recoil, brace;
+    float twist, squat, stagger, reachTurn;
+    readonly Vector3[] elbowPlane = new Vector3[2], shoulderRest = new Vector3[2];
+    readonly float[] fist = new float[2], indexCurl = new float[2];
+    readonly float[] armRoll = new float[2];
+    readonly Vector3[] armSide = new Vector3[2];
+    readonly bool[] measuredHand = new bool[2];
+    readonly Transform3D[] lastContact = new Transform3D[2];
+    internal Vector3 ElbowPosition(int i) => Skel == null ? Vector3.Zero :
+        Skel.GlobalTransform * Skel.GetBoneGlobalPose(bLower[i]).Origin;
+    internal Vector3 ShoulderPosition(int i) => Skel == null ? Vector3.Zero :
+        Skel.GlobalTransform * Skel.GetBoneGlobalPose(bUpper[i]).Origin;
     Vector3 lastRoot;
     bool placed;
     readonly Vector3[] plants = new Vector3[2], fromFoot = new Vector3[2], swingTo = new Vector3[2];
     int stepping = -1;
     float stepProgress;
-    double thrownAt = -10;
-    float thrownSide;
 
-    void Thrown(Ball b, Player by, Player? target, int level, bool pass, bool counter)
-    {
-        if (by != Subject) return;
-        thrownAt = GameClock.Now;
-        thrownSide = by.HeldHand == HandSide.Right ? 1f : -1f;
-        if (pass) thrownSide *= .55f;
-    }
-    void Hit(Player victim, Player? by, Ball ball, Vector3 at) { if (victim == Subject) recoil = 1; }
-    void Caught(Player p, Player? by, Ball b, bool perfect, bool pass) { if (p == Subject) brace = 1; }
-    public override void _ExitTree()
-    {
-        GameEvents.BallThrown -= Thrown;
-        GameEvents.Hit -= Hit;
-        GameEvents.Caught -= Caught;
-    }
     readonly int[] bUpper = new int[2], bLower = new int[2], bHand = new int[2], bThigh = new int[2], bCalf = new int[2], bFoot = new int[2];
     Transform3D restPelvis, restNeck, restHead;
     readonly Transform3D[] restUpper = new Transform3D[2], restLower = new Transform3D[2], restHand = new Transform3D[2];
     readonly Transform3D[] restThigh = new Transform3D[2], restCalf = new Transform3D[2], restFoot = new Transform3D[2];
     float restArmA, restArmB, restLegA, restLegB, baseScale = 0.95f, headRestY;
 
-    float bodyYaw, gaitPhase, speedSmooth;
+    float bodyYaw, speedSmooth;
     Vector3 velSmooth;
     float appliedScale = -1f;
 
     /// <summary>Crée le corps de <paramref name="p"/> (orange/bleu, variante « 2 » pour le 2e joueur de l'équipe) et l'attache au joueur. Null si le glb manque.</summary>
     public static AvatarBody? Create(Player p)
     {
-        string team = p.Team == Team.Orange ? "orange" : "bleu";
-        string suffix = p.Slot == 1 ? "2" : "";
-        bool useAthlete = Arena.Current?.Station == true;
-        var scene = GD.Load<PackedScene>(useAthlete ? Halle.Athlete(p.Slot) : $"res://assets/models/avatars/avatar_{team}{suffix}_rig_quest.glb");
-        if (scene == null) { GD.PushWarning($"[Avatar] glb introuvable pour {p.DisplayName}"); return null; }
-        var a = new AvatarBody { Name = "Avatar" };
-        a.athlete=useAthlete;
-        a.Subject = p;
+        const string asset = "res://assets/studio/Intercepteur.glb";
+        var scene = GD.Load<PackedScene>(asset);
+        if (scene == null) { GD.PushError($"[Intercepteur] modèle absent : {asset}"); return null; }
+        // Le même squelette demeure en place quand un casque reprend le rôle
+        // d'un bot ou qu'un joueur quitte la salle. Lecture réseau au rang 5.
+        var a = new AvatarBody
+        {
+            Name = "Avatar", ProcessPhysicsPriority = 8, Subject = p,
+            athlete = Arena.Current?.Station == true, interceptor = true
+        };
         p.AddChild(a);
-        a.model = scene.Instantiate<Node3D>();
+        a.model=scene.Instantiate<Node3D>();
         a.AddChild(a.model);
         a.Setup();
+        GD.Print("[Intercepteur] suivi actif, joueur ",p.Id," / ",p.Team," / ",p.Slot);
         return a;
     }
 
@@ -107,9 +108,6 @@ public partial class AvatarBody : Node3D
 
         bChest = Skel.FindBone("chest");
         if (bChest >= 0) restChest = Skel.GetBoneGlobalRest(bChest);
-        GameEvents.BallThrown += Thrown;
-        GameEvents.Hit += Hit;
-        GameEvents.Caught += Caught;
         bPelvis = Skel.FindBone("pelvis"); bNeck = Skel.FindBone("neck_01"); bHead = Skel.FindBone("Head");
         string[] sides = { "l", "r" };
         for (int i = 0; i < 2; i++)
@@ -118,9 +116,26 @@ public partial class AvatarBody : Node3D
             bUpper[i] = Skel.FindBone("upperarm_" + s); bLower[i] = Skel.FindBone("lowerarm_" + s); bHand[i] = Skel.FindBone("hand_" + s);
             bThigh[i] = Skel.FindBone("thigh_" + s); bCalf[i] = Skel.FindBone("calf_" + s); bFoot[i] = Skel.FindBone("foot_" + s);
             restUpper[i] = Skel.GetBoneGlobalRest(bUpper[i]); restLower[i] = Skel.GetBoneGlobalRest(bLower[i]); restHand[i] = Skel.GetBoneGlobalRest(bHand[i]);
+            shoulderRest[i] = Skel.GetBoneRest(bUpper[i]).Origin;
+            if (athlete && !interceptor) gloves[i] = new GlovePose(Skel, i == 0 ? -1 : 1);
             restThigh[i] = Skel.GetBoneGlobalRest(bThigh[i]); restCalf[i] = Skel.GetBoneGlobalRest(bCalf[i]); restFoot[i] = Skel.GetBoneGlobalRest(bFoot[i]);
         }
         restPelvis = Skel.GetBoneGlobalRest(bPelvis); restNeck = Skel.GetBoneGlobalRest(bNeck); restHead = Skel.GetBoneGlobalRest(bHead);
+        if (interceptor)
+        {
+            // Le GLB de studio regarde +Z. Convertir ses repères de repos
+            // une seule fois, sans retourner les deux paumes OpenXR.
+            var front=new Transform3D(StudioFront,Vector3.Zero);
+            restChest=front*restChest; restHead=front*restHead;
+            restPelvis=front*restPelvis; restNeck=front*restNeck;
+            for (int i=0;i<2;i++)
+            {
+                restUpper[i]=front*restUpper[i]; restLower[i]=front*restLower[i];
+                restHand[i]=front*restHand[i]; restThigh[i]=front*restThigh[i];
+                restCalf[i]=front*restCalf[i]; restFoot[i]=front*restFoot[i];
+            }
+            mechanical=new InterceptorHands(Skel);
+        }
         restArmA = (restLower[0].Origin - restUpper[0].Origin).Length(); restArmB = (restHand[0].Origin - restLower[0].Origin).Length();
         restLegA = (restCalf[0].Origin - restThigh[0].Origin).Length(); restLegB = (restFoot[0].Origin - restCalf[0].Origin).Length();
         baseScale = Skel.GlobalTransform.Basis.Scale.X / Mathf.Max(Scale.X, 1e-3f);
@@ -128,11 +143,17 @@ public partial class AvatarBody : Node3D
 
         BuildMaterials();
         ApplyLayers();
-        if (athlete && mesh != null && Subject != null)
+        if (interceptor && mesh != null)
+        {
+            shadow=Halle.Shadow(this,appliedLayer);
+            for (int i=0;i<2;i++) marks[i]=new SoleContact(this,Skel,bFoot[i],appliedLayer);
+        }
+        else if (athlete && mesh != null && Subject != null)
         {
             raceSuit=Halle.Finish(false,Subject.Team);
             mesh.MaterialOverride=raceSuit;
             shadow=Halle.Shadow(this,appliedLayer);
+            for (int i=0;i<2;i++) marks[i]=new SoleContact(this,Skel,bFoot[i],appliedLayer);
         }
         else if (Subject != null)
         {
@@ -145,34 +166,49 @@ public partial class AvatarBody : Node3D
     /// <summary>Couleur franche du corps (sRGB, comme la DA : orange #FF6A1A / bleu #2E9BFF).</summary>
     public static Color TeamColor(Team t) => t == Team.Orange ? new Color(1.0f, 0.4157f, 0.1020f) : new Color(0.1804f, 0.6078f, 1.0f);
 
+    /// <summary>Peinture commune au corps, aux gants et aux modèles en vitrine.</summary>
+    public static StandardMaterial3D RobotMaterial(StandardMaterial3D src, Team team, int slot = 0)
+    {
+        var mat=(StandardMaterial3D)src.Duplicate();
+        var stripe=TeamColor(team);
+        var baseColor=src.AlbedoColor;
+        string name=src.ResourceName;
+        bool second=slot==1;
+        // La couleur d'origine identifie aussi les inserts sur les imports
+        // Android qui raccourcissent le nom du matériau.
+        if (name.Contains("Mandarine") || (baseColor.R>.90f && baseColor.G<.60f && baseColor.B<.30f))
+        {
+            mat.AlbedoColor=stripe;
+            mat.EmissionEnabled=true;
+            mat.Emission=stripe;
+            mat.EmissionEnergyMultiplier=.24f;
+        }
+        else if (name.Contains("Porcelaine") || (baseColor.R>.84f && baseColor.B>.78f))
+        {
+            mat.AlbedoColor=baseColor.Lerp(stripe,second ? .23f : .07f);
+        }
+        else if (name.Contains("Aluminium") || (baseColor.R>.60f && baseColor.B>.68f))
+        {
+            // Le deuxième partenaire porte aussi les panneaux métalliques
+            // teintés, repérables de dos et au niveau des avant-bras.
+            mat.AlbedoColor=baseColor.Lerp(stripe,second ? .76f : .18f);
+        }
+        return mat;
+    }
+
     void BuildMaterials()
     {
         if (mesh?.Mesh == null || Subject == null) return;
         int n = mesh.Mesh.GetSurfaceCount();
         solidMats = new StandardMaterial3D[n]; ghostMats = new StandardMaterial3D[n];
-        var team = TeamColor(Subject.Team);
-        var neon = team.Lerp(Colors.White, 0.5f);
         for (int i = 0; i < n; i++)
         {
             var src = mesh.Mesh.SurfaceGetMaterial(i) as StandardMaterial3D;
-            bool isNeon = src != null && (src.ResourceName.Contains("neon") || src.EmissionEnabled);
-            // Corps : opaque, couleur d'équipe franche, léger auto-éclairage pour rester lisible de loin sous toutes les lumières.
-            var solid = new StandardMaterial3D
-            {
-                AlbedoColor = isNeon ? neon : team,
-                Roughness = isNeon ? 0.35f : 0.55f, Metallic = 0f,
-                EmissionEnabled = true, Emission = isNeon ? neon : team,
-                EmissionEnergyMultiplier = isNeon ? 1.3f : 0.15f,
-                RimEnabled = true, Rim = 0.35f, RimTint = 0.6f,
-                CullMode = BaseMaterial3D.CullModeEnum.Disabled,
-                // Fondu par distance caméra (dithering) : invisible sous 0,25 m, opaque dès Remap.AvatarFadeDistance (0,6 m).
-                DistanceFadeMode = BaseMaterial3D.DistanceFadeModeEnum.PixelDither,
-                DistanceFadeMinDistance = 0.25f,
-                DistanceFadeMaxDistance = Tuning.C.Remap.AvatarFadeDistance,
-            };
-            solid.NextPass = AvatarGear.SilhouetteMaterial(team);   // silhouette d'équipe vue à travers les décors
+            var solid=RobotMaterial(src ?? new StandardMaterial3D(),Subject.Team,Subject.Slot);
+            solid.DistanceFadeMode=BaseMaterial3D.DistanceFadeModeEnum.PixelDither;
+            solid.DistanceFadeMinDistance=.25f;
+            solid.DistanceFadeMaxDistance=Tuning.C.Remap.AvatarFadeDistance;
             var ghost = (StandardMaterial3D)solid.Duplicate();
-            ghost.NextPass = null;
             ghost.DistanceFadeMode = BaseMaterial3D.DistanceFadeModeEnum.Disabled;
             ghost.Transparency = BaseMaterial3D.TransparencyEnum.Alpha;
             ghost.AlbedoColor = new Color(solid.AlbedoColor, GhostAlpha);
@@ -190,8 +226,9 @@ public partial class AvatarBody : Node3D
         if (mesh == null || Subject == null) return;
         // Joueur casque, ou joueur filmé par la vue casque simulée (qui change après un KO) : corps ET tenue sur la couche que sa caméra ne voit pas.
         uint want = Subject.IsHuman || Subject == HeadsetCam.Viewer ? HumanOwnLayer : 1u;
-        mesh.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
         if (want == appliedLayer) return;
+        mesh.CastShadow = (athlete || interceptor) && !Main.VrActive ? GeometryInstance3D.ShadowCastingSetting.On
+            : GeometryInstance3D.ShadowCastingSetting.Off;
         appliedLayer = want;
         mesh.Layers = want;
         if (shadow!=null) shadow.Layers=want;
@@ -217,7 +254,7 @@ public partial class AvatarBody : Node3D
         if (ghost == Ghosted || mesh == null) return;
         Ghosted = ghost;
         if (shadow!=null) shadow.Visible=!ghost;
-        if (athlete) mesh.MaterialOverride=ghost ? null : raceSuit;
+        if (athlete && !interceptor) mesh.MaterialOverride=ghost ? null : raceSuit;
         if (gear != null) foreach (var a in GearNodes()) a.Visible = !ghost;
         for (int i = 0; i < solidMats.Length; i++)
             if (solidMats[i] != null) mesh.SetSurfaceOverrideMaterial(i, ghost ? ghostMats[i] : solidMats[i]);
@@ -245,72 +282,115 @@ public partial class AvatarBody : Node3D
         SetGhost(p.IsGhost);
 
         // Échelle : la tête (os) à hauteur des yeux moins l'écart yeux-os, pour la taille debout mesurée.
-        float s = p.StandingHeight / (headRestY * baseScale + EyeUp);
+        // Réserve de flexion au genou, même debout. La position des yeux reste exacte.
+        float s = (p.StandingHeight - EyeUp) / (headRestY * baseScale) * (athlete ? 1.029f : 1f);
         if (Mathf.Abs(s - appliedScale) > 1e-3f) { appliedScale = s; Scale = Vector3.One * s; }
         GlobalPosition = new Vector3(p.Head.Origin.X, p.FloorY, p.Head.Origin.Z);
         var skT = Skel.GlobalTransform;
         float S = skT.Basis.Scale.X;
         Vector3 ToSk(Vector3 w) => (w - skT.Origin) / S;
 
-        // --- Cap du corps : suit le lacet de la tête avec un écart de 40° au plus, et se recale doucement en marchant ---
-        float headYaw = YawOf(p.Head.Basis);
-        float diff = Mathf.AngleDifference(bodyYaw, headYaw);
-        const float maxTwist = 0.7f;
-        if (Mathf.Abs(diff) > maxTwist) bodyYaw += diff - Mathf.Sign(diff) * maxTwist;
-        var hv = new Vector3(p.HeadVelocity.X, 0, p.HeadVelocity.Z);
+        var headYaw = YawOf(p.Head.Basis);
+        var hv = new Vector3(p.HeadVelocity.X,0,p.HeadVelocity.Z);
         bool warped = !placed || lastRoot.DistanceSquaredTo(GlobalPosition) > .36f;
-        lastRoot = GlobalPosition;
-        if (warped) { placed = false; bodyYaw = headYaw; velSmooth = Vector3.Zero; }
-        else velSmooth = velSmooth.Lerp(hv.LimitLength(4f), 1f-Mathf.Exp(-dt*12f));
-        speedSmooth = velSmooth.Length();
-        if (speedSmooth > 0.2f) bodyYaw += Mathf.AngleDifference(bodyYaw, headYaw) * Mathf.Min(1f, dt * 3f);
-        var yawB = new Basis(Vector3.Up, bodyYaw);
+        lastRoot=GlobalPosition;
+        if (warped)
+        {
+            placed=false;
+            bodyYaw=headYaw;
+            velSmooth=Vector3.Zero;
+            elbowPlane[0]=elbowPlane[1]=armSide[0]=armSide[1]=Vector3.Zero;
+            armRoll[0]=armRoll[1]=twist=reachTurn=0;
+            measuredHand[0]=measuredHand[1]=false;
+        }
+        else velSmooth=velSmooth.Lerp(hv.LimitLength(4f),1f-Mathf.Exp(-dt*12f));
+        speedSmooth=velSmooth.Length();
 
-        // --- Accroupi : buste penché, genoux fléchis (les pieds restent au sol) ---
-        float h = p.Head.Origin.Y - p.FloorY;
-        float crouch = Mathf.Clamp((p.StandingHeight - h) / (p.StandingHeight * 0.4f), 0f, 1f);
-        // Les appuis et les épaules tournent séparément. La tête reste contrainte au casque.
-        float run = Mathf.Clamp(speedSmooth / 2f, 0, 1);
-        gaitPhase += dt * (1.3f + run * 7f);
-        float side = p.HeldHand == HandSide.Right ? 1 : -1;
-        float back = p.HeldBall == null ? 0 : (p.HeadPos - p.HandPos(p.HeldHand)).Dot(-yawB.Z);
-        float windGoal = p.HeldBall == null ? 0 : side * Mathf.Clamp((back+.09f)*2.8f,0,1);
-        wind = Mathf.Lerp(wind, windGoal, 1f-Mathf.Exp(-dt*17));
-        float after = Mathf.Clamp((float)(GameClock.Now-thrownAt)/.39f,0,1);
-        float follow = Mathf.Sin(Mathf.Pow(after,.65f)*Mathf.Pi);
-        recoil = Mathf.MoveToward(recoil,0,dt*3.2f);
-        brace = Mathf.MoveToward(brace,0,dt*4.5f);
-        float rotation = -.48f*wind + .49f*thrownSide*follow + run*.09f*Mathf.Sin(gaitPhase);
-        twist = Mathf.Lerp(twist,rotation,1f-Mathf.Exp(-dt*22));
-        float bend = -.36f*crouch - .11f*run + .14f*recoil + .075f*brace - .135f*follow;
-        bend += .012f*Mathf.Sin(gaitPhase + p.Id*1.7f);
-        var hips = yawB * Rot(Vector3.Up,twist*.19f) * Rot(Vector3.Right,bend*.46f);
-        var rb = yawB * Rot(Vector3.Up,twist) * Rot(Vector3.Right,bend) *
-            Rot(Vector3.Back, .052f*velSmooth.Dot(yawB.X) + .075f*wind);
+        // Les deux mains écartées donnent une estimation du cap des épaules.
+        // On peut regarder de côté sans que les pieds pivotent avec le casque.
+        var axis=p.Hands[1].Origin-p.Hands[0].Origin;
+        var standing=new Basis(Vector3.Up,bodyYaw);
+        float span=axis.Dot(standing.X);
+        float trust=p.HandTracked[0] && p.HandTracked[1]
+            ? Mathf.SmoothStep(.11f,.38f,span) : 0f;
+        float heading=Mathf.Atan2(-axis.Z,axis.X);
+        float facing=headYaw+Mathf.Clamp(Mathf.AngleDifference(headYaw,heading),-1f,1f)*.60f*trust;
+        float lag=Mathf.AngleDifference(bodyYaw,facing);
+        float gap=Mathf.AngleDifference(bodyYaw,headYaw);
+        float run=Mathf.SmoothStep(.06f,1.9f,speedSmooth);
+        float still=Mathf.Lerp(.30f,.03f,run);
+        if (Mathf.Abs(gap)>1.12f) bodyYaw+=gap-Mathf.Sign(gap)*1.12f;
+        else if (Mathf.Abs(lag)>still)
+            bodyYaw+=(lag-Mathf.Sign(lag)*still)*(1f-Mathf.Exp(-dt*(3.25f+3.1f*run)));
+        var yawB=new Basis(Vector3.Up,bodyYaw);
+
+        float h=p.Head.Origin.Y-p.FloorY;
+        squat=Mathf.Clamp((p.StandingHeight-h)/(p.StandingHeight*.46f),0f,1f);
+        float look=Mathf.Clamp(Mathf.AngleDifference(bodyYaw,headYaw),-1.08f,1.08f);
+        float shoulders=Mathf.Clamp(Mathf.AngleDifference(bodyYaw,heading),-.94f,.94f)*trust;
+        float rotation=look*(.42f-.19f*trust)+.55f*shoulders;
+        twist=Mathf.Lerp(twist,rotation,1f-Mathf.Exp(-dt*24f));
+        float bend=-.08f-.98f*squat-.075f*run+.14f*Mathf.Clamp(p.Gaze.Y,-.72f,.42f);
+        float lean=.12f*p.Head.Basis.X.Y+.047f*velSmooth.Dot(yawB.X)
+                  +.09f*Mathf.Clamp(axis.Y,-.75f,.75f)*trust;
+        float torsoTurn=twist;
+        if ((p.IsHuman || p.RemoteHuman) && p.Driver is not BotDriver)
+        {
+            // Estimer le pivot des épaules à partir des deux poignets.
+            // La tête garde sa pose OpenXR. Pas de geste déclenché par le tir.
+            var upper=yawB*Rot(Vector3.Up,twist)*Rot(Vector3.Right,bend)*Rot(Vector3.Back,lean);
+            var head=p.Head.Basis.Orthonormalized();
+            var neck=ToSk(p.HeadPos-head*new Vector3(0,EyeUp,-.075f))
+                     -upper.Slerp(head,.54f)*(restHead.Origin-restNeck.Origin);
+            float turn=0;
+            for(int i=0;i<2;i++)
+            {
+                if (!p.HandTracked[i]) continue;
+                var wrist=ToSk(GlovePose.TrackedWrist(p.Hands[i],i==0?-1:1).Origin);
+                var offset=upper*(restUpper[i].Origin-restNeck.Origin);
+                var delta=wrist-neck-offset;
+                float pressure=Mathf.SmoothStep(restArmA+restArmB-.012f,restArmA+restArmB+.195f,delta.Length());
+                float lever=Vector3.Up.Cross(offset).Dot(delta.Normalized());
+                turn+=.71f*pressure*Mathf.Clamp(lever/.146f,-1,1);
+            }
+            turn=Mathf.Clamp(turn,-.71f,.71f);
+            reachTurn=Mathf.Lerp(reachTurn,turn,warped ? 1f : 1f-Mathf.Exp(-dt*30f));
+            torsoTurn+=reachTurn;
+        }
+        var hips=yawB*Rot(Vector3.Up,torsoTurn*.33f)*Rot(Vector3.Right,bend*.51f);
+        var rb=yawB*Rot(Vector3.Up,torsoTurn)*Rot(Vector3.Right,bend)*Rot(Vector3.Back,lean);
+
+        // Le choc électrique est un effet de matière, jamais une pose imposée.
+        if (raceSuit!=null)
+        {
+            stagger=Mathf.MoveToward(stagger,p.HandsState == HandsState.Stunned ? 1:0,dt*6.8f);
+            float left=p.StunLeft/Mathf.Max(.01f,p.StunDuration);
+            raceSuit.SetShaderParameter("discharge",new Vector3(stagger*FxKit.Flash,left,p.HeadPos.Y));
+        }
         if (bChest < 0) hips = rb;
 
-        // --- Bassin : placé pour que l'os de la tête tombe sur la tête du casque ---
-        var headB = p.Head.Basis;
-        var headBone = p.Head.Origin - headB * new Vector3(0, EyeUp, -EyeForward);
-        var v = restHead.Origin - restPelvis.Origin;
+        // Remonter de l'œil au bassin en tenant compte de la rotation effective du cou.
+        // Aucun filtre ne retarde les trois ancrages mesurés (tête, main G, main D).
+        var headB = p.Head.Basis.Orthonormalized();
+        var headBone = p.Head.Origin - headB * new Vector3(0, EyeUp, interceptor ? -.075f : -EyeForward);
+        var neckB = rb.Slerp(headB, .54f);
         Vector3 waist = bChest < 0 ? Vector3.Zero : restChest.Origin - restPelvis.Origin;
-        var pelvisSk = ToSk(headBone) - hips * waist - rb * (v-waist);
+        var pelvisSk = ToSk(headBone) - hips*waist - rb*(restNeck.Origin-restPelvis.Origin-waist)
+                       - neckB*(restHead.Origin-restNeck.Origin);
         var rootGlobal = Skel.GetBoneGlobalPose(Skel.GetBoneParent(bPelvis));
         Skel.SetBonePosePosition(bPelvis, rootGlobal.AffineInverse() * pelvisSk);
         SetRot(bPelvis, hips * restPelvis.Basis);
         if (bChest >= 0) SetRot(bChest, rb * restChest.Basis);
 
-        // --- Cou et tête : la tête suit le casque, le cou répartit la moitié ---
         var headWant = headB * restHead.Basis;
-        SetRot(bNeck, (rb * restNeck.Basis).Slerp(headWant, 0.5f));
+        SetRot(bNeck, neckB * restNeck.Basis);
         SetRot(bHead, headWant);
 
         // --- Bras ---
-        for (int i = 0; i < 2; i++) ArmIk(i, rb);
+        for (int i = 0; i < 2; i++) ArmIk(i, rb, dt);
 
         // --- Jambes ---
         LegsIk(dt, yawB);
-        Skel.ForceUpdateAllBoneTransforms();
     }
 
     /// <summary>Pose la rotation GLOBALE (repère squelette) d'un os en conservant son décalage de repos par rapport au parent.</summary>
@@ -335,43 +415,250 @@ public partial class AvatarBody : Node3D
         return new Basis(x, f, t);
     }
 
-    void ArmIk(int i, Basis rb)
+    void ArmIk(int i, Basis rb, float dt)
     {
         var p = Subject!;
         var skT = Skel!.GlobalTransform;
         float S = skT.Basis.Scale.X;
-        var hand = p.Hands[i];
-        var fingers = -hand.Basis.Z.Normalized();
-        var wristTarget = (hand.Origin - fingers * PalmOffset - skT.Origin) / S;
-        var shoulder = Skel.GetBoneGlobalPose(bUpper[i]).Origin;
+        int sign=i==0?-1:1;
+        bool measured=(p.IsHuman || p.RemoteHuman) && p.Driver is not BotDriver;
+        var hand=p.Hands[i];
+        if (measured)
+        {
+            // Si une manette est masquée, conserver sa dernière position par
+            // rapport au joueur. Ne pas envoyer le coude vers l'origine du suivi.
+            if (p.HandTracked[i])
+            {
+                lastContact[i]=hand.Translated(-p.HeadPos);
+                measuredHand[i]=true;
+            }
+            else hand=measuredHand[i] ? lastContact[i].Translated(p.HeadPos)
+                : new Transform3D(rb,p.HeadPos+rb*new Vector3(.28f*sign,-.56f,-.21f));
+        }
+        else measuredHand[i]=false;
+        var fingers=-hand.Basis.Z.Normalized();
+        var handFrame=HandBasis(i,hand);
+        var target=hand.Origin-fingers*PalmOffset;
+        if (gloves[i] != null || mechanical != null)
+        {
+            bool held=p.HeldBall!=null && (int)p.HeldHand==i;
+            holding[i]=held ? 1f : Mathf.MoveToward(holding[i],0,dt*10.5f);
+            float radius=Tuning.C.Throw.BallRadius;
+            if (measured)
+            {
+                // Rigide comme le gant de la vue casque. La taille du joueur
+                // s'applique au corps, pas à l'écart physique paume / manette.
+                var wrist=GlovePose.TrackedWrist(hand,sign);
+                target=wrist.Origin;
+                handFrame=wrist.Basis;
+            }
+            else
+            {
+                // Le pilote du bot donne le centre de prise, sans contrôleur.
+                radius/=S;
+                handFrame*=Basis.Identity.Slerp(GlovePose.InHand(sign),holding[i]);
+                var centre=hand.Origin+fingers*Tuning.C.Throw.HoldForward;
+                target=target.Lerp(centre-handFrame*GlovePose.Centre(sign,radius)*S,holding[i]);
+            }
+            Skel.SetBonePoseScale(bHand[i],measured ? Vector3.One/S : Vector3.One);
+            float grip=measured?p.GripPressure[i]:(p.Grab[i] || p.Modifier[i] ? .92f : .07f);
+            float trigger=measured?p.IndexPressure[i]:(p.Grab[i]?1:.05f);
+            fist[i]=Mathf.Lerp(fist[i],grip,Mathf.Min(1,dt*20));
+            indexCurl[i]=Mathf.Lerp(indexCurl[i],trigger,Mathf.Min(1,dt*20));
+            gloves[i]?.Apply(holding[i],radius,fist[i],indexCurl[i]);
+            mechanical?.Apply(i,holding[i],fist[i],indexCurl[i]);
+        }
+        var wristTarget = (target - skT.Origin) / S;
+        var parent = Skel.GetBoneGlobalPose(Skel.GetBoneParent(bUpper[i]));
+        var shoulder = parent * shoulderRest[i];
+        var reach = wristTarget - shoulder;
+        // Translation bornée de l'omoplate, toujours depuis le repos. Cela évite de
+        // détacher un gant à bout de bras ou de rallonger les os en cas de perte de suivi.
+        if (athlete || interceptor)
+        {
+            float lift=Mathf.SmoothStep(.04f,.47f,reach.Y);
+            float across=Mathf.SmoothStep(.035f,.38f,-sign*reach.Dot(rb.X));
+            float forward=Mathf.SmoothStep(.07f,.535f,reach.Dot(-rb.Z));
+            // La clavicule avance pour une portée devant le corps ou croisée.
+            var glide=Vector3.Up*(.043f*lift)-rb.Z*(.033f*forward+.036f*across)
+                     -rb.X*(.031f*across*sign);
+            var excess=reach-glide;
+            glide+=excess.Normalized()*Mathf.Clamp(excess.Length()-restArmA-restArmB+.027f,0,.089f);
+            shoulder+=glide.LimitLength(.095f);
+            Skel.SetBonePosePosition(bUpper[i],parent.AffineInverse()*shoulder);
+        }
 
-        float a = restArmA, b = restArmB;
-        var toT = wristTarget - shoulder;
-        float d = toT.Length();
-        var u = d < 1e-5f ? Vector3.Down : toT / d;
-        float dd = Mathf.Clamp(d, 0.05f, a + b - 0.002f);
+        var toT=wristTarget-shoulder;
+        float d=toT.Length();
+        var u=d<1e-5f ? Vector3.Down : toT/d;
+        float a=restArmA,b=restArmB;
+        if (athlete || interceptor)
+        {
+            // La portée du modèle de base n'est pas celle de tous les joueurs.
+            // Garder de la flexion près de l'extension. Au-delà de la portée
+            // humaine, borner la correction pour résister aux pertes de suivi.
+            float k=measured ? Mathf.Clamp((d+.002f)/(a+b),1,1.235f) : 1f;
+            a*=k; b*=k;
+            if (d<Mathf.Abs(a-b)+.002f)
+            {
+                float half=(a+b)*.5f;
+                a=b=half;
+            }
+            Skel.SetBonePosePosition(bLower[i],new Vector3(0,a,0));
+            Skel.SetBonePosePosition(bHand[i],new Vector3(0,b,0));
+        }
+        float dd=Mathf.Clamp(d,.0001f,a+b-.002f);
         float cosA = Mathf.Clamp((a * a + dd * dd - b * b) / (2f * a * dd), -1f, 1f);
         float sinA = Mathf.Sqrt(1f - cosA * cosA);
         float side = i == 0 ? -1f : 1f;
-        var pole = rb * new Vector3(side * 0.5f, -1f, 0.7f);   // coude vers le bas, un peu en arrière et vers l'extérieur
-        pole -= u * pole.Dot(u);
-        if (pole.LengthSquared() < 1e-6f) pole = rb * Vector3.Back;
+        // Un bras armé s'ouvre latéralement. En garde, le coude redescend devant les
+        // côtes. Projeter le plan précédent évite une inversion au passage de la verticale.
+        float elevated = Mathf.SmoothStep(-.21f,.31f,toT.Y);
+        float aft = Mathf.SmoothStep(.02f,.26f,toT.Dot(rb.Z));
+        // Une paume levée au-dessus de l'épaule peut rouler de 180° sans
+        // déplacer le coude. Ouvrir le bras vers l'extérieur et garder le
+        // coude sous le poignet, y compris au retour devant la visière.
+        float raised=Mathf.SmoothStep(-.16f,.19f,toT.Y);
+        var lateral=rb.X*side;
+        var pole = measured && interceptor
+            ? lateral*(.43f+.59f*raised) - Vector3.Up*(1.12f+.40f*raised)
+                + rb.Z*(.51f-.64f*raised-.40f*aft)
+            : rb * new Vector3(side*(.49f+.91f*elevated), -1f+.93f*elevated,
+                                      .54f+.31f*elevated-.66f*aft);
+        pole -= u*pole.Dot(u);
+        var last = elbowPlane[i] - u*elbowPlane[i].Dot(u);
+        if (pole.LengthSquared() < .008f) pole = last;
+        if (pole.LengthSquared() < .0001f)
+        {
+            pole = u.Cross(rb.X*side);
+            if (pole.LengthSquared() < .0001f) pole = u.Cross(rb.Z);
+        }
         pole = pole.Normalized();
-        var elbow = shoulder + u * (a * cosA) + pole * (a * sinA);
+        if (measured && (gloves[i]!=null || interceptor))
+        {
+            // Le plan de flexion suit aussi la direction des doigts mesurée.
+            // À longueur de bras constante le coude est sur un cercle. Choisir
+            // la zone où l'avant-bras rejoint naturellement la paume.
+            var wristBack=(-handFrame.Y).Slide(u);
+            float confidence=Mathf.SmoothStep(.075f,.46f,wristBack.Length());
+            if (confidence>.001f)
+            {
+                float shift=pole.SignedAngleTo(wristBack.Normalized(),u);
+                float support=Mathf.SmoothStep(.03f,.20f,a*sinA);
+                float weight=confidence*(.72f+.24f*support);
+                if (interceptor) weight*=Mathf.Lerp(.76f,.27f,raised);
+                // Lorsque la paume est opposée au pôle de repos, les deux
+                // sens sont presque équivalents. Garder le plus proche du
+                // coude précédent au lieu de changer de côté en une image.
+                float limit=1.73f+.56f*Mathf.SmoothStep(-.18f,.18f,toT.Y);
+                if (Mathf.Abs(shift)>2.94f && last.LengthSquared()>.01f)
+                {
+                    var alt=pole.Rotated(u,-Mathf.Sign(shift)*limit*weight);
+                    var same=pole.Rotated(u,Mathf.Sign(shift)*limit*weight);
+                    if (last.Dot(alt)>last.Dot(same)) shift=-shift;
+                }
+                var adjusted=pole.Rotated(u,Mathf.Clamp(shift,-limit,limit)*weight);
+                // Limiter la rotation interne qui ferait traverser la poitrine.
+                float inward=-sign*adjusted.Dot(rb.X);
+                float close=1f-Mathf.SmoothStep(.08f,.35f,-toT.Dot(rb.Z));
+                pole=pole.Slerp(adjusted,1f-.76f*close*Mathf.SmoothStep(.07f,.76f,inward)).Normalized();
+            }
+        }
+        if (measured && interceptor && raised>0 && a*sinA>.001f)
+        {
+            // Sur le cercle des coudes possibles, limiter la montée du
+            // bras avant que la main ne soit vraiment au-dessus de la tête.
+            // Respecter la hauteur minimale imposée par les longueurs des os.
+            var down=Vector3.Down.Slide(u);
+            float span=down.Length();
+            if (span>.01f)
+            {
+                down/=span;
+                float ceiling=.061f+.16f*Mathf.SmoothStep(.35f,.64f,toT.Y);
+                float c=(u.Y*a*cosA-ceiling)/(a*sinA*span);
+                float limit=Mathf.Acos(Mathf.Clamp(c,-1f,.985f));
+                float angle=down.SignedAngleTo(pole,u);
+                if (Mathf.Abs(angle)>limit)
+                    pole=down.Rotated(u,Mathf.Lerp(angle,Mathf.Clamp(angle,-limit,limit),raised)).Normalized();
+            }
+            // Une main à la verticale de la visière ne doit pas rabattre le
+            // coude vers le nez. Laisser en revanche croiser une vraie passe.
+            float outside=raised*Mathf.SmoothStep(-.30f,-.09f,toT.Dot(lateral));
+            var outAxis=lateral.Slide(u);
+            float room=outAxis.Length()*a*sinA;
+            if (outside>.01f && room>.01f)
+            {
+                var axis=outAxis.Normalized();
+                float minOut=.046f;
+                float limit=Mathf.Acos(Mathf.Clamp((minOut-u.Dot(lateral)*a*cosA)/room,-1f,.96f));
+                float angle=axis.SignedAngleTo(pole,u);
+                if (Mathf.Abs(angle)>limit)
+                    pole=axis.Rotated(u,Mathf.Lerp(angle,Mathf.Clamp(angle,-limit,limit),outside)).Normalized();
+            }
+        }
+        // Lisser la direction après les contraintes anatomiques : limiter
+        // uniquement la rotation du coude, jamais la pose de la manette.
+        if (last.LengthSquared() > .001f)
+        {
+            last=last.Normalized();
+            float angle=last.SignedAngleTo(pole,u);
+            float speed=Mathf.Lerp(6.7f,measured && interceptor ? 13f : 25f,Mathf.SmoothStep(.6f,4f,p.HandVelocity[i].Length()));
+            pole=last.Rotated(u,Mathf.Clamp(angle,-dt*speed,dt*speed));
+        }
+        elbowPlane[i] = pole;
+        var elbow = shoulder + u*(a*cosA) + pole*(a*sinA);
         var upperDir = (elbow - shoulder).Normalized();
-        var wrist = shoulder + u * dd;   // si hors de portée, le poignet reste sur l'axe, à portée max
-        if (d > a + b) wrist = shoulder + u * (a + b);
-        var lowerDir = (wristTarget - elbow);
-        lowerDir = (d > a + b ? (shoulder + u * (a + b) - elbow) : lowerDir).Normalized();
-
-        var upperNew = new Basis(new Quaternion(rb * restUpper[i].Basis.Y, upperDir)) * rb * restUpper[i].Basis;
+        var lowerDir = (shoulder + u*dd - elbow).Normalized();
+        Basis upperNew;
+        if (athlete && !interceptor)
+        {
+            // Transporter le plan de flexion autour de l'humérus. Une rotation
+            // du bas vers le haut ne doit pas faire vriller toute la manche.
+            var hinge=pole.Cross(u).Normalized();
+            var x=armSide[i]-upperDir*armSide[i].Dot(upperDir);
+            if (x.LengthSquared()<.0001f) x=hinge;
+            else
+            {
+                x=x.Normalized();
+                float turn=x.SignedAngleTo(hinge,upperDir);
+                x=x.Rotated(upperDir,Mathf.Clamp(turn,-dt*15,dt*15));
+            }
+            armSide[i]=x;
+            upperNew=new Basis(x,upperDir,x.Cross(upperDir)).Orthonormalized();
+        }
+        else upperNew=new Basis(new Quaternion(rb * restUpper[i].Basis.Y,upperDir))*rb*restUpper[i].Basis;
         SetRot(bUpper[i], upperNew);
-        var relRest = restUpper[i].Basis.Inverse() * restLower[i].Basis;
-        var straight = upperNew * relRest;
-        float cosT = Mathf.Clamp(upperDir.Dot(lowerDir), -1f, 1f);
-        var lowerNew = Rot(upperDir.Cross(lowerDir), Mathf.Acos(cosT)) * straight;
+        var straight = upperNew * (restUpper[i].Basis.Inverse() * restLower[i].Basis);
+        // L'Intercepteur a déjà le coude légèrement fléchi au repos. Faire
+        // coïncider l'axe du segment réel avec la direction calculée par l'IK.
+        var lowerNew = new Basis(new Quaternion(interceptor ? straight.Y.Normalized() : upperDir,lowerDir)) * straight;
+        // Répartir la pronation sur l'avant-bras sans modifier la cible de la paume.
+        var thumb = handFrame.Z - lowerDir * handFrame.Z.Dot(lowerDir);
+        if (interceptor)
+        {
+            // Le moyeu transversal du coude reste normal au plan de flexion.
+            var hinge=lowerDir.Cross(upperDir);
+            if (hinge.LengthSquared()>.0001f)
+            {
+                var restAxis=restLower[i].Basis.Y.Normalized();
+                var mount=new Basis(new Quaternion(Vector3.Down,restAxis)) * Vector3.Right;
+                var actual=lowerNew*(restLower[i].Basis.Inverse()*mount);
+                float turn=actual.SignedAngleTo(-hinge.Normalized(),lowerDir);
+                lowerNew=Rot(lowerDir,turn)*lowerNew;
+            }
+        }
+        else if (athlete)
+        {
+            if (thumb.LengthSquared()>.06f)
+            {
+                float turn=lowerNew.Z.SignedAngleTo(thumb.Normalized(),lowerDir);
+                float desired=.46f*Mathf.Clamp(turn,-1.62f,1.62f);
+                armRoll[i]=Mathf.MoveToward(armRoll[i],desired,dt*9.5f);
+            }
+            lowerNew=Rot(lowerDir,armRoll[i])*lowerNew;
+        }
         SetRot(bLower[i], lowerNew);
-        SetRot(bHand[i], HandBasis(i, hand) * Basis.Identity);
+        SetRot(bHand[i], handFrame);
     }
 
     void LegsIk(float dt, Basis yawB)
@@ -382,7 +669,9 @@ public partial class AvatarBody : Node3D
         Vector3 Stance(int i)
         {
             float s = i == 0 ? -1 : 1;
-            return ankleBase + yawB * new Vector3(s*(.139f+.034f*Mathf.Abs(wind)),0,s*(.042f+.078f*wind));
+            // Les pieds restent plantés lors d'une flexion sur place.
+            var plant = new Vector3(s*.163f,0,.074f+s*.039f);
+            return ankleBase + yawB * plant;
         }
         // Un pied reste au sol pendant que l'autre fait un pas. Recaler les deux sur un saut de poste.
         if (!placed)
@@ -428,7 +717,7 @@ public partial class AvatarBody : Node3D
             float dd = Mathf.Clamp(d, 0.05f, a + b - 0.002f);
             float cosA = Mathf.Clamp((a * a + dd * dd - b * b) / (2f * a * dd), -1f, 1f);
             float sinA = Mathf.Sqrt(1f - cosA * cosA);
-            var pole = yawB * new Vector3(side * 0.15f, 0f, -1f);       // genoux vers l'avant
+            var pole = yawB * new Vector3(side * (.15f+.28f*squat), 0f, -1f);       // genoux vers l'avant
             pole -= u * pole.Dot(u);
             pole = pole.LengthSquared() < 1e-6f ? Vector3.Forward : pole.Normalized();
             var knee = hip + u * (a * cosA) + pole * (a * sinA);
@@ -439,11 +728,15 @@ public partial class AvatarBody : Node3D
             var thighNew = new Basis(new Quaternion(yawB * restThigh[i].Basis.Y, thighDir)) * yawB * restThigh[i].Basis;
             SetRot(bThigh[i], thighNew);
             var straight = thighNew * (restThigh[i].Basis.Inverse() * restCalf[i].Basis);
-            float cosT = Mathf.Clamp(thighDir.Dot(calfDir), -1f, 1f);
-            var calfNew = Rot(thighDir.Cross(calfDir), Mathf.Acos(cosT)) * straight;
+            // Le genou de l'Intercepteur est déjà fléchi au repos. Aligner
+            // l'axe du mollet sur la cheville sans ajouter deux fois cet angle.
+            var calfNew = interceptor
+                ? new Basis(new Quaternion(straight.Y.Normalized(), calfDir)) * straight
+                : Rot(thighDir.Cross(calfDir), Mathf.Acos(Mathf.Clamp(thighDir.Dot(calfDir), -1f, 1f))) * straight;
             SetRot(bCalf[i], calfNew);
             float roll = moving ? -.23f * Mathf.Sin(stepProgress*Mathf.Tau) : 0;
-            SetRot(bFoot[i], yawB * Rot(Vector3.Up,-side*.1f) * Rot(Vector3.Right, roll) * restFoot[i].Basis);
+            SetRot(bFoot[i], yawB * Rot(Vector3.Up,interceptor ? 0f : -side*.142f) * Rot(Vector3.Right, roll) * restFoot[i].Basis);
+            marks[i]?.Update(!Ghosted,appliedLayer);
         }
     }
 

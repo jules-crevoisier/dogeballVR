@@ -17,6 +17,7 @@ public sealed class Tuning
     public RemapT Remap = new();
     public SafetyT Safety = new();
     public MatchT Match = new();
+    public PracticeT Practice = new();
     public ThrowT Throw = new();
     public DefenseT Defense = new();
     public VerticalT Vertical = new();
@@ -56,15 +57,25 @@ public sealed class Tuning
         public int Hearts = 2;
         public float RegenAfter = 10f;
         public float GhostMinTime = 3f, GhostMaxTime = 10f, RespawnInvuln = 2f;
+        public float HitProtection = 1.7f;
         public int MaxBallsEarly = 2, MaxBalls = 3;
         public float ThirdBallAt = 15f, PadRespawnDelay = 5f, ReserveSeconds = 2f;
         public float SpecialAnnounceAt = 55f, SpecialAt = 60f;
         public float CrateFirstAt = 20f, CrateRespawn = 20f;
         public int ItemsFromRound = 3;
         public float GroundFloatAfter = 1.5f, GroundHeight = 0.6f, FloatHeight = 1.0f, IdleReturnAfter = 3.5f;
+        public float CourtReturnAfter = 2.4f, CourtReturnSpeed = 4.5f;
         public float HoldWarnAfter = 6f, HoldEscapeAfter = 8f;
         /// <summary>Lot match : rayon d'une marque de départ (m), pause entre la fin de manche et la pause (s), sommet du tir du lanceur central (m), seuil « immobile » (m), vitesse de remontée d'une balle flottante (m/s), marge hors carte (m).</summary>
         public float MarkRadius = 0.5f, RoundEndSeconds = 4f, LauncherApex = 2.5f, StillMove = 0.1f, RiseSpeed = 1.5f, OutOfMapMargin = 1f;
+    }
+
+    /// <summary>Réglages propres à l'entraînement. Les autres modes gardent les règles du match.</summary>
+    public sealed class PracticeT
+    {
+        public float RespawnAfter = 1.25f, RegenAfter = 5f;
+        public float SupplyDelay = 1.5f, GroundReturn = 1f, HumanHold = 20f;
+        public float BotSkill = .32f, BotAim = .55f, BotThrowSpeed = 10.5f, BotShotGap = 2.8f;
     }
 
     public sealed class ThrowT
@@ -165,13 +176,15 @@ public sealed class Tuning
         public float CatchBonus = 0.55f;
         /// <summary>Lot live2 : probabilité de tenter le contre dès qu'une attrape ouvre la fenêtre, et délai de réaction (s) avant le geste.</summary>
         public float CounterChance = 0.85f, CounterDelay = 0.25f;
+        /// <summary>Marge de réaction visée après le stun avant l'impact, intervalle entre passes par équipe, durée d'un choix d'abri.</summary>
+        public float PostStunRead = .65f, TeamPassCooldown = 4f, CoverCommit = .8f;
     }
 
     /// <summary>Mode vitrine (1 humain + 3 bots) : format express et difficulté adaptative (le joueur gagne de justesse).</summary>
     public sealed class VitrineT
     {
         public int Rounds = 3, RoundsToWin = 2, KoToWinRound = 3;
-        public float RoundSeconds = 120f;
+        public float RoundSeconds = 120f, PauseSeconds = 8f;
         /// <summary>Objets et tuyaux dès cette manche.</summary>
         public int ItemsFromRound = 2;
         /// <summary>Tuyaux à joueur dès cette manche (information pour le lot arène : non lu par les bots).</summary>

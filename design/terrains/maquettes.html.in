@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dogeball VR · Trois terrains à essayer</title>
+<style>
+@font-face{font-family:stade;src:url('data:font/ttf;base64,__FONT__')}
+*{box-sizing:border-box}body{margin:0;background:#f5f4ef;color:#172734;font:16px/1.45 'Segoe UI',system-ui,sans-serif}
+main{width:min(1360px,94%);margin:auto}header,nav,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{height:74px;border-bottom:1px solid #bec6c4}header b{font:23px stade;letter-spacing:.6px}header b i{display:inline-block;width:21px;height:21px;border-radius:100%;margin-right:9px;background:linear-gradient(125deg,#172734 42%,#fff0 43% 55%,#eb733f 56%)}
+small,.eyebrow{font-size:12px;font-weight:700;letter-spacing:1.55px;text-transform:uppercase}small{color:#51616b}
+button{color:inherit;background:none;border:0;cursor:pointer;font:inherit;font-weight:650;transition:background .16s,opacity .16s}button:focus-visible,input:focus-visible{outline:3px solid #229b96;outline-offset:3px}
+nav{gap:0;margin:22px 0 24px}nav button{flex:1;display:flex;align-items:center;gap:16px;border-bottom:3px solid #c9cfcb;padding:10px 0 15px;font-size:clamp(16px,1.8vw,26px);text-align:left;letter-spacing:-.7px}nav button span{font:17px stade;color:#77828a;letter-spacing:.6px}nav button[aria-pressed=true]{border-color:#e05b28}nav button[aria-pressed=true] span{color:#c4481a}nav button:hover{background:#e8e9e4}
+article{display:grid;grid-template-columns:minmax(0,2.4fr) minmax(292px,1fr);gap:clamp(16px,3vw,48px);align-items:start}
+#arena{background:#112436;color:white;border-radius:13px;overflow:hidden}canvas{display:block;width:100%;aspect-ratio:15/8;touch-action:manipulation}
+#bar{padding:15px 20px;min-height:60px;background:#10202e;gap:20px;flex-wrap:wrap;font-size:15px}#msg{color:#cfdfeb;font-weight:600;flex:1}#dots{display:flex;gap:5px}#dots i{display:block;width:14px;height:14px;background:#455969;border-radius:50%}#dots .ok{background:#64ebd2}#count{min-width:40px}
+h1{font:clamp(40px,4vw,63px)/1.08 stade;letter-spacing:-.6px;margin:9px 0 12px}p{margin:0 0 16px}#pitch{color:#465865;font-size:17px}#goal{font-size:16px;font-weight:600;min-height:46px}.eyebrow{color:#b54518}#controls{display:flex;flex-direction:column;gap:9px}#controls button{padding:13px 15px;color:white;background:#193847;border-radius:8px;display:flex;align-items:center;justify-content:space-between;text-align:left}#controls button:hover{background:#24556a}#controls button span{font-size:13px;font-weight:400;color:#d4ede9}#controls button:disabled{opacity:.52}#controls label{font-size:14px;display:flex;align-items:center;gap:12px}input{flex:1;min-width:0;accent-color:#e26933}
+#note{margin:16px 0 0;border-top:1px solid #c5cdcb;padding-top:12px;font-size:14px;color:#425560}
+footer{padding:19px 0;border-top:1px solid #c5cdcb;margin:23px 0;font-size:14px;color:#455962}footer button{padding:6px 9px;white-space:nowrap}footer button:hover{color:#b54518}
+.legend{display:flex;gap:18px;flex-wrap:wrap;align-items:center;font-size:13px;margin:14px 0 16px;color:#425660}.legend b{display:inline-block;border-radius:50%;width:11px;height:11px;margin-right:6px}
+#key{margin-left:auto}#tools{display:flex;gap:8px}
+@media(max-width:850px){article{display:block}main{width:min(94%,690px)}header{height:60px}header small{max-width:54%;text-align:right;font-size:10px}nav{margin:10px 0 16px}nav button{flex-direction:column;align-items:flex-start;gap:3px;font-size:clamp(13px,3.8vw,16px);letter-spacing:0;padding:7px 0}nav button span{font-size:12px}aside{margin-top:22px}#bar{gap:8px;padding:12px;min-height:50px;font-size:13px}#dots i{width:9px;height:9px}#count{min-width:30px}h1{font-size:39px}#goal{min-height:0}footer{flex-wrap:wrap}.legend{gap:9px;font-size:12px}#pitch{font-size:16px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head>
+<body><main>
+<header><b><i></i>DOGEBALL VR</b><small>Études de terrain &nbsp; / &nbsp; Duo sans bots</small></header>
+<nav aria-label="Choisir un prototype">
+<button data-map="0"><span>01</span>La Rotonde</button>
+<button data-map="1"><span>02</span>Dernier métro</button>
+<button data-map="2"><span>03</span>Le Fronton</button>
+</nav>
+<article>
+<section>
+<div id="arena"><canvas width="1800" height="960" aria-label="Terrain de 15 mètres par 8 vu de dessus, trajectoire de la balle depuis le lanceur orange vers le partenaire turquoise"></canvas>
+<div id="bar" class="row"><span id="msg" role="status"></span><span id="dots" aria-hidden="true"></span><strong id="count"></strong></div>
+</div>
+<div class="legend"><span><b style="background:#eb7734"></b>Lanceur</span><span><b style="background:#20aca1"></b>Partenaire</span><span id="key">15 × 8 m · Vue de dessus</span></div>
+</section>
+<aside>
+<div class="eyebrow" id="type"></div><h1 id="title"></h1><p id="pitch"></p>
+<p id="goal"></p>
+<div id="controls"></div>
+<p id="note"></p>
+</aside>
+</article>
+<footer><span>Maquettes interactives sur PC. Les trois terrains sont à l’étude pour le Quest.</span><div id="tools"><button id="sound" aria-pressed="false">Activer le son</button><button id="reset">↺ &nbsp; Recommencer</button></div></footer>
+</main>
+<script>
+const $=s=>document.querySelector(s),c=$('canvas'),g=c.getContext('2d'),pi=Math.PI;
+const soundFiles=['__SHOT__','__HIT__','__SCORE__'].map(v=>new Audio('data:audio/wav;base64,'+v));
+const maps=[
+ {type:'Fête foraine  /  Courbes',title:'La Rotonde',pitch:'Un kiosque coupe la ligne de tir. À chaque réception, un volet ferme un côté du manège. L’autre reste ouvert.',goal:'Contourne le kiosque par le côté libre. Enchaîne cinq réceptions.',note:'En VR, serre la poignée du côté choisi. Après chaque réception, les rôles s’inversent. En duel, tu peux aussi lober le toit.',actions:[['Courbe gauche','↑  Haut du plan'],['Courbe droite','↓  Bas du plan']],hint:'Évite le volet rayé.',accent:'#fe9667',base:'#243b56'},
+ {type:'Gare de nuit  /  Timing',title:'Dernier métro',pitch:'Deux quais face à face. Un train de lumière passe entre vous. Seules les fenêtres turquoise laissent traverser la balle.',goal:'Envoie la passe un peu avant que la fenêtre arrive au centre. Réussis cinq traversées.',note:'En VR, une pression sur A suffit. Le train accélère avec la série. Les quais et le sol restent fixes.',actions:[['Faire une passe','A  /  Espace']],hint:'La balle atteint la voie en 0,45 s.',accent:'#c9b3ff',base:'#282446'},
+ {type:'Toit au couchant  /  Ricochets',title:'Le Fronton',pitch:'Deux murs en émail entourent le toit. Un paravent coupe le centre. La balle conserve sa puissance au premier rebond.',goal:'Règle le point de rebond pour atteindre le partenaire. Il change de place après chaque réussite.',note:'En VR, le geste donnerait l’angle. Les lignes sur les murs aideraient à viser, sans assistance automatique.',actions:[['Tirer sur le mur','Espace']],hint:'Clique sur le mur du haut ou du bas.',accent:'#f2ce6a',base:'#123b45'}
+];
+const W=900,H=480,orange='#ff944d',cyan='#47e5ce',chalk='#f2faff',tau=2*pi;
+g.setTransform(c.width/W,0,0,c.height/H,0,0);
+let ix=0,streak=0,gate=1,aim=420,wall=0,target=240,train=94,flight=null,lit=0,success=false,unmuted=false,flash=[0,0],elapsed=0;
+function play(n){if(!unmuted)return;let a=soundFiles[n];a.currentTime=0;a.volume=.24;a.play().catch(()=>{});}
+function line(x,y,u,v,col,w=1){g.strokeStyle=col;g.lineWidth=w;g.beginPath();g.moveTo(x,y);g.lineTo(u,v);g.stroke()}
+function rect(x,y,w,h,r,col,edge='',sw=1){g.beginPath();g.roundRect(x,y,w,h,r);g.fillStyle=col;g.fill();if(edge){g.strokeStyle=edge;g.lineWidth=sw;g.stroke()}}
+function disc(x,y,r,col,edge='',sw=1){g.beginPath();g.arc(x,y,r,0,tau);g.fillStyle=col;g.fill();if(edge){g.strokeStyle=edge;g.lineWidth=sw;g.stroke()}}
+function label(x,y,s,px=15,col=chalk){g.textAlign='center';g.textBaseline='middle';g.fillStyle=col;g.font='700 '+px+'px Segoe UI, sans-serif';g.fillText(s,x,y)}
+function status(s){$('#msg').textContent=s;$('#count').textContent=streak+' / 5';$('#dots').innerHTML=Array.from({length:5},(_,i)=>'<i class="'+(i<streak?'ok':'')+'"></i>').join('');}
+function updateButtons(){document.querySelectorAll('#controls button').forEach(b=>b.disabled=!!flight);let slider=$('input');if(slider)slider.disabled=!!flight;}
+function choose(k){
+ ix=k;streak=0;gate=1;flight=null;train=94;target=240;aim=420;wall=0;lit=0;
+ let m=maps[k];document.querySelectorAll('nav button').forEach((b,j)=>b.setAttribute('aria-pressed',j===k));
+ for(let id of ['type','title','pitch','goal','note'])$('#'+id).textContent=m[id];
+ let box=$('#controls');box.innerHTML=k===2?'<label>Rebond<input aria-label="Point de rebond" type="range" min="310" max="590" value="420" step="2"></label><button id="wall">Mur du haut<span>Changer de mur ↕</span></button>':'';
+ if(k===2){$('input').oninput=e=>aim=+e.target.value;$('#wall').onclick=()=>pickWall(1-wall)}
+ m.actions.forEach(([text,key],i)=>{let b=document.createElement('button');b.innerHTML=text+'<span>'+key+'</span>';b.onclick=()=>shoot(i);box.append(b)});
+ c.style.cursor=k===2?'crosshair':'default';status(m.hint)
+}
+function pickWall(k){wall=k;$('#wall').firstChild.nodeValue=wall?'Mur du bas':'Mur du haut'}
+function path(i,t){
+ let x=100+700*t;
+ if(ix===0)return [x,240+(i?1:-1)*144*Math.sin(t*pi)];
+ if(ix===1)return [x,240];
+ let edge=wall?432:48;
+ return [x,edge+(240-edge)*Math.abs(x-aim)/(aim-100)]
+}
+function shoot(i=0){
+ if(flight)return;
+ if(streak===5){choose(ix);return}
+ flight={i,t:0,checked:false,bounced:false};play(0);updateButtons();status('Balle en jeu')
+}
+function end(ok,at,reason){
+ success=ok;flash=at;lit=.5;flight=null;streak=ok?streak+1:0;play(ok?2:1);updateButtons();
+ if(streak===5){status('Cinq sur cinq ! Série réussie.');$('#controls').innerHTML='<button id="again">Nouvelle série <span>↻</span></button>';$('#again').onclick=()=>choose(ix);return}
+ if(ok){
+   if(ix===0)gate=streak%2===1?1-gate:Math.floor(Math.random()*2);
+   if(ix===2){target=[240,327,145,287,187][streak]+(Math.random()-.5)*8}
+   status(ix===1?'Bien vu ! Le train accélère.':ix===2?'Reçu ! Le partenaire se déplace.':'Reçu ! Regarde le volet suivant.')
+ }else status(reason)
+}
+function advance(dt){
+ elapsed+=dt;lit=Math.max(0,lit-dt);
+ const initial=train, speed=92+streak*15;
+ train=(train+dt*speed)%236;
+ if(!flight)return;
+ let f=flight,prev=f.t;f.t=Math.min(1,f.t+dt/.9);let p=path(f.i,f.t);
+ if(!f.checked && f.t>=.5){
+   f.checked=true;
+   if(ix===0 && f.i===gate){end(false,path(f.i,.5),'Volet fermé. Essaie l’autre côté.');return}
+   if(ix===1){
+     let pos=initial+(.5-prev)*.9*speed;
+     let err=((240-pos+118+236)%236)-118;
+     if(Math.abs(err)>40){end(false,[450,240],err>0?'Trop tôt pour cette fenêtre.':'Trop tard pour cette fenêtre.');return}
+   }
+ }
+ if(ix===2){
+   if(!f.bounced && p[0]>=aim){play(1);f.bounced=true}
+   if(p[0]>411 && p[0]<489 && p[1]>146 && p[1]<328){end(false,p,'Tir bloqué par le paravent.');return}
+   if(p[1]<40 || p[1]>440){end(false,p,'Deuxième rebond. Vise plus loin.');return}
+ }
+ if(f.t>=1)end(ix!==2 || Math.abs(target-p[1])<=26,p,'La balle passe à côté. Ajuste le rebond.')
+}
+function paintFloor(m){
+ g.fillStyle=m.base;g.fillRect(0,0,W,H);
+ const wash=g.createLinearGradient(0,0,900,450);wash.addColorStop(0,'#e0573028');wash.addColorStop(.52,'#17293900');wash.addColorStop(1,'#16daba22');g.fillStyle=wash;g.fillRect(0,0,W,H);
+ for(let i=0;i<900;i+=30)line(i,30,i,450,'#ffffff0d');
+ for(let i=30;i<450;i+=30)line(30,i,870,i,'#ffffff0d');
+ rect(30,30,840,420,21,'#1018200b','#e3edf472',2);
+ for(let side of [-1,1]){
+  g.save();g.translate(450,240);g.scale(side,1);let a=side<0?orange:cyan;
+  rect(310,-208,108,416,17,a+'0a');
+  line(312,-210,312,210,a+'66',2);
+  for(let n=0;n<3;n++)disc(405,0,109+n*9,'transparent',a+'2b',1.5);
+  for(let j=0;j<2;j++)for(let n=0;n<25;n++){
+   let x=12+n*16.1, y=j?227:-227;
+   disc(x,y,5.3,'#0d213099');disc(x,y-1,4.6,n%3?a+'93':'#cfe1eb88');
+   line(x-2,y-2,x+2,y-2,'#0a1f2c',2)
+  }
+  g.restore()
+ }
+ g.setLineDash([6,7]);line(450,31,450,448,'#ffffff50',2);g.setLineDash([]);
+ for(let k=0;k<2;k++){let x=k?894:6;line(x,155,x,325,k?cyan:orange,6)}
+}
+function robot(x,y,a,right=false){
+ g.save();g.translate(x,y);if(right)g.rotate(pi);
+ disc(0,5,26,'#09162566');disc(0,0,28,a+'20',a,1.8);
+ for(let s of [-1,1]){
+  rect(-7,s*16-7,18,14,6,a,'#101e31',2);
+  disc(15,s*13,5,chalk,'#142537',1.8)
+ }
+ disc(0,0,16,chalk,'#101e31',2);
+ rect(-6,-11,19,22,10,'#0c2032');line(6,-6,6,6,a,3);
+ g.restore()
+}
+function rotonde(){
+ for(let n=0;n<2;n++){
+  let y=n?384:96;
+  if(gate===n){
+   rect(436,y-44+4,28,88,7,'#0c172d');rect(436,y-44,28,88,7,'#df5f43','#ffc993',2);
+   for(let j=-33;j<=30;j+=16)line(439,y+j+7,461,y+j-4,'#592833',6);
+  }else{
+   for(let j of [-1,1]){disc(450,y+j*44,6,cyan);line(435,y+j*44,465,y+j*44,cyan,4)}
+   label(450,y,'›',28,cyan)
+  }
+ }
+ for(let z=0;z<12;z++){
+   const a=z*tau/12;
+   let dx=92*Math.cos(a), dy=92*Math.sin(a);
+   line(450+dx*.87,240+dy*.87,450+dx*1.03,240+dy*1.03,'#edd3ae63',3);
+   disc(450+dx,240+dy,3,'#fad798')
+ }
+ disc(450,248,83,'#0d182d91');disc(450,240,78,'#633548','#f7bc84',3);
+ for(let n=0;n<20;n++){
+  g.beginPath();g.moveTo(450,240);g.arc(450,240,73,n*pi/10,(n+1)*pi/10);
+  g.fillStyle=n%2?'#e26f43':'#ffe3bd';g.fill();
+  disc(450+Math.cos(n*pi/10)*77,240+Math.sin(n*pi/10)*77,2.6,'#ffe7b0')
+ }
+ disc(450,240,32,'#1c344b','#ffca87',3);label(450,240,'★',30,'#ffd59b');
+ for(let x of [256,644])for(let y of [65,415]){rect(x-43,y-13,86,32,8,'#0e2032');rect(x-43,y-16,86,28,6,'#506279','#94a4b9')}
+}
+function metro(){
+ for(let x of [392,508]){
+  line(x,30,x,450,'#ba9bff',3);line(x,42,x,438,'#1a162e',1);
+  for(let y=47;y<446;y+=20)line(x-6,y,x+6,y,'#b694fe',2)
+ }
+ g.save();g.beginPath();g.rect(401,30,98,420);g.clip();
+ for(let n=-1;n<=2;n++){
+   let y=train+236*n;
+   rect(404,y-114,92,228,14,'#635a91','#dfd1ff',2);
+   for(let h of [-1,1]){
+    rect(415,y+80*h-19,70,38,5,'#202442');
+    for(let j=0;j<4;j++)rect(422+j*15,y+80*h-12,9,24,2,'#fac998')
+   }
+   rect(401,y-48,98,96,7,'#103e4c',cyan,3);label(450,y,'› ›',22,cyan)
+ }
+ g.restore();for(let x of [390,510])disc(x,240,6,chalk);
+ for(let s of [1,-1]){
+   let x=450+s*112;
+   for(let j=0;j<3;j++){line(x-8,350+j*14,x,356+j*14,'#b8a8df88',2);line(x,356+j*14,x+8,350+j*14,'#b8a8df88',2)}
+ }
+ label(324,73,'01',28,'#b8a8df');label(576,406,'02',28,'#b8a8df')
+}
+function fronton(){
+ for(let j of [0,1]){
+  let y=j?432:48;
+  rect(285,y-11,330,22,5,'#0d2635',j===wall?'#ffd66e':'#c9cfca',2);
+  for(let x=300;x<=600;x+=15)line(x,y-7,x,y+7,'#fff5b866',1.5)
+ }
+ rect(421,162,58,164,9,'#061b2d88');rect(421,156,58,162,8,'#385468','#83a5ab',2);
+ for(let j=173;j<301;j+=17)line(433,j,467,j+10,'#1f3f51',5)
+ disc(aim,wall?432:48,10,'#f8c857',chalk,2)
+}
+function drawGuide(){
+ const lanes=ix===0?[0,1]:[0];
+ for(let i of lanes){
+  g.save();g.beginPath();g.rect(34,30,832,420);g.clip();
+  let active=ix!==0||gate!==i;
+  g.setLineDash([6,8]);g.lineWidth=active?2.7:1.8;g.strokeStyle=active?'#ffebc5aa':'#f59d8e66';g.beginPath();
+  for(let n=0;n<=100;n++){
+   let p=path(i,n/100);g.lineTo(...p);if(ix===2 && p[0]>aim+65)break
+  }
+  g.stroke();g.restore()
+ }
+}
+function draw(){
+ paintFloor(maps[ix]);drawGuide();
+ if(ix===0)rotonde();else if(ix===1)metro();else fronton();
+ if(ix===2){for(let j of [-1,1])line(783,target+26*j,818,target+26*j,cyan,3)}
+ robot(100,240,orange);robot(800,target,cyan,true);
+ label(100,195,'J1',17,'#ffb389');label(800,target-45,'J2',17,'#9bfff1');
+ if(flight){
+  let f=flight;
+  for(let j=14;j>=1;j--){
+   let p=path(f.i,Math.max(0,f.t-j*.009));disc(...p,10-j*.56,'rgba(255,154,92,'+(.78-j*.05)+')');
+  }
+ }
+ let xy=flight?path(flight.i,flight.t):[132,240];
+ disc(...xy,11,'#ff6944','#fff4df',2);disc(xy[0]-2,xy[1]-3,3,'#ffca91');
+ if(lit>0){
+  let r=(.5-lit)*113;g.save();g.globalAlpha=Math.min(1,lit*3);
+  disc(...flash,r+24,'transparent',success?cyan:'#fd9068',3);
+  for(let k=0;k<12;k++){let a=k*tau/12;disc(flash[0]+Math.cos(a)*(r+32),flash[1]+Math.sin(a)*(r+32),3,k%2?chalk:maps[ix].accent)}
+  g.restore()
+ }
+}
+let last=performance.now();
+function frame(now){let dt=Math.min(.06,(now-last)/1000);last=now;if(!document.hidden){advance(dt);draw()}requestAnimationFrame(frame)}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>choose(+b.dataset.map));
+c.onpointerdown=e=>{
+ if(flight||streak===5)return;
+ if(ix===1)return shoot();
+ let bounds=c.getBoundingClientRect(),half=(e.clientY-bounds.y)/bounds.height>.5?1:0;
+ if(ix===0)return shoot(half);
+ aim=Math.min(590,Math.max(310,Math.round((e.clientX-bounds.x)*900/bounds.width/2)*2));$('input').value=aim;pickWall(half)
+};
+document.addEventListener('keydown',e=>{
+ if(streak===5||e.repeat||e.altKey||e.ctrlKey||e.metaKey||e.target.tagName==='INPUT')return;
+ if(ix===0 && ['ArrowUp','ArrowDown'].includes(e.code)){e.preventDefault();shoot(e.code==='ArrowDown'?1:0)}
+ else if(ix!==0 && ['Space','KeyA'].includes(e.code)){e.preventDefault();shoot()}
+});
+$('#sound').onclick=()=>{unmuted=!unmuted;$('#sound').textContent=unmuted?'Couper le son':'Activer le son';$('#sound').setAttribute('aria-pressed',unmuted);if(!unmuted)soundFiles.forEach(a=>a.pause())};
+$('#reset').onclick=()=>choose(ix);choose(0);draw();requestAnimationFrame(frame)
+</script></body></html>

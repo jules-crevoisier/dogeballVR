@@ -201,6 +201,7 @@
     "RoundsToWin": 2,
     "KoToWinRound": 3,
     "RoundSeconds": 120,
+    "PauseSeconds": 8,
     "ItemsFromRound": 2,
     "PipesFromRound": 2,
     "StartSkill": 0.4,

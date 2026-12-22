@@ -41,6 +41,7 @@ public partial class FxDirector : Node3D
     public override void _EnterTree()
     {
         Current = this;
+        PrimeCourt();
         GameEvents.BallSpawned += OnBallSpawned;
         GameEvents.ThreatStarted += OnThreatStarted;
         GameEvents.ThreatEnded += OnThreatEnded;
@@ -98,6 +99,7 @@ public partial class FxDirector : Node3D
         var mat = FxKit.Additive(FxKit.TeamColor(by.Team));
         var mi = new MeshInstance3D { Name = "Menace", Mesh = FxKit.Chevron(), MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         AddChild(mi);
+        mi.AddToGroup("BandeauxMatch");
         threats[victim] = new ThreatVis { Node = mi, By = by };
     }
 
@@ -151,6 +153,12 @@ public partial class FxDirector : Node3D
         ImpactCount++;
         if (IsInstanceValid(ball)) BallFx.Of(ball)?.Freeze(Tuning.C.Feel.HitstopMs / 1000f);
         var c = FxKit.TeamColor(by?.Team);
+        if (Arena.Current?.Station==true)
+        {
+            SparksAt(at,c,.91f);
+            if (!NearViewer(at)) Wave(at,c,.17f,.91f,.167f);
+            return;
+        }
         Burst(at, c, 24, 0.5f, 0.16f, 2f, 6.5f);
         Wave(at, Colors.White.Lerp(c, 0.4f), 0.25f, 1.8f, Tuning.C.Feel.ImpactRingSeconds);
         ImpactStar(at, c);
@@ -162,16 +170,18 @@ public partial class FxDirector : Node3D
         var at = new Vector3(victim.HeadPos.X, victim.FloorY + 0.015f, victim.HeadPos.Z);
         var color = TeamColors.Of(TeamColors.Other(victim.Team));
         var mat = FxKit.Flat(color, true);
-        mat.AlbedoTexture = FxKit.Splash(rng.RandiRange(0, 3));
+        bool court=Arena.Current?.Station==true;
+        mat.AlbedoTexture = court ? seal : FxKit.Splash(rng.RandiRange(0, 3));
+        if (court) mat.AlbedoColor=new Color(color,.65f);
         mat.RenderPriority = 1;
-        float size = rng.RandfRange(1.7f, 2.3f);
+        float size = court ? 1.24f : rng.RandfRange(1.7f, 2.3f);
         var mi = new MeshInstance3D { Name = "Tache", Mesh = new QuadMesh { Size = new Vector2(size, size) }, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         paintRoot.AddChild(mi);
         mi.GlobalPosition = at;
-        mi.Basis = new Basis(Vector3.Up, rng.Randf() * Mathf.Tau) * new Basis(Vector3.Right, -Mathf.Pi / 2f);
+        mi.Basis = new Basis(Vector3.Up,court ? (victim.Team==Team.Orange ? -.5f : .5f)*Mathf.Pi : rng.Randf()*Mathf.Tau) * new Basis(Vector3.Right, -Mathf.Pi / 2f);
         Paints.Add(mi);
         while (Paints.Count > MaxPaints) { if (IsInstanceValid(Paints[0])) Paints[0].QueueFree(); Paints.RemoveAt(0); }
-        Burst(victim.Torso, color, 30, 0.7f, 0.18f, 2f, 5f);
+        if (!court) Burst(victim.Torso, color, 30, 0.7f, 0.18f, 2f, 5f);
         KoMoment(victim, color);
     }
 
@@ -187,6 +197,7 @@ public partial class FxDirector : Node3D
     void OnStunned(Player p, float seconds)
     {
         StarCount++;
+        if (Arena.Current?.Station==true) { Fault(p,seconds);return; }
         var n = Spawn(p.HeadPos, Mathf.Max(0.3f, seconds));
         var mat = FxKit.Additive(new Color(1f, 0.85f, 0.25f));
         const int count = 6;
@@ -218,12 +229,14 @@ public partial class FxDirector : Node3D
     void Bounce(Ball ball, Vector3 at, Vector3 normal, float speed)
     {
         if (speed < 3 || NearViewer(at)) return;
+        if (Arena.Current?.Station==true && speed>6f)
+            SparksAt(at+normal*.05f,new Color("fdb95d"),.37f);
         Wave(at + normal * .03f, new Color("ffcb44"), .07f, .52f, .24f, normal.Y > .9f);
     }
 
     void OnCaught(Player p, Player? from, Ball b, bool perfect, bool pass)
     {
-        if (Main.VrActive && p.IsHuman) return; // retour local préalloué dans MatchOverlay
+        if (p.IsHuman && (Main.VrActive || MatchOverlay.HasLocalView)) return; // retour local préalloué dans MatchOverlay
         if (perfect) { if (p.IsHuman || p == HeadsetCam.Viewer) Banner("PARFAIT !", FxKit.Lime, 1.2f, 1f); PerfectMoment(p, b); }   // un seul « PARFAIT ! » à l'image : bandeau pour soi, texte monde pour les autres
     }
 
@@ -232,7 +245,7 @@ public partial class FxDirector : Node3D
         switch (key)
         {
             case "contre": Banner("CONTRE !", FxKit.Lime, 1.4f, 1.2f); break;
-            case "parfait": Banner("PARFAIT !", FxKit.Lime, 1.2f, 1f); break;
+            case "parfait" when !MatchOverlay.HasLocalView: Banner("PARFAIT !", FxKit.Lime, 1.2f, 1f); break;
             case "double": Banner("DOUBLÉ !", FxKit.Lime, 1.4f, 1.1f); break;
             case "bombe": Banner("BOMBE !", FxKit.Lime, 1.3f, 1.1f); break;
         }
@@ -248,7 +261,15 @@ public partial class FxDirector : Node3D
         if (lastBanner.TryGetValue(text, out var t) && now - t < 0.6) return null;
         lastBanner[text] = now;
         BannerLog.Add(text);
-        if (RoomHost.Wanted) return null;
+        // Le marqueur commun porte déjà le décompte et les résultats.
+        if (Arena.Current?.Station==true && MatchDirector.Current is { } round &&
+            round.Phase!=MatchPhase.Tutorial &&
+            (text=="GO !" || text=="PROLONGATION" || int.TryParse(text,out _) ||
+             text.StartsWith("MANCHE ") || text.StartsWith("VICTOIRE ") || text.EndsWith("MARQUE !"))) return null;
+        // Le moniteur de l'atelier a sa propre confirmation au même endroit.
+        if (ShowcaseDirector.Instance?.Tuto != null) return null;
+        if (RoomHost.Wanted || (ShowcaseDirector.Instance?.Running == GameMode.Spectacle && !Main.VrActive && !HeadsetCam.Wanted))
+            return null;
         Player? h = HeadsetCam.Viewer ?? Main.Instance?.Human;
         if (h == null) foreach (var p in Player.All) if (p.IsHuman) { h = p; break; }
         // Ancre = caméra active (casque XR, vue casque simulée, caméra TV) : le bandeau reste au centre de ce qu'on voit,
@@ -327,7 +348,7 @@ public partial class FxDirector : Node3D
 
     void OnFade(Player p, float seconds)
     {
-        if (!p.IsHuman) return;
+        if (!p.IsHuman || RoomHost.Wanted) return;
         fadePlayer = p;
         fadeStart = GameClock.Now;
         fadeDur = Mathf.Max(0.1f, seconds);
@@ -396,7 +417,7 @@ public partial class FxDirector : Node3D
             else
             {
                 float k = (float)((now - fadeStart) / fadeDur);
-                float a = 0.5f * Mathf.Clamp(Mathf.Min(k / 0.15f, (1f - k) / 0.15f), 0f, 1f);
+                float a = (Arena.Current?.Gallery==true ? 1f:.5f) * Mathf.Clamp(Mathf.Min(k / 0.15f, (1f - k) / 0.15f), 0f, 1f);
                 fadeMat.AlbedoColor = new Color(0, 0, 0, a);
                 fadeQuad.GlobalPosition = fadePlayer.HeadPos + fadePlayer.Gaze * 0.3f;
             }

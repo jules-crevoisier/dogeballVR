@@ -1,0 +1,183 @@
+{
+  "name": "Les Tribunes",
+  "size": [15, 8],
+  "playMargin": 0.5,
+  "levels": [0, 2.45],
+  "starts": [
+    {
+      "team": "Orange",
+      "band": [-7, -5.6],
+      "marks": [
+        [-5.9, -2.2],
+        [-5.9, 2.2]
+      ]
+    },
+    {
+      "team": "Bleu",
+      "band": [5.6, 7],
+      "marks": [
+        [5.9, 2.2],
+        [5.9, -2.2]
+      ]
+    }
+  ],
+  "blocks": [
+    {
+      "id": "tribune_o",
+      "kind": "tribune",
+      "min": [-3.83, 1.3],
+      "max": [-1.42, 3.83],
+      "height": 2.45
+    },
+    {
+      "id": "palier_o",
+      "kind": "palier",
+      "min": [-5.43, 1.3],
+      "max": [-3.83, 3.83],
+      "height": 2.45,
+      "bottom": 2.29
+    },
+    {
+      "id": "rambarde_o",
+      "kind": "rambarde",
+      "min": [-5.43, 3.69],
+      "max": [-1.42, 3.83],
+      "height": 3.39,
+      "bottom": 2.45
+    },
+    {
+      "id": "bastingage_o",
+      "kind": "bastingage",
+      "min": [-4.03, 1.3],
+      "max": [-2.81, 1.5],
+      "height": 3.37,
+      "bottom": 2.45
+    },
+    {
+      "id": "retour_o",
+      "kind": "retour",
+      "min": [-1.58, 2.82],
+      "max": [-1.42, 3.7],
+      "height": 3.24,
+      "bottom": 2.45
+    },
+    {
+      "id": "banc_o",
+      "kind": "banc",
+      "min": [-3.67, -1.92],
+      "max": [-2.11, -1.27],
+      "height": 1.09
+    },
+    {
+      "id": "borne_o",
+      "kind": "borne",
+      "min": [-1.09, -3.04],
+      "max": [-0.32, -1.93],
+      "height": 1.78
+    },
+    {
+      "id": "tribune_b",
+      "kind": "tribune",
+      "min": [1.42, -3.83],
+      "max": [3.83, -1.3],
+      "height": 2.45
+    },
+    {
+      "id": "palier_b",
+      "kind": "palier",
+      "min": [3.83, -3.83],
+      "max": [5.43, -1.3],
+      "height": 2.45,
+      "bottom": 2.29
+    },
+    {
+      "id": "rambarde_b",
+      "kind": "rambarde",
+      "min": [1.42, -3.83],
+      "max": [5.43, -3.69],
+      "height": 3.39,
+      "bottom": 2.45
+    },
+    {
+      "id": "bastingage_b",
+      "kind": "bastingage",
+      "min": [2.81, -1.5],
+      "max": [4.03, -1.3],
+      "height": 3.37,
+      "bottom": 2.45
+    },
+    {
+      "id": "retour_b",
+      "kind": "retour",
+      "min": [1.42, -3.7],
+      "max": [1.58, -2.82],
+      "height": 3.24,
+      "bottom": 2.45
+    },
+    {
+      "id": "banc_b",
+      "kind": "banc",
+      "min": [2.11, 1.27],
+      "max": [3.67, 1.92],
+      "height": 1.09
+    },
+    {
+      "id": "borne_b",
+      "kind": "borne",
+      "min": [0.32, 1.93],
+      "max": [1.09, 3.04],
+      "height": 1.78
+    }
+  ],
+  "terraces": [],
+  "towers": [],
+  "lifts": [],
+  "catwalk": {},
+  "launcher": {
+    "id": "lanceur",
+    "model": "lanceur",
+    "pos": [0, 0],
+    "height": 0
+  },
+  "pads": [
+    {
+      "team": "Orange",
+      "model": "plot",
+      "pos": [-5.2, -0.3],
+      "height": 1.1
+    },
+    {
+      "team": "Bleu",
+      "model": "plot",
+      "pos": [5.2, 0.3],
+      "height": 1.1
+    }
+  ],
+  "backdrop": {},
+  "balconies": [
+    {
+      "id": "loge_o",
+      "min": [-5.43, 1.3],
+      "max": [-1.42, 3.83],
+      "height": 2.45,
+      "gate": {
+        "min": [-5.43, 1.3],
+        "max": [-3.83, 3.83]
+      },
+      "stop": [-4.63, 2.42],
+      "perch": [-2.32, 2.46]
+    },
+    {
+      "id": "loge_b",
+      "min": [1.42, -3.83],
+      "max": [5.43, -1.3],
+      "height": 2.45,
+      "gate": {
+        "min": [3.83, -3.83],
+        "max": [5.43, -1.3]
+      },
+      "stop": [4.63, -2.42],
+      "perch": [2.32, -2.46]
+    }
+  ]
+}

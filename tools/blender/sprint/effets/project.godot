@@ -1,0 +1,19 @@
+config_version=5
+
+[application]
+config/name="Dogeball • Trio"
+config/features=PackedStringArray("4.3", "Mobile")
+run/main_scene="res://studio.tscn"
+
+[display]
+window/size/viewport_width=1920
+window/size/viewport_height=1080
+window/size/window_width_override=1280
+window/size/window_height_override=720
+window/stretch/mode="viewport"
+window/stretch/aspect="keep"
+
+[rendering]
+renderer/rendering_method="mobile"
+anti_aliasing/quality/msaa_3d=2
+environment/defaults/default_clear_color=Color(0.01,0.015,0.025,1)

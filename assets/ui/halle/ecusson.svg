@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128">
+<circle cx="64" cy="64" r="63" fill="#121e2c"/>
+<circle cx="64" cy="64" r="57" fill="#ffb629"/>
+<circle cx="64" cy="64" r="51" fill="#112234"/>
+<circle cx="64" cy="64" r="44" fill="#ffeed2"/>
+<path transform="translate(67 64) skewX(-8) scale(.5)" fill-rule="evenodd" fill="#122338" d="M-83 -37H-31L-11 -57H1V55H-25V-15H-68ZM-47 16H-32V37ZM7 -27a30 30 0 0 1 60 0v55a30 30 0 0 1-60 0ZM29 -27v55a8 8 0 0 0 16 0v-55a8 8 0 0 0-16 0Z"/>
+<path transform="translate(67 64) skewX(-8) scale(.5)" fill="#f4491b" d="M-64 -8H-32V9H-52Z"/>
+<path fill="#f4491b" d="M60 26h8l-4 5ZM60 102h8l-4-5Z"/>
+</svg>

@@ -712,10 +712,8 @@ def equipment():
 if __name__=='__main__':
     equipment()
     floor_map()
-    for name,make in [('piste',court),('verriere',gantry),('balcon',balcony)]:
-        reset()
-        make()
-        localmesh(name,True)
-        save(name)
-    for i in (0,1):athlete(i)
-    ball()
+    # Sources des premiers prototypes, à reconstruire uniquement sur demande.
+    # Les modèles présentés sur la coursive viennent de duo.py, galerie.py et flux.py.
+    if os.environ.get('H10_LEGACY')=='1':
+        for i in (0,1):athlete(i)
+        ball()

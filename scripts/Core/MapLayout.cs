@@ -13,7 +13,12 @@ public sealed class MapLayout
     public float PlayMargin = 0.5f;
     public float[] Levels = { 0f, 1.2f, 2.4f };
     public List<StartT> Starts = new();
+    // Trajet du premier joueur orange en mode 2 m. Les trois autres
+    // utilisent les symétries de leur place, sans modifier la salle physique.
+    public List<float[]> Stations = new();
+    public bool IsStation => Name is "Halle 10" or "Écluse" or "Forges" || Balconies.Count!=0;
     public List<BlockT> Blocks = new();
+    public List<BalconyT> Balconies = new();
     public List<TerraceT> Terraces = new();
     public List<TowerT> Towers = new();
     public List<LiftT> Lifts = new();
@@ -30,7 +35,17 @@ public sealed class MapLayout
         public Vector2 SizeXZ => new(Max[0] - Min[0], Max[1] - Min[1]);
         public bool ContainsXZ(Vector3 p, float grow = 0f) => p.X >= Min[0] - grow && p.X <= Max[0] + grow && p.Z >= Min[1] - grow && p.Z <= Max[1] + grow;
     }
-    public sealed class BlockT : BoxT { public string Kind = ""; public float Height; }
+    public sealed class BlockT : BoxT { public string Kind = ""; public float Height, Bottom; }
+    public sealed class BalconyT : BoxT
+    {
+        public float Height;
+        public BoxT Gate = new();
+        public float[] Stop = new float[2], Perch = new float[2];
+        public Vector3 Pad => V(Stop);
+        public Vector3 Lookout => V(Perch,Height);
+        public float PadDistance(Vector3 p) =>
+            new Vector2(p.X-Stop[0],p.Z-Stop[1]).Length();
+    }
     public sealed class PipeT : BoxT { }
     public sealed class MouthT { public string Id = ""; public string Model = ""; public float[] Pos = new float[2]; public string LinkedTo = ""; }
     public sealed class TerraceT : BoxT { public float Height; public PipeT Pipe = new(); public MouthT BallMouth = new(); }

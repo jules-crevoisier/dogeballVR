@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dogeball VR · Studio</title>
+<style>
+*{box-sizing:border-box}html{font:15px "Segoe UI",sans-serif;background:#f4f4f0;color:#171c20}body{margin:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-height:530px;height:100dvh}
+header,footer,.line,nav,.tools{display:flex;align-items:center;gap:14px}header,.line{justify-content:space-between}header{padding:0 3vw;border-bottom:1px solid #c9cdd0}
+.brand{display:flex;align-items:center;gap:11px;white-space:nowrap;font-weight:840;letter-spacing:-.7px;font-size:20px}.brand i{display:block;width:26px;height:22px;transform:skew(-22deg);border:solid #df511e;border-width:0 6px 0 11px}.brand small{font-weight:500;letter-spacing:0;font-size:15px;color:#62676a}
+button,a{color:inherit;cursor:pointer;text-decoration:none;background:none;border:none;font:inherit;outline-offset:-2px}button:hover,a:hover{color:#bb470f}button:disabled{opacity:.33;cursor:default}
+nav{gap:1.75vw}nav button{font-size:14px;font-weight:550;padding:22px 0 20px;white-space:nowrap;border-bottom:3px solid transparent;color:#656b72}nav .on{border-color:#e96a34;color:#191c20}
+main{position:relative;display:grid;grid-template-columns:1fr minmax(184px,16vw);margin:2vh 2.7vw 0;overflow:hidden;gap:2vw}aside{overflow:auto;scrollbar-width:thin;padding-right:6px;min-height:0}aside button{display:flex;align-items:center;width:100%;text-align:left;font-size:14px;gap:12px;padding:13px 10px 13px 0;border-bottom:1px solid #d5d9d9;font-weight:520}aside .on{color:#ac3a0c;font-weight:700}aside .on span{background:#e3602e;color:white}
+aside span{display:inline-grid;place-items:center;flex:none;width:29px;height:24px;font:12px Consolas,monospace;color:#687074;border-radius:4px}aside small{margin-left:auto;font-size:9px}
+.stage{display:grid;grid-template-rows:1fr auto;min-height:0;min-width:0;gap:10px}figure{position:relative;background:#d9dde1;margin:0;min-height:0;overflow:hidden;display:grid;place-items:center;isolation:isolate}figure.dark{background:#0d1218}
+img,video{position:absolute;height:100%;width:100%;object-fit:contain;display:block}img{cursor:zoom-in}figure.bigger img{transform:scale(1.95);cursor:zoom-out;transform-origin:var(--focal,50% 50%)}
+.line{font-size:12px;min-height:32px}.tag{display:inline-flex;align-items:center;gap:7px;letter-spacing:1px;font-weight:650;text-transform:uppercase}.tag::before{content:'';height:7px;width:7px;background:#1a8785;border-radius:50%}.flow::before{background:#e16027}.tools{gap:12px}.tools button,.tools a{padding:4px 0;font-weight:600}.tools a{border-bottom:1px solid #949ba2}
+footer{padding:1.8vh 2.7vw 2.1vh;gap:2vw}.info{flex:1;min-width:0}h1{font-size:clamp(22px,2.1vw,36px);line-height:1.1;margin:0 0 6px;letter-spacing:-.9px}p{margin:0;color:#50585f;line-height:1.4;font-size:14px;max-width:84ch;min-height:2.8em}.step{display:flex;align-items:center;gap:10px;font:13px Consolas,monospace}.step button{font:24px "Segoe UI";height:44px;width:44px;border:1px solid #b1b8bc;border-radius:50%;line-height:1}
+@media(max-width:940px){.brand small{display:none}header{gap:6px}.brand{font-size:17px}nav button{font-size:13px}main{grid-template-columns:1fr 148px}aside button{gap:4px;padding-right:0;font-size:13px}}
+@media(max-width:680px){header{display:block;padding-top:10px}nav{gap:18px;overflow:auto}nav button{padding:10px 0}.brand small{display:inline}main{grid-template-columns:100%;grid-template-rows:1fr auto;gap:5px}aside{display:flex;overflow:auto}aside button{white-space:nowrap;border:0;padding:7px 12px 7px 0}footer{align-items:flex-start}.step{gap:5px;flex-wrap:wrap;width:79px}.step button{height:36px;width:36px}.step span{order:3;flex:1;text-align:center}p{font-size:13px}.line{font-size:11px}.tools{gap:7px}.tag{letter-spacing:0}.stage{gap:2px}}
+</style></head>
+<body><header><div class="brand"><i></i>Dogeball VR <small>Studio</small></div><nav aria-label="Chapitres"></nav></header>
+<main><div class="stage"><figure></figure><div class="line"><span class="tag"></span><div class="tools"><button id="slow" hidden>Ralentir × 0,25</button><button id="zoom">Agrandir</button><a id="direct" target="_blank" rel="noopener">Original ↗</a></div></div></div><aside aria-label="Vues"></aside></main>
+<footer><div class="info" aria-live="polite"><h1></h1><p></p></div><div class="step"><span id="num"></span><button aria-label="Précédent" id="prev">←</button><button aria-label="Suivant" id="next">→</button></div></footer>
+<script>
+const chapters=[
+ [
+  "trio",
+  "Les trois ballons",
+  [
+   [
+    "Charges",
+    "Effets/Trio.png",
+    "Godot",
+    "Les trois objets au même instant de la charge. L’anneau du Kinetic et les ailettes du Plasma tournent indépendamment de la coque."
+   ],
+   [
+    "Core",
+    "Balle/Core.png",
+    "Blender",
+    "Panneaux en relief sur caoutchouc alvéolé. Le filet corail marque les coutures."
+   ],
+   [
+    "Kinetic Heavy",
+    "Balle/Kinetic.png",
+    "Blender",
+    "Un diaphragme mécanique à dix volets s’ouvre devant la turbine."
+   ],
+   [
+    "Plasma Speed",
+    "Balle/Plasma.png",
+    "Blender",
+    "Deux pistes d’ailettes coulissent sous la céramique pour laisser apparaître le flux."
+   ],
+   [
+    "Iris",
+    "Balle/Kinetic-rotation.mp4",
+    "Blender",
+    "Suis les dix volets entre les deux butées de l’iris."
+   ],
+   [
+    "Ailettes",
+    "Balle/Plasma-rotation.mp4",
+    "Blender",
+    "À pleine vitesse, la turbine se rétracte et le cœur devient visible."
+   ],
+   [
+    "Core en main",
+    "Suivi/En-main-1.png",
+    "Godot",
+    "Les contacts de la prise et la charge vus depuis les tribunes."
+   ],
+   [
+    "Kinetic en main",
+    "Suivi/En-main-2.png",
+    "Godot",
+    "Les contacts de la prise et la charge vus depuis les tribunes."
+   ],
+   [
+    "Plasma en main",
+    "Suivi/En-main-3.png",
+    "Godot",
+    "Les contacts de la prise et la charge vus depuis les tribunes."
+   ]
+  ]
+ ],
+ [
+  "mouvement",
+  "Mouvement",
+  [
+   [
+    "Trois tirs",
+    "Effets/Tirs-Trio.mp4",
+    "Godot",
+    "Compare les sons et les silhouettes pendant le vol du Core, du Kinetic et du Plasma."
+   ],
+   [
+    "Relief",
+    "Effets/Parallaxe.mp4",
+    "Godot",
+    "Les deux nouveaux ballons sous un même angle. La caméra tourne de 198° autour des géométries figées."
+   ],
+   [
+    "En main",
+    "Suivi/En-main.mp4",
+    "Godot",
+    "Même réception simulée, trois ballons. La lumière de charge se reflète sur les mains et les plaques du torse."
+   ],
+   [
+    "Rotors",
+    "Effets/Rotors.mp4",
+    "Godot",
+    "Gros plan en mouvement sur l’iris du Kinetic et les ailettes du Plasma."
+   ],
+   [
+    "Kinetic",
+    "Effets/Kinetic.png",
+    "Godot",
+    "Charge, compression en vol et réception."
+   ],
+   [
+    "Plasma",
+    "Effets/Plasma.png",
+    "Godot",
+    "Charge, hélice en vol et réception."
+   ],
+   [
+    "Orbites",
+    "Effets/Orbites.mp4",
+    "Godot",
+    "Trois instants figés. La caméra fait le tour des volumes de charge, de sillage et de réception."
+   ],
+   [
+    "Core",
+    "Effets/Aller-retour-3D.mp4",
+    "Godot",
+    "Deux tirs courbes avec la montée en charge et le son de la réception."
+   ],
+   [
+    "Trois angles",
+    "Effets/Orbites.png",
+    "Godot",
+    "Lis chaque ligne de gauche à droite pour suivre le même effet à mesure que le point de vue change."
+   ]
+  ]
+ ],
+ [
+  "robot",
+  "Intercepteur",
+  [
+   [
+    "Réception",
+    "Robot/Studio-garde.png",
+    "Blender",
+    "Prise sur le ballon de 24 cm. Les deux poignets pilotent la position des paumes."
+   ],
+   [
+    "Vue en pied",
+    "Robot/Studio.png",
+    "Blender",
+    "Épaulières ouvertes, flancs emboîtés et coques sur pivots."
+   ],
+   [
+    "Face",
+    "Robot/Studio-face.png",
+    "Blender",
+    "Les genouillères et les tempes orange donnent deux repères de mouvement."
+   ],
+   [
+    "Profil",
+    "Robot/Studio-profil.png",
+    "Blender",
+    "La liaison oblique relie le pivot de cheville à la semelle."
+   ],
+   [
+    "Dos",
+    "Robot/Studio-dos.png",
+    "Blender",
+    "Les plaques superposées suivent la colonne sous les omoplates."
+   ],
+   [
+    "Tête",
+    "Robot/Details-face.png",
+    "Blender",
+    "La visière descend dans la mentonnière. Le liseré noir sépare le verre du composite."
+   ],
+   [
+    "Nuque",
+    "Robot/Details-tempe.png",
+    "Blender",
+    "Le renfort latéral rejoint le col sous le palier de la tempe."
+   ],
+   [
+    "Main",
+    "Mains/Prise.png",
+    "Blender",
+    "Les cinq doigts de chaque main sont articulés. La prise utilise le rayon du ballon."
+   ],
+   [
+    "Pied",
+    "Robot/Details-pied.png",
+    "Blender",
+    "Renfort de talon, pivot et patins en caoutchouc."
+   ]
+  ]
+ ],
+ [
+  "suivi",
+  "Suivi VR",
+  [
+   [
+    "Gestes",
+    "Suivi/Suivi.mp4",
+    "Godot",
+    "Suivi simulé du casque et des deux mains. Les coudes et les genoux sont estimés. Validation physique sur Quest à venir."
+   ],
+   [
+    "Contact",
+    "Suivi/Contact.png",
+    "Godot",
+    "Contrôle des contacts au niveau de la main."
+   ],
+   [
+    "Flexion",
+    "Suivi/Flexion.png",
+    "Godot",
+    "L’avatar fléchit les genoux quand la hauteur du casque diminue."
+   ],
+   [
+    "Armé",
+    "Suivi/Armer.png",
+    "Godot",
+    "Le coude est calculé entre l’épaule et la cible du poignet."
+   ],
+   [
+    "Extension",
+    "Suivi/Extension.png",
+    "Godot",
+    "Bras en extension, la main suit toujours le repère du contrôleur."
+   ],
+   [
+    "Regard",
+    "Suivi/Regard.png",
+    "Godot",
+    "La tête tourne indépendamment du thorax."
+   ]
+  ]
+ ],
+ [
+  "etudes",
+  "Itérations",
+  [
+   [
+    "Buste 01",
+    "Robot/01.png",
+    "Blender",
+    "Premier assemblage. Le cou est long et la visière très droite."
+   ],
+   [
+    "Épaules",
+    "Flow/Etude-01.jpg",
+    "Flow",
+    "Étude des articulations générée à partir du premier buste."
+   ],
+   [
+    "Corps 02",
+    "Robot/02.png",
+    "Blender",
+    "Première version complète du squelette et de ses coques."
+   ],
+   [
+    "Surfaces",
+    "Flow/Etude-02.jpg",
+    "Flow",
+    "Étude des matériaux et des assemblages."
+   ],
+   [
+    "Casque",
+    "Flow/Etude-03.jpg",
+    "Flow",
+    "Étude de la visière, des tempes et du dessous de la mâchoire."
+   ],
+   [
+    "Résultat 3D",
+    "Robot/Details-face.png",
+    "Blender",
+    "Maillage et matériaux du nouveau casque."
+   ],
+   [
+    "Semelle",
+    "Flow/Etude-04.jpg",
+    "Flow",
+    "Étude du profil latéral de la chaussure."
+   ],
+   [
+    "Pied 3D",
+    "Robot/Details-pied.png",
+    "Blender",
+    "Semelle reconstruite par sections, avec patins séparés."
+   ],
+   [
+    "Kinetic 01",
+    "Flow/Kinetic-01.png",
+    "Blender",
+    "Première version du diaphragme."
+   ],
+   [
+    "Compression",
+    "Flow/Etude-06.jpg",
+    "Flow",
+    "Recherche sur la forme des ondes et la lumière derrière la lentille."
+   ],
+   [
+    "Plasma 01",
+    "Flow/Plasma-01.png",
+    "Blender",
+    "Premiers canaux lumineux."
+   ],
+   [
+    "Turbine",
+    "Flow/Etude-05.jpg",
+    "Flow",
+    "Recherche sur les ailettes apparentes et la forme du sillage."
+   ],
+   [
+    "Plasma 3D",
+    "Balle/Plasma.png",
+    "Blender",
+    "La nouvelle coque laisse apparaître les ailettes des deux turbines."
+   ]
+  ]
+ ]
+], el=s=>document.querySelector(s),f=el('figure'),menu=el('aside'),nav=el('nav');
+let i=0,j=0;
+function goto(a,b){const items=chapters[a][2];location.hash=chapters[a][0]+'-'+(1+((b+items.length)%items.length))}
+function show(){
+let [id,n]=location.hash.slice(1).split('-'),before=i;i=Math.max(0,chapters.findIndex(v=>v[0]==id));const items=chapters[i][2];j=Math.min(items.length-1,Math.max(0,(+n||1)-1));
+const [name,src,type,caption]=items[j],play=src.endsWith('mp4');
+nav.replaceChildren();chapters.forEach(([id,label],a)=>{let b=document.createElement('button');b.textContent=label;b.className=a===i?'on':'';b.onclick=()=>goto(a,0);nav.append(b)});
+if(before!==i||!menu.children.length){menu.replaceChildren();items.forEach(([title,path],a)=>{let b=document.createElement('button');b.innerHTML='<span>'+String(a+1).padStart(2,'0')+'</span>'+title+(path.endsWith('.mp4')?'<small>▶</small>':'');b.onclick=()=>goto(i,a);menu.append(b)})}
+Array.from(menu.children).forEach((b,a)=>b.className=a===j?'on':'');menu.children[j].scrollIntoView({block:'nearest',inline:'nearest'});
+let prev=f.querySelector('video');if(prev)prev.pause();f.replaceChildren();let v=document.createElement(play?'video':'img');f.className=src.startsWith('Effets/')||play?'dark':'';
+v.setAttribute('aria-label',name);if(play){v.controls=true;v.playsInline=true;v.loop=true;v.preload='metadata';v.poster=src.replace('.mp4','.poster.jpg');let formats=[['webm','video/webm'],['mp4','video/mp4']];for(let [ext,mime] of formats){let a=document.createElement('source');a.src=src.replace(/mp4$/,ext);a.type=mime;v.append(a)}}
+else{v.alt=name;v.src=src;v.onclick=()=>el('#zoom').click();v.onpointermove=e=>{let r=f.getBoundingClientRect();f.style.setProperty('--focal',100*(e.clientX-r.left)/r.width+'% '+100*(e.clientY-r.top)/r.height+'%')}}
+f.append(v);el('h1').textContent=name;el('p').textContent=caption;el('#direct').href=src;el('#num').textContent=(j+1)+' / '+items.length;el('.tag').textContent=type==='Flow'?'Référence Flow':type==='Blender'?'Rendu Blender':'Capture Godot';el('.tag').className='tag '+(type==='Flow'?'flow':'');
+el('#slow').hidden=!play;el('#slow').textContent='Ralentir × 0,25';el('#slow').onclick=()=>{v.playbackRate=v.playbackRate==1?.25:1;el('#slow').textContent=v.playbackRate==1?'Ralentir × 0,25':'Vitesse × 1'};
+el('#zoom').textContent=play?'Plein écran':'Agrandir';el('#zoom').onclick=()=>{if(play){v.requestFullscreen();return}let big=f.classList.toggle('bigger');el('#zoom').textContent=big?'Réduire':'Agrandir'};
+}
+el('#next').onclick=()=>goto(i,j+1);el('#prev').onclick=()=>goto(i,j-1);onhashchange=show;onkeydown=e=>{if(e.target.nodeName=='VIDEO')return;if(e.key=='ArrowLeft')goto(i,j-1);if(e.key=='ArrowRight')goto(i,j+1);if(e.key=='Escape'&&f.classList.contains('bigger'))el('#zoom').click()};show()
+</script></body></html>

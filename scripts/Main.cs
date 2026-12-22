@@ -8,7 +8,7 @@ namespace EvaArene;
 /// Point d'entrée : lit les arguments, charge réglages et carte, crée les 4 joueurs, branche les lots via <see cref="Lots"/>.
 /// Arguments (après « -- » sur PC ; intégrés à l'APK sur Quest, Godot 4.3 Android ne lit pas ceux de l'intent) :
 ///   --mode=vitrine|spectacle|tuto   (défaut : tuto puis vitrine au casque, spectacle sans casque)
-///   --salon                          mode salon à la gâchette et téléportation sur cible
+///   --salon                          mode salon à la poignée et téléportation sur cible
 ///   --pc                             sans casque (clavier-souris / caméra libre)
 ///   --arene-test[=suite]             tests automatiques sans casque, puis quitte
 ///   --cam=casque|tv                  vue : caméra première personne simulée du joueur 0 (bot) ou caméra TV (défaut en Spectacle)
@@ -20,11 +20,60 @@ public partial class Main : Node3D
     public static GameMode Mode = GameMode.Tuto;
     public static bool Salon;
     public static bool VrActive;
+    // Le casque peut regarder les quatre bots sans emprunter le corps du joueur 0.
+    internal static bool BalconyViewer => Mode==GameMode.Spectacle && (VrActive || OfflineRig)
+        && !RoomHost.Wanted && !HeadsetCam.Wanted;
+    static bool? salonOverride;
+    static CourtId? court;
+    internal static CourtId SelectedCourt
+    {
+        get=>court ?? (Flags.Contains("forges") ? CourtId.Forges : Flags.Contains("ecluse") ? CourtId.Ecluse :
+             Flags.Contains("tribune") || OS.HasFeature("regie") && !Flags.Contains("halle") ? CourtId.Tribunes : CourtId.Halle);
+        set=>court=value;
+    }
+    static GameMode? launchOnce;
+    internal static bool HeadsetView => VrActive || VrRig.Current is { Simulated:true } && SimulatedHeadset;
+    internal static bool Restarting => launchOnce != null;
+    // Le rejeu d'une trace est réservé au moteur de développement et à une
+    // partie locale. Les exports utilisent les véritables contrôleurs OpenXR.
+    internal static bool OfflineRig => OS.HasFeature("editor") && Flags.Contains("pose-test")
+        && Flags.Contains("pc") && !Flags.Contains("host") && !Args.ContainsKey("join");
+    internal static bool SimulatedHeadset => OfflineRig || (Flags.Contains("room-test") &&
+        Args.TryGetValue("join",out var address) && address=="127.0.0.1");
+    bool reloading;
+    internal void HostFromLobby()
+    {
+        if (VrActive || reloading) return;
+        Flags.Add("host");
+        Flags.Add("lan");
+        SwitchCourt(GameMode.Spectacle);
+    }
+    internal void BackToLobby()
+    {
+        Flags.Remove("host");
+        Flags.Remove("lan");
+        Args.Remove("join");
+        PlayArea.Reset();
+        SwitchCourt(GameMode.Tuto);
+    }
+    // Le choix est fait dans le lobby. Changer de plan reconstruit aussi la
+    // physique et les routes des bots, sans dédoubler le terrain dans le casque.
+    internal void SwitchCourt(GameMode mode)
+    {
+        if (reloading) return;
+        reloading=true; launchOnce=mode; salonOverride=Salon;
+        Callable.From(() => {
+            Haptics.Unbind();
+            GameEvents.ClearAll();
+            GetTree().ReloadCurrentScene();
+        }).CallDeferred();
+    }
     public static int Seed = 1;
     public static readonly HashSet<string> Flags = new();
     public static readonly Dictionary<string, string> Args = new();
 
     public Arena? Arena { get; private set; }
+    public string CourtName=>Arena?.Layout.Name ?? "";
     public MatchDirector? Match { get; private set; }
     public readonly List<Player> Players = new();
     public Player? Human { get; private set; }
@@ -32,7 +81,21 @@ public partial class Main : Node3D
     public override void _Ready()
     {
         Instance = this;
-        ParseArgs();
+        if (!Restarting)
+        {
+            ParseArgs();
+            if (OS.HasFeature("regie"))
+            {
+                // Dans le binaire de salle, le PC ne peut jamais prendre de siège.
+                Flags.Add("pc");
+                Flags.Add("host");
+                Args.Remove("join");
+                Args.Remove("cam");
+                if (!Flags.Contains("room-test")) Flags.Add("lan");
+                Engine.MaxFps=72;
+                DisplayServer.WindowSetTitle("Dogeball VR   •   Régie");
+            }
+        }
         Tuning.Load();
         if (Flags.Contains("dump-tuning")) { GD.Print(Tuning.DefaultsJson()); GetTree().Quit(); return; }
         if (Args.ContainsKey("arene-test") || Flags.Contains("arene-test"))
@@ -45,13 +108,36 @@ public partial class Main : Node3D
         bool vr = false;
         if (!Flags.Contains("pc")) Lots.SetupXr(this, ref vr);
         VrActive = vr;
+        if (vr && OS.HasFeature("android"))
+            AddChild(new QuestFrameBudget { Name="RenduQuest" });
+        else if (OS.HasFeature("editor") && Flags.Contains("mobile-preview"))
+            GetViewport().MeshLodThreshold=QuestFrameBudget.Standard;
+        // Couper la sortie de Dogeball uniquement sur le PC. Le casque
+        // garde son mix indépendant et la régie capte le son avant le fader.
+        if (!vr && OS.GetName()=="Windows" && !Flags.Contains("son-pc"))
+        {
+            int master=AudioServer.GetBusIndex("Master");
+            if (master>=0)
+            {
+                AudioServer.SetBusMute(master,true);
+                GD.Print("[Régie] Sortie PC muette : ",AudioServer.IsBusMute(master));
+            }
+        }
         if (!Args.ContainsKey("mode")) Mode = VrActive ? GameMode.Tuto : GameMode.Spectacle;
 
+        if (launchOnce is GameMode selected)
+        {
+            Mode=selected; launchOnce=null;
+            Salon=salonOverride ?? Salon;
+        }
         if (RoomHost.Wanted) Mode = GameMode.Spectacle;
-        if (RoomClient.Pending != null)
+        if (OfflineRig) ShowcaseSettings.Physical=true;
+        if (RoomClient.Pending is { } seat)
         {
             Mode = GameMode.Vitrine;
-            Salon = ShowcaseSettings.Physical = true;
+            // Le terrain appartient à la salle, l'espace et la main au casque.
+            Salon=seat.compact;
+            ShowcaseSettings.Physical=true;
         }
         StartGame();
     }
@@ -61,7 +147,9 @@ public partial class Main : Node3D
     {
         Arena = new Arena { Name = "Arena" };
         AddChild(Arena);
-        Arena.Build(Flags.Contains("classic") ? MapLayout.Load() : MapLayout.Load(Flags.Contains("rooftop") ? "res://maps/toits.json" : "res://maps/halle10.json"));
+        CourtId chosen=RoomClient.Pending?.court ?? SelectedCourt;
+        Arena.Build(Flags.Contains("classic") ? MapLayout.Load() : MapLayout.Load(Flags.Contains("rooftop")
+            ? "res://maps/toits.json" : Courts.Path(chosen)));
         Lots.SetupEnvironment(this);
 
         string[] names = { "Toi", "Léa", "Max", "Inès" };
@@ -86,6 +174,7 @@ public partial class Main : Node3D
             Lots.CreateAvatar(this, p);
         }
         if (Human != null) Lots.SetupSafety(this, Human);
+        else if (BalconyViewer) VrSpectator.Create(this);
 
         Match = new MatchDirector { Name = "Match" };
         AddChild(Match);
@@ -94,7 +183,7 @@ public partial class Main : Node3D
         Lots.SetupPresentation(this);
         bool showcaseStartsMatch = false;
         Lots.SetupShowcase(this, ref showcaseStartsMatch);
-        if (Human != null) AddChild(new MatchOverlay { Name = "Pause", Viewer = Human });
+        if (Human != null || BalconyViewer) AddChild(new MatchOverlay { Name = "Pause", Viewer = Human });
         if (!showcaseStartsMatch) Match.StartMatch();
     }
 
@@ -110,6 +199,7 @@ public partial class Main : Node3D
         if (Args.TryGetValue("mode", out var m))
             Mode = m switch { "spectacle" => GameMode.Spectacle, "vitrine" => GameMode.Vitrine, _ => GameMode.Tuto };
         Salon = Flags.Contains("salon");
+        if (Flags.Contains("gaucher")) ShowcaseSettings.LeftHanded=true;
         if (Args.TryGetValue("seed", out var sd) && int.TryParse(sd, out var n)) Seed = n;
     }
 }

@@ -70,7 +70,8 @@ public sealed class VrHeadMapTest : IAreneTest
         t.Near(p.HeadPos.Z, expect.Z, 0.01f, "tête Z carte");
         t.Check(p.HeadPos.Y > 2.4f + 1.5f, "la tête est au-dessus de FloorY");
         t.Check(VrRig.Current == rig, "VrRig.Current");
-        t.Check(rig.WristAnchor.GetParent() == rig.Controllers[0], "WristAnchor sur la manette gauche");
+        t.Check(rig.WristAnchor.GetParent()==rig.Hands[0] && rig.Controllers[0].IsAncestorOf(rig.WristAnchor),
+            "la montre suit la paume gauche indépendamment de la visée");
         t.Check(VrDriver.RightAim == rig.Controllers[1], "RightAim = manette droite");
     }
 }
@@ -89,22 +90,22 @@ public sealed class VrGreyedGlovesTest : IAreneTest
         p.Position = PositionState.Ghost;
         yield return null; yield return null;
         t.Check(!p.HandsActive && rig.Hands[0].Greyed && rig.Hands[1].Greyed, "fantôme : gants grisés");
-        rig.Hands[1].SimGrip = 1f;
+        rig.Hands[1].SimTrigger = 1f;
         yield return null; yield return null;
-        t.Check(!p.Grip[1], "mains inactives : aucune prise transmise");
+        t.Check(!p.Grab[1], "mains inactives : aucune prise transmise");
     }
 }
 
 public sealed class VrHysteresisTest : IAreneTest
 {
     public string Suite => "vr";
-    public string Name => "poignee_hysteresis";
+    public string Name => "index_hysteresis";
     public IEnumerable Run(TestContext t)
     {
         var rig = VrTestData.NewRig(t);
         var h = rig.Hands[0];
         double now = 0;
-        void Step(float g) { h.SimGrip = g; h.Tick(now, 1f / 72f); now += 1.0 / 72; }
+        void Step(float g) { h.SimTrigger = g; h.Tick(now, 1f / 72f); now += 1.0 / 72; }
         Step(0.5f); t.Check(!h.Closed, "0,5 < GrabOn : ouverte");
         Step(0.7f); t.Check(h.Closed, "0,7 : fermée");
         Step(0.4f); t.Check(h.Closed, "0,4 > GrabOff : reste fermée");
@@ -130,7 +131,7 @@ public sealed class VrReleaseDetectTest : IAreneTest
         {
             pos += Vector3.Forward * speed / 72f;
             rig.Controllers[1].Position = pos;
-            h.SimGrip = g; h.Tick(now, 1f / 72f); now += 1.0 / 72;
+            h.SimTrigger = g; h.Tick(now, 1f / 72f); now += 1.0 / 72;
         }
         for (int i = 0; i < 12; i++) Step(1f, 0f);
         for (int i = 0; i < 8; i++) Step(1f, 12f);

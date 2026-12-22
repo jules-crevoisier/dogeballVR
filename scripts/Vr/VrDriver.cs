@@ -19,20 +19,20 @@ public sealed class VrDriver : IPlayerDriver
     readonly bool[] trig = new bool[2];
     readonly (bool pending, Vector3 v, Vector3 spin)[] release = new (bool, Vector3, Vector3)[2];
     bool wired, wasPass;
-    // Un bouton maintenu dans le menu ne doit pas neutraliser l'autre main.
-    readonly bool[] blockGrip = new bool[2], blockTrigger = new bool[2];
-    readonly bool[] allowedRelease = new bool[2];
-    readonly float[] previousGrip = new float[2];
+    readonly EyeHeight stature = new();
+    readonly Transform3D[] hands = new Transform3D[2];
+    // Une validation de menu et un tir partagent la gâchette. Sa première
+    // ouverture après la fermeture d'une interface ne doit pas tirer.
+    readonly bool[] blockGrab = new bool[2], blockEffect = new bool[2];
+    readonly bool[] allowedRelease = new bool[2], effect = new bool[2];
     bool resumed;
     Ball? owned;
     int side = -1;
     double obtained;
-    bool triggerReady, gripped, heldByIndex;
+    bool gripped;
     // Un tir réseau peut arriver avant son écho. Ne jamais tirer deux fois la même possession.
     Ball? sent;
     double sentAt;
-    internal bool TriggerReady => triggerReady;
-
     void Shoot(Player p, Ball ball, Vector3 velocity, Vector3 spin, string cause)
     {
         if (RoomClient.Current != null && sent == ball && GameClock.Now - sentAt < .32) return;
@@ -40,7 +40,6 @@ public sealed class VrDriver : IPlayerDriver
         sentAt = GameClock.Now;
         graceBall = null;
         p.Release(p.HeldHand, velocity, spin);
-        if (ball.State == BallState.Flying) ball.Curve(Rig.Controllers[1].GetVector2("primary").X);
         PlayTrace.Intent(p,cause);
     }
     Ball? graceBall;
@@ -55,15 +54,23 @@ public sealed class VrDriver : IPlayerDriver
             movement.LengthSquared() > .12f || measured.Length() > 9f || measured.Dot(gaze) < .78f) return initial;
         return measured * 1.7f;
     }
-    readonly bool[] grips = new bool[2];
+    readonly bool[] grabs = new bool[2];
     readonly ArcadeTrigger arcade = new();
 
     public VrDriver(VrRig rig) { Rig = rig; }
 
+    internal void ResetAfterGate()
+    {
+        graceBall=null;
+        release[0]=release[1]=default;
+        foreach (var hand in Rig.Hands) hand.ResetMotion();
+        Haptics.Sink?.Invoke(0,.27f,.071f);
+    }
+
     internal void Resume()
     {
         resumed = true;
-        triggerReady = false;
+        localPlayer?.Turn.Cancel();
         owned = sent = null;
         graceBall = null;
         foreach (var hand in Rig.Hands) hand.ResetMotion();
@@ -84,10 +91,17 @@ public sealed class VrDriver : IPlayerDriver
             GameEvents.DecorHandNear += OnDecorNear;
             localPlayer = p;
         }
+        if (p.IsHuman && ShowcaseDirector.Instance?.Menu==null) Rig.EnsurePlayHeight(p,(float)delta);
         Rig.PlaceOrigin(p.FloorY);
         var t = Rig.Origin.Transform;
         var head = t * Rig.Camera.Transform;
-        var hands = new Transform3D[2];
+        // Mesurer au sol réel. Un décalage d'assise ne doit pas s'ajouter à
+        // la stature envoyée lorsque le joueur se redresse.
+        stature.Update(Rig.HeadLocal.Origin.Y,(float)delta);
+        if (Rig.ReferenceHeight>0) p.StandingHeight=Rig.ReferenceHeight;
+        if (Rig.TestHeightOffset==0 && stature.Calibrated &&
+            (Rig.ReferenceHeight==0 || stature.Value>Rig.ReferenceHeight+.057f))
+            p.StandingHeight=stature.Value;
         double now = GameClock.Now;
         float dt = (float)delta;
         bool active = p.HandsActive;
@@ -97,7 +111,7 @@ public sealed class VrDriver : IPlayerDriver
             owned = p.HeldBall;
             side = (int)p.HeldHand;
             obtained = now;
-            triggerReady = gripped = heldByIndex = false;
+            gripped = false;
             graceBall = sent = null;
         }
         for (int i = 0; i < 2; i++)
@@ -114,6 +128,8 @@ public sealed class VrDriver : IPlayerDriver
             float tv = hand.TriggerValue;
             trig[i] = trig[i] ? tv > Tuning.C.Vr.GrabOff : tv >= Tuning.C.Vr.GrabOn;
             p.HandTracked[i] = hand.Tracked;
+            p.GripPressure[i] = hand.Tracked ? hand.GripValue : 0;
+            p.IndexPressure[i] = hand.Tracked ? hand.TriggerValue : 0;
         }
         p.SetPose(head, hands[0], hands[1], delta);
         p.Compact = ShowcaseSettings.Compact && p.IsHuman;
@@ -124,30 +140,41 @@ public sealed class VrDriver : IPlayerDriver
         for (int i = 0; i < 2; i++)
         {
             var hand = Rig.Hands[i];
-            float value = hand.GripValue;
-            if (!playing || resumed)
+            bool held = hand.Closed;
+            float pressure = hand.GripValue;
+            effect[i] = effect[i] ? pressure > Tuning.C.Vr.GrabOff : pressure >= Tuning.C.Vr.GrabOn;
+            if (!playing || resumed || !hand.Tracked)
             {
-                blockGrip[i] = hand.Closed;
-                blockTrigger[i] = trig[i];
+                blockGrab[i] = held;
+                blockEffect[i] = effect[i];
                 allowedRelease[i] = false;
             }
-            if (!trig[i]) blockTrigger[i] = false;
-            bool newGrip = value >= Tuning.C.Vr.GrabOn && previousGrip[i] < Tuning.C.Vr.GrabOn;
-            if (playing && !resumed && hand.Holding && release[i].pending && previousGrip[i] >= Tuning.C.Vr.GrabOn && hand.Tracked)
-                allowedRelease[i] = true;
-            previousGrip[i] = value;
-            // Une poignée serrée à la mise en jeu peut être lancée dès le GO.
-            if (playing && (newGrip || (hand.Holding && value >= Tuning.C.Vr.GrabOn)))
-                blockGrip[i] = false;
-            if (!hand.Closed) blockGrip[i] = false;
-            if (playing && hand.Closed && !blockGrip[i] && hand.Tracked)
-                allowedRelease[i] = true;
-            grips[i] = p.Arcade ? hand.Tracked && (grips[i] ? value > Tuning.C.Vr.GrabOff : value >= Tuning.C.Vr.GrabOn)
-                                : hand.Closed;
+            if (!held) blockGrab[i] = false;
+            if (!effect[i]) blockEffect[i] = false;
+            // Une balle de service peut être prise pendant le décompte. Hors
+            // service, attendre une pression distincte du clic dans le menu.
+            if (playing && hand.Holding && held && !resumed && hand.Tracked)
+            {
+                blockGrab[i] = false;
+                // L'index et le majeur ont pu rester serrés pendant un service,
+                // un étourdissement ou une brève perte de suivi.
+                blockEffect[0] = blockEffect[1] = false;
+            }
+            grabs[i] = playing && !blockGrab[i] && hand.Tracked && (p.Arcade ? trig[i] : held);
+            if (grabs[i]) allowedRelease[i] = true;
         }
         resumed = false;
-        p.SetButtons(playing && !blockGrip[0] && grips[0], playing && !blockGrip[1] && grips[1],
-            playing && !blockTrigger[0] && trig[0], playing && !blockTrigger[1] && trig[1]);
+        p.SetButtons(grabs[0], grabs[1],
+            playing && p.HandTracked[0] && !blockEffect[0] && effect[0],
+            playing && p.HandTracked[1] && !blockEffect[1] && effect[1]);
+        if (!playing || show?.Tuto != null && show.Tuto.Step!=7 || MatchOverlay.BlockShortcuts) p.Turn.Cancel();
+        else if (p.Turn.UpdateGrip(p,now))
+        {
+            if (p.Turn.IsLob || p.Turn.Amount<0) Haptics.Sink?.Invoke(0,.27f,.055f);
+            if (p.Turn.IsLob || p.Turn.Amount>0) Haptics.Sink?.Invoke(1,.27f,.055f);
+            PlayTrace.Intent(p,p.Turn.IsLob ? "lob" : p.Turn.Amount>0?"arc-droit":"arc-gauche");
+        }
+        PlayTrace.AfterPose(p);
         bool a = Rig.Controllers[1].IsButtonPressed("ax_button");
         if (!a) PassPressed = false;
         bool aPass = a && (show?.Tuto == null || show.Tuto.Step == 6) && !MatchOverlay.BlockShortcuts;
@@ -161,27 +188,12 @@ public sealed class VrDriver : IPlayerDriver
             else MatchOverlay.Message(p.PassToMate() ? "PASSE  ››" : "PARTENAIRE INDISPONIBLE", new Color("5effdf"));
         }
         wasPass = pass;
-        arcade.Update(p, playing, p.Trigger[0], p.Trigger[1]);
+        arcade.Update(p, playing, p.Grab[0], p.Grab[1]);
         RightTrigger = trig[1];
-        // En 2 m la balle peut être attribuée directement, sans front de prise (service, passe).
-        // Une nouvelle pression d'index de la main porteuse offre alors un tir explicite.
-        // On ignore le doigt déjà serré pendant le catch et les deux doigts fermés ensemble.
-        if (p.HeldBall != null && Rig.Hands[side].GripValue >= Tuning.C.Vr.GrabOn) gripped = true;
-        bool canClick = playing && p.Compact && p.HeldBall is { Kind: BallKind.Normal } &&
-            p.HandTracked[side] && (show?.Tuto == null || show.Tuto.Step is 1 or 3);
-        if (!canClick || passing) triggerReady = false;
-        else if (Rig.Hands[side].TriggerValue <= Tuning.C.Vr.GrabOff && (!gripped || now-obtained >= .11))
-            triggerReady = true;
-        // Une réception peut être faite uniquement à l'index. Dans ce cas il n'y
-        // aura pas de nouveau front de pression avant l'ouverture de la main.
-        if (canClick && trig[side] && Rig.Hands[side].Closed && !blockTrigger[side])
-            heldByIndex = true;
-        bool click = triggerReady && p.Trigger[side];
-        if (click)
-        {
-            triggerReady = false;
-            Shoot(p, p.HeldBall!, p.Gaze * 10f, Vector3.Zero, "index");
-        }
+        // Seule l'ouverture de l'index déclenche VrHand.Released.
+        if (p.HeldBall!=null && p.Grab[side]) gripped=true;
+        bool canAssist=playing && p.Compact && p.HeldBall is { Kind: BallKind.Normal } &&
+            p.HandTracked[side] && (show?.Tuto==null || show.Tuto.Step is 1 or 3 or 7);
         // Un début d'ouverture peut précéder l'accélération. Seuls les rejets sans élan
         // disposent de quatre images de rattrapage, jamais les tirs déjà valides.
         if (graceBall != null)
@@ -209,24 +221,31 @@ public sealed class VrDriver : IPlayerDriver
             allowedRelease[i] = false;
             if (p.HeldBall != null && (int)p.HeldHand == i && (!playing || !armedHand))
                 PlayTrace.Intent(p, !playing ? "inactif" : "reprise");
-            if (!click && !passing && playing && armedHand && !p.Arcade && p.HeldBall is Ball ball)
+            if (!passing && playing && armedHand && !p.Arcade && p.HeldBall is Ball ball)
             {
                 if ((int)p.HeldHand != i) continue;
-                if (RoomClient.Current == null && p.TryHandOff((HandSide)(1-i)))
+                var receiving = (HandSide)(1-i);
+                // Tester le transfert avant l'aide 2 m. Transformer une ouverture
+                // immobile en tir à 9,5 m/s empêcherait le PC de la reconnaître.
+                if (p.CanHandOff(receiving, r.v))
                 {
-                    PlayTrace.Intent(p,"transfert");
+                    if (RoomClient.Current != null)
+                        Shoot(p, ball, r.v, r.spin, "transfert");
+                    else if (p.TryHandOff(receiving, r.v))
+                        PlayTrace.Intent(p, "transfert");
                     continue;
                 }
                 // Une ouverture volontaire face à une cible en 2 m reste un tir même si le
                 // pic de vitesse a été manqué. Sortir du verrou permet de poser la balle.
                 bool weak = r.v == Vector3.Zero || (r.v.Length() < 1.8f && r.v.Dot(p.Gaze) < .45f);
-                if (canClick && weak && (gripped || heldByIndex) && now-obtained >= .11 &&
-                    (p.CounterTarget != null || p.LockTarget != null && !p.LockBlocked))
+                if (canAssist && weak && gripped && now-obtained >= .11 &&
+                    (p.Turn.Amount!=0 || p.CounterTarget != null || p.LockTarget != null && !p.LockBlocked))
                 {
-                    Shoot(p, ball, p.Gaze * 9.5f, Vector3.Zero, "ouverture");
+                    var aim = p.Turn.Amount!=0 ? p.Turn.Forward : p.Gaze;
+                    Shoot(p, ball, aim * 9.5f, Vector3.Zero, "ouverture");
                     continue;
                 }
-                if (p.Compact && r.v == Vector3.Zero && Rig.Hands[i].Tracked && !p.Grip[1-i])
+                if (p.Compact && r.v == Vector3.Zero && Rig.Hands[i].Tracked && !p.Grab[1-i])
                 {
                     openedAt = Rig.Hands[i].HoldPoint;
                     graceHand = i;
@@ -272,7 +291,7 @@ public sealed class ArcadeTrigger
         }
         if (charging != null)
         {
-            if (charging != p.HeldBall || !p.HandTracked[side])
+            if (charging != p.HeldBall || side!=(int)p.HeldHand || !p.HandTracked[side])
             {
                 charging = null;
                 ready = false;
@@ -284,8 +303,8 @@ public sealed class ArcadeTrigger
         }
         if (ready && (left || right))
         {
-            side = left ? 0 : 1;
-            if (p.HandTracked[side])
+            side = (int)p.HeldHand;
+            if (p.HandTracked[side] && (side==0 ? left : right))
             {
                 charging = p.HeldBall;
                 p.ArcadeCharging = true;

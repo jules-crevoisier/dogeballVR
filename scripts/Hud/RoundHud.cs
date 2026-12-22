@@ -29,8 +29,8 @@ public partial class RoundHud : Node
 
     void OnTick(int n)
     {
-        if (n > 0) Fx?.Banner(n.ToString(), FxKit.Lime, 0.9f, 1.8f, false);
-        else Fx?.Banner("GO !", FxKit.Lime, 1.1f, 2f, false);
+        if (n > 0) Fx?.Banner(n.ToString(), ArenaUi.Gold, 0.9f, 1.8f, false);
+        else Fx?.Banner("GO !", ArenaUi.Gold, 1.1f, 2f, false);
     }
 
     void OnRoundStarted(int n) => Fx?.Banner($"MANCHE {n}", FxKit.Neutral, 1.8f, 0.8f, true, 1.2f);
@@ -43,11 +43,11 @@ public partial class RoundHud : Node
 
     void OnMatchEnded(Team winner) => Fx?.Banner($"VICTOIRE {TeamColors.Name(winner)} !", TeamColors.Of(winner), 4f, 1.4f);
 
-    void OnPhase(MatchPhase ph) { if (ph == MatchPhase.Overtime) Fx?.Banner("PROLONGATION", FxKit.Lime, 2f, 1f); }
+    void OnPhase(MatchPhase ph) { if (ph == MatchPhase.Overtime) Fx?.Banner("PROLONGATION", ArenaUi.Gold, 2f, 1f); }
 
     void OnAnnounce(string key)
     {
-        if (key == "balle_speciale") Fx?.Banner("BALLE SPÉCIALE !", FxKit.Lime, 1.8f, 1f);
-        else if (key == "objets_debloques") Fx?.Banner("OBJETS DÉBLOQUÉS", FxKit.Lime, 1.8f, 0.9f, true, 1.2f);
+        if (key == "balle_speciale") Fx?.Banner("BALLE SPÉCIALE !", ArenaUi.Gold, 1.8f, 1f);
+        else if (key == "objets_debloques") Fx?.Banner("OBJETS DÉBLOQUÉS", ArenaUi.Gold, 1.8f, 0.9f, true, 1.2f);
     }
 }

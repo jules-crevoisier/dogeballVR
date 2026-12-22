@@ -18,6 +18,9 @@ public partial class Player : Node3D
     public Team Team;
     public string DisplayName = "";
     public bool IsHuman;
+    // Les sièges sont affectés orange, bleu, orange, bleu.
+    internal int SeatNumber => Slot*2+(Team==Team.Orange ? 1:2);
+    internal bool LeftServe;
     /// <summary>Index dans l'équipe (0 = A1/B1, 1 = A2/B2) : marque de départ et coup d'envoi.</summary>
     public int Slot;
     public IPlayerDriver? Driver;
@@ -30,21 +33,25 @@ public partial class Player : Node3D
     public Vector3 HeadVelocity { get; private set; }
     /// <summary>Taille debout mesurée (calibrage), pour le seuil d'accroupi (72 %).</summary>
     public float StandingHeight = 1.7f;
+    internal readonly float[] GripPressure = new float[2], IndexPressure = new float[2];
 
     // --- Boutons (écrits par le pilote via SetButtons) ---
-    public readonly bool[] Grip = new bool[2];
-    public readonly bool[] Trigger = new bool[2];
+    // Actions logiques, identiques dans toute la simulation et sur le réseau.
+    // Quest : Grab = gâchette haute (index), Modifier = poignée latérale (majeur).
+    public readonly bool[] Grab = new bool[2];
+    public readonly bool[] Modifier = new bool[2];
 
     // --- Verticalité (écrite par l'arène : monte-charges, tuyaux, terrasses) ---
     /// <summary>Niveau virtuel 0 (sol), 1 (terrasse 1,2 m), 2 (tour/passerelle 2,4 m).</summary>
     public int Level;
     /// <summary>Hauteur du sol virtuel sous le joueur (m). Head.Origin.Y l'inclut déjà.</summary>
     public float FloorY;
+    internal float ReplicaRespawn;
     /// <summary>Id de la tour où le joueur est monté par le monte-charge (caisse prenable seulement par lui), null sinon.</summary>
     public string? ArrivedViaLift;
 
     // --- États (GDD § States, deux couches) ---
-    public PositionState Position = PositionState.InPlay;
+    public new PositionState Position = PositionState.InPlay;
     public HandsState HandsState = HandsState.Free;
     public bool Invulnerable;
     /// <summary>Mains coupées parce que le joueur court (&gt; 2 m/s, lot arène/sécurité) : « On marche ! ».</summary>
@@ -56,6 +63,7 @@ public partial class Player : Node3D
     public HandSide HeldHand;
     public bool Armed;
     public int ChargeTier;
+    internal readonly TurnShot Turn = new();
     public Player? LockTarget;
     public bool LockBlocked;
     /// <summary>Contre en cours : cible étourdie que le prochain lancer frappe à 19 m/s (null = aucune).</summary>
@@ -75,13 +83,16 @@ public partial class Player : Node3D
     public Vector3 Torso => Head.Origin - new Vector3(0, 0.35f, 0);
     /// <summary>Regard (avant du casque), horizontal ou non.</summary>
     public Vector3 Gaze => -Head.Basis.Z;
-    public Vector3 HandPos(HandSide h) => Hands[(int)h].Origin;
+    public Transform3D HandPose(HandSide h) => Hands[(int)h];
+    public Vector3 HandPos(HandSide h) => HandPose(h).Origin;
     public bool IsCrouched => Head.Origin.Y - FloorY < StandingHeight * Tuning.C.Vertical.CrouchRatio;
     public bool IsGhost => Position == PositionState.Ghost;
-    /// <summary>Peut attraper/lancer/parer (ni fantôme, ni hors jeu/zone, ni étourdi, ni désarmé).</summary>
-    public bool HandsActive => Position is PositionState.InPlay or PositionState.Terrace or PositionState.Perched
-                                     && HandsState is not (HandsState.Stunned or HandsState.Disarmed) && !RunningCut
-                                     && MatchDirector.Current?.IsAbsent(this) != true;
+    /// <summary>Une parade reste possible pendant l'étourdissement, y compris juste après une touche.</summary>
+    internal bool CanParry => Position is PositionState.InPlay or PositionState.Terrace or PositionState.Perched
+                              && HandsState != HandsState.Disarmed && !RunningCut
+                              && MatchDirector.Current?.IsAbsent(this) != true;
+    /// <summary>Peut prendre, attraper, passer ou lancer une balle.</summary>
+    public bool HandsActive => CanParry && HandsState != HandsState.Stunned;
     /// <summary>Peut être touché (les états hors jeu/zone restent touchables).</summary>
     public bool Touchable => !Invulnerable && Position is not (PositionState.Ghost or PositionState.TrackingLost);
 
@@ -98,9 +109,9 @@ public partial class Player : Node3D
         Head = head; Hands[0] = left; Hands[1] = right;
     }
 
-    public void SetButtons(bool gripL, bool gripR, bool trigL, bool trigR)
+    public void SetButtons(bool grabL, bool grabR, bool modifierL, bool modifierR)
     {
-        Grip[0] = gripL; Grip[1] = gripR; Trigger[0] = trigL; Trigger[1] = trigR;
+        Grab[0] = grabL; Grab[1] = grabR; Modifier[0] = modifierL; Modifier[1] = modifierR;
     }
 
     /// <summary>
@@ -110,7 +121,7 @@ public partial class Player : Node3D
     public void Release(HandSide hand, Vector3 velocity, Vector3 spin)
     {
         if (RoomClient.Current is { } room && this == room.Game.Human)
-            room.Release(hand, velocity, spin, VrRig.Current?.Controllers[1].GetVector2("primary").X ?? 0);
+            room.Release(hand, velocity, spin, Turn.Amount);
         else OnRelease(hand, velocity, spin);
     }
 

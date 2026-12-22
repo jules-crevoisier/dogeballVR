@@ -30,18 +30,30 @@ public partial class Player
     readonly bool[] prevGrip = new bool[2];
     // --- États de mains ---
     double stunUntil, disarmUntil, disarmStart;
+    internal double StunEndsAt => stunUntil;
+    internal float StunDuration { get; private set; }
+    internal float StunLeft => HandsState==HandsState.Stunned ? Mathf.Max(0f,(float)(stunUntil-GameClock.Now)) : 0f;
+    internal void ReplicaStun(float left)
+    {
+        if (left<=0) { stunUntil=0; StunDuration=0; return; }
+        bool fresh=stunUntil<GameClock.Now-.035 || StunDuration==0 || left>StunLeft+.18f;
+        stunUntil=GameClock.Now+left;
+        if (fresh) { StunDuration=left;GameEvents.RaiseStunned(this,left); }
+    }
     // --- Parade ---
     Ball? sweepBall; double sweepPunishAt;
     double shieldMovedAt = -10;
 
-    public bool GuardOpen => windowOpen;
+    // L'hôte arbitre la fenêtre. La réplique reçoit son état, sans exécuter
+    // TickGrips localement.
+    public bool GuardOpen => RoomClient.Current != null ? HandsState == HandsState.Guard : windowOpen;
 
     /// <summary>Branchée par le lot objets : le grip de cette main prend une caisse (GDD : « prendre une caisse n'ouvre aucune fenêtre d'attrape et ne désarme jamais »).</summary>
     public static System.Func<Player, HandSide, bool>? GripTakesCrate;
 
     void TickHandsTimers(double now)
     {
-        if (Compact && windowOpen && !Grip[0] && !Grip[1]) windowOpen = false;
+        if (Compact && windowOpen && !Grab[0] && !Grab[1]) windowOpen = false;
         if (windowOpen && now > windowEnd)
         {
             windowOpen = false;
@@ -75,10 +87,11 @@ public partial class Player
         GameEvents.RaiseDisarmed(this);
     }
 
-    /// <summary>Étourdit ce joueur (sa balle vient d'être attrapée) : mains grisées, ni attrape, ni parade, ni lancer.</summary>
+    /// <summary>Une balle attrapée étourdit son lanceur. Seule la parade à main libre reste possible.</summary>
     internal void ApplyStun(float seconds)
     {
         double now = GameClock.Now;
+        StunDuration=seconds;
         stunUntil = now + seconds; HandsState = HandsState.Stunned;
         windowOpen = false; sweepBall = null;
         ClearThrowState();
@@ -89,19 +102,33 @@ public partial class Player
 
     // ------------------------------------------------------------------ grips : ramassage, passe, fenêtre
 
-    bool HandCounts(int h) => !(h == (int)HandSide.Left && ActiveItem == ItemKind.Shield);
+    bool CanReach(int h, Vector3 contact)
+    {
+        if (Arena.Current?.Station != true) return true;
+        var point = Hands[h].Origin;
+        return Sight.Clear(this,HeadPos,point) && Sight.Clear(this,point,contact);
+    }
 
-    internal bool TryHandOff(HandSide receiving)
+    bool HandCounts(int h) => !(h == (int)HandSide.Left && ActiveItem == ItemKind.Shield);
+    internal bool CanReceiveWith(int h) => HandsActive && HeldBall == null && HandTracked[h] && HandCounts(h);
+
+    internal bool CanHandOff(HandSide receiving, Vector3 releaseVelocity)
     {
         int to = (int)receiving, from = (int)HeldHand;
-        if (!IsHuman || HeldBall == null || from == to || !Grip[to] || !HandCounts(to) ||
+        if (!IsHuman || HeldBall == null || from == to || !Grab[to] || !HandCounts(to) ||
             !HandTracked[from] || !HandTracked[to] || !HandsActive ||
             Hands[to].Origin.DistanceTo(Hands[from].Origin) > .32f) return false;
-        // Attraper à deux mains ne doit jamais voler la balle à la première main.
-        if (!Arcade && Grip[from]) return false;
-        var since = HeldBall.HeldSince;
-        GiveBall(HeldBall, receiving);
-        HeldBall.HeldSince = since;
+        // Les deux index peuvent être fermés pour préparer un lob. Le second
+        // index ne reçoit la balle que si le premier s'ouvre sans élan.
+        return (Arcade || !Grab[from]) && releaseVelocity.Length() < Tuning.C.Vr.MinThrowSpeed;
+    }
+
+    internal bool TryHandOff(HandSide receiving, Vector3 releaseVelocity = default)
+    {
+        if (HeldBall is not { } held || !CanHandOff(receiving, releaseVelocity)) return false;
+        var since = held.HeldSince;
+        GiveBall(held, receiving);
+        held.HeldSince = since;
         return true;
     }
 
@@ -124,8 +151,8 @@ public partial class Player
         var D = Tuning.C.Defense;
         for (int h = 0; h < 2; h++)
         {
-            bool edge = Grip[h] && !prevGrip[h];
-            prevGrip[h] = Grip[h];
+            bool edge = Grab[h] && !prevGrip[h];
+            prevGrip[h] = Grab[h];
             if (!edge) continue;
             if (IsGhost || !HandsActive || !HandCounts(h)) continue;
             if (HeldBall != null)
@@ -167,15 +194,22 @@ public partial class Player
         {
             if (!b.IsFree || b.IsReservedAgainst(this)) continue;
             float d = b.GlobalPosition.DistanceTo(Hands[(int)h].Origin);
-            if (d <= bd && (!(Arcade || Compact) || Sight.Clear(this, Hands[(int)h].Origin, b.GlobalPosition))) { bd = d; best = b; }
+            if (d <= bd && CanReach((int)h,b.GlobalPosition) && (!(Arcade || Compact) || Sight.Clear(this, Hands[(int)h].Origin, b.GlobalPosition))) { bd = d; best = b; }
         }
         return best;
+    }
+
+    bool CanReceivePass(Ball b)
+    {
+        if (b.State != BallState.Flying || !b.IsPass || b.LastThrower is not { } sender || sender == this) return false;
+        if (b.BinomePass) return b.Target == this && IsHuman && sender.IsHuman && sender.Team != Team;
+        return sender.Team == Team;
     }
 
     bool PassInbound()
     {
         foreach (var b in Ball.All)
-            if (b.State == BallState.Flying && b.IsPass && b.Target == this && b.LastThrower != null && b.LastThrower.Team == Team) return true;
+            if (b.Target == this && CanReceivePass(b)) return true;
         return false;
     }
 
@@ -186,12 +220,12 @@ public partial class Player
         var D = Tuning.C.Defense;
         foreach (var b in Ball.All)
         {
-            if (b.State != BallState.Flying || !b.IsPass || b.LastThrower == null || b.LastThrower.Team != Team || b.LastThrower == this) continue;
+            if (!CanReceivePass(b)) continue;
             for (int h = 0; h < 2; h++)
             {
                 if (!HandCounts(h) || (IsHuman && !HandTracked[h])) continue;
-                if (!Grip[h] && (b.Target != this || Hands[h].Origin.DistanceTo(b.GlobalPosition) > .19f)) continue;
-                if (Hands[h].Origin.DistanceTo(b.GlobalPosition) > D.PassCatchDist) continue;
+                if (!Grab[h] && (b.Target != this || Hands[h].Origin.DistanceTo(b.GlobalPosition) > .19f)) continue;
+                if (Hands[h].Origin.DistanceTo(b.GlobalPosition) > D.PassCatchDist || !CanReach(h,b.GlobalPosition)) continue;
                 ReceivePass(b, (HandSide)h);
                 return;
             }
@@ -231,24 +265,27 @@ public partial class Player
             float ds = ThrowMath.SegmentPointDist(a, b, ShieldCenter, out float ss);
             if (ds <= D.ShieldRadius + ball.Radius) return new DefenseHit { Kind = DefenseHit.Shield, Who = this, S = ss, IsTarget = isTarget };
         }
-        if (!HandsActive) return none;
+        if (!CanParry) return none;
 
-        if (windowOpen && HeldBall == null)
+        if (HandsActive && windowOpen && HeldBall == null)
         {
             int bestH = -1; float bestD = float.MaxValue, bestS = 0;
             for (int h = 0; h < 2; h++)
             {
                 if (!HandCounts(h)) continue;
                 // En prise à une main, ne pas transférer la balle à la paume ouverte la plus proche.
-                if (IsHuman && (!HandTracked[h] || !Grip[h] || (!Compact && !windowTwo && h != (int)windowFirst))) continue;
+                if (IsHuman && (!HandTracked[h] || !Grab[h] || (!Compact && !windowTwo && h != (int)windowFirst))) continue;
                 float d = ThrowMath.SegmentPointDist(a, b, Hands[h].Origin, out float s);
-                if (d <= D.CatchMagnet + (Arcade ? .15f : Compact ? .035f : IsHuman ? -.1f : 0f) && d < bestD) { bestD = d; bestH = h; bestS = s; }
+                if (d <= D.CatchMagnet + (Arcade ? .15f : Compact ? .035f : IsHuman ? -.1f : 0f) && d < bestD && CanReach(h,a.Lerp(b,s))) { bestD = d; bestH = h; bestS = s; }
             }
             if (bestH < 0) return none;
             bool needTwo = ball.Kind == BallKind.Bomb || (!Arcade && !Compact && ball.Tier >= 2);
-            bool two = windowTwo && (!IsHuman || Grip[0] && Grip[1] && HandTracked[0] && HandTracked[1]) && Hands[0].Origin.DistanceTo(Hands[1].Origin) <= D.TwoHandMaxDist;
+            bool two = windowTwo && (!IsHuman || Grab[0] && Grab[1] && HandTracked[0] && HandTracked[1]) && Hands[0].Origin.DistanceTo(Hands[1].Origin) <= D.TwoHandMaxDist;
             if (needTwo && !two)
+            {
+                if (Invulnerable && ball.Kind != BallKind.Bomb) return none;
                 return new DefenseHit { Kind = ball.Kind == BallKind.Bomb ? DefenseHit.BombBlow : DefenseHit.HandHit, Who = this, Hand = (HandSide)bestH, S = bestS, IsTarget = isTarget };
+            }
             bool perfect = ball.Kind != BallKind.Bomb && !(two && !needTwo) && now - windowStart <= D.Perfect + 1e-4;
             return new DefenseHit { Kind = DefenseHit.Catch, Who = this, Hand = (HandSide)bestH, Perfect = perfect, IsTarget = isTarget, S = bestS };
         }
@@ -259,10 +296,14 @@ public partial class Player
             if (HeldBall != null && (int)HeldHand == h) continue;
             if (!HandCounts(h)) continue;
             float d = ThrowMath.SegmentPointDist(a, b, Hands[h].Origin, out float s);
-            if (IsHuman && (Grip[h] || !HandTracked[h])) continue;
-            if (d > D.CatchRadius) continue;
+            if (IsHuman && (Grab[h] || !HandTracked[h])) continue;
+            if (d > D.CatchRadius || !CanReach(h,a.Lerp(b,s))) continue;
             if (ball.Kind == BallKind.Bomb) return new DefenseHit { Kind = DefenseHit.BombBlow, Who = this, Hand = (HandSide)h, S = s, IsTarget = isTarget };
-            if (ball.Tier > D.ParryMaxTier) return new DefenseHit { Kind = DefenseHit.HandHit, Who = this, Hand = (HandSide)h, S = s, IsTarget = isTarget };
+            if (ball.Tier > D.ParryMaxTier && HandsState != HandsState.Stunned)
+            {
+                if (Invulnerable) continue;
+                return new DefenseHit { Kind = DefenseHit.HandHit, Who = this, Hand = (HandSide)h, S = s, IsTarget = isTarget };
+            }
             var toBall = ball.GlobalPosition - Hands[h].Origin;
             var dirToBall = toBall.LengthSquared() > 1e-6f ? toBall.Normalized() : -ball.Velocity.Normalized();
             if (HandVelocity[h].Dot(dirToBall) >= D.ParryMinSpeed)
@@ -293,15 +334,11 @@ public partial class Player
         }
     }
 
-    internal void ApplyParry(Ball ball)
+    internal void ApplyParry(Ball ball, HandSide? contact = null)
     {
-        var dir = ball.GlobalPosition - Hands[0].Origin;   // remplacé ci-dessous par la main la plus proche
-        float bd = float.MaxValue;
-        for (int h = 0; h < 2; h++)
-        {
-            float d = ball.GlobalPosition.DistanceTo(Hands[h].Origin);
-            if (d < bd) { bd = d; dir = ball.GlobalPosition - Hands[h].Origin; }
-        }
+        var hand = contact ?? (ball.GlobalPosition.DistanceSquaredTo(Hands[0].Origin) <
+            ball.GlobalPosition.DistanceSquaredTo(Hands[1].Origin) ? HandSide.Left : HandSide.Right);
+        var dir = ball.GlobalPosition - HandPos(hand);
         float speed = ball.Velocity.Length();
         dir = dir.LengthSquared() > 1e-6f ? dir.Normalized() : -ball.Velocity.Normalized();
         dir = (-ball.Velocity.Normalized() + dir * .4f + Vector3.Up * .38f).Normalized();
@@ -316,7 +353,9 @@ public partial class Player
     /// <summary>Touche du corps : un cœur de moins ; à 0, fantôme, balle lâchée, KnockedOut (le lot match gère la suite).</summary>
     internal void TakeHit(Ball ball, Player? by, Vector3 at)
     {
+        if (IsGhost || Invulnerable) return;
         Hearts--;
+        MatchDirector.Current?.ProtectAfterDamage(this);
         GameEvents.RaiseHit(this, by, ball, at);
         if (Hearts <= 0)
         {
@@ -342,7 +381,7 @@ public partial class Player
         for (int h = 0; h < 2; h++)
         {
             if (HeldBall != null && (int)HeldHand == h) continue;
-            if (IsHuman && (Grip[h] || !HandTracked[h])) continue;
+            if (IsHuman && (Grab[h] || !HandTracked[h])) continue;
             if (!HandCounts(h) || HandVelocity[h].Length() < D.ParryMinSpeed) continue;
             foreach (var b in Ball.All)
             {

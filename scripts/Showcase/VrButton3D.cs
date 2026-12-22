@@ -26,6 +26,7 @@ public partial class VrButton3D : Area3D, IVrPressable
     Sprite3D? arrow;
     ShaderMaterial mat = null!;
     double flashUntil;
+    float lift;
 
     public void SetText(string t)
     {
@@ -38,41 +39,35 @@ public partial class VrButton3D : Area3D, IVrPressable
         CollisionLayer = BotLayers.Ui;
         CollisionMask = 0;
         Monitoring = false;
+        if (Id is "match" or "tuto" or "spectacle" or "options" or "salle")
+        {
+            CourtChoice();
+            return;
+        }
         AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(Size.X, Size.Y, .064f) } });
         AddChild(art);
-        bool play = Id == "match";
-        bool row = Id is "salon" or "turn" or "gaucher";
-        bool pill = Id is "options" or "retour" or "salle";
-        mat = (ShaderMaterial)ArenaUi.Plate(art, Size, Vector3.Zero, Tint, play ? 2 : pill ? 3 : 1).MaterialOverride;
-        if (Id == "pad")
+        bool row=Id is "salon" or "turn" or "gaucher" or "posture";
+        bool map=Id=="carte";
+        int mode=Id is "courbe" or "retour" ? 14 : Id=="pad" ? 12 : 11;
+        mat=(ShaderMaterial)ArenaUi.Plate(art,Size,Vector3.Zero,ArenaUi.Teal,mode,-2).MaterialOverride;
+        if (row)
         {
-            icon = new Sprite3D();
-            art.AddChild(icon);
-            label = ArenaUi.Text(art, Text, new(0, 0, .009f), Text.Length > 3 ? .045f : .074f, Colors.White, Text.Length <= 3);
-        }
-        else if (row)
-        {
-            icon = ArenaUi.Icon(art, Id, new(-.62f, 0, .009f), .076f, Tint);
-            sub = ArenaUi.Text(art, Caption, new(-.54f, 0, .009f), .055f, Tint, false, 0, HorizontalAlignment.Left);
-            label = ArenaUi.Text(art, Text, new(.525f, 0, .009f), .065f, Colors.White, true, 0, HorizontalAlignment.Right);
-            arrow = ArenaUi.Icon(art, "suivant", new(.615f, 0, .009f), .05f, Tint);
-        }
-        else if (pill)
-        {
-            icon = ArenaUi.Icon(art, Id, new(-Size.X / 2 + .099f, 0, .009f), .068f, Tint);
-            label = ArenaUi.Text(art, Text, new(.046f, 0, .009f), .049f, Colors.White);
-        }
-        else if (play)
-        {
-            icon = ArenaUi.Icon(art, Id, new(-.193f, .036f, .009f), .13f, Tint);
-            label = ArenaUi.Text(art, Text, new(.042f, .036f, .009f), .134f, Colors.White, true);
-            sub = ArenaUi.Text(art, Caption, new(0, -.076f, .009f), .048f, Tint);
+            icon=ArenaUi.Icon(art,Id,new(-.402f,0,.009f),.064f,ArenaUi.Slate);
+            sub=ArenaUi.Text(art,Caption,new(-.337f,0,.009f),.053f,ArenaUi.Carbon,true,0,HorizontalAlignment.Left);
+            label=ArenaUi.Text(art,Text,new(.338f,0,.009f),.051f,ArenaUi.DeepTeal,false,0,HorizontalAlignment.Right);
+            arrow=ArenaUi.Icon(art,"suivant",new(.407f,0,.009f),.044f,ArenaUi.Slate);
         }
         else
         {
-            icon = ArenaUi.Icon(art, Id, new(0, .070f, .009f), .089f, Tint);
-            label = ArenaUi.Text(art, Text, new(0, -.016f, .009f), .068f, Colors.White, true);
-            sub = ArenaUi.Text(art, Caption, new(0, -.09f, .009f), .043f, Tint);
+            if(Id=="pad")
+            {
+                icon=new Sprite3D();
+                art.AddChild(icon);
+            }
+            else icon=ArenaUi.Icon(art,map?"cycle":Id=="courbe"?"turn":Id,
+                new(-Size.X*.35f,0,.007f),.051f,ArenaUi.Carbon);
+            label=ArenaUi.Text(art,Text,new(Id=="pad"?0:.034f,0,.009f),
+                Id=="pad"?(Text.Length>3?(Size.X<.28f?.036f:.054f):.072f):map?.044f:.049f,ArenaUi.Carbon,true);
         }
         Refresh();
     }
@@ -88,12 +83,15 @@ public partial class VrButton3D : Area3D, IVrPressable
 
     public void Hover(bool on)
     {
+        if (!Hovered && on && Enabled) AudioDirector.Current?.Play2D("h10_vise", -7f, 1f, .09f);
         Hovered = on && Enabled;
         Refresh();
     }
 
     public void Press()
     {
+        if (!Enabled) return;
+        AudioDirector.Current?.Play2D("h10_valide", -4f);
         if (Main.VrActive) Haptics.Sink?.Invoke(ShowcaseSettings.LeftHanded ? 0 : 1, .32f, .035f);
         flashUntil = GameClock.Now + .16;
         Refresh();
@@ -102,6 +100,18 @@ public partial class VrButton3D : Area3D, IVrPressable
 
     public override void _PhysicsProcess(double delta)
     {
+        float target = flashUntil > 0 ? -.38f : Hovered ? 1f : 0f;
+        if (target != lift)
+        {
+            lift = Mathf.MoveToward(lift,target,(float)delta*10f);
+            float motion = Tuning.C.Feel.ReduceFlashes ? 0f : lift;
+            if(!court)
+            {
+                art.Position=Vector3.Back*(.014f*motion);
+                art.Scale=Vector3.One*(1f+.009f*motion);
+            }
+        }
+        if (court && Visible) MoveChoice((float)delta);
         if (flashUntil > 0 && GameClock.Now > flashUntil) { flashUntil = 0; Refresh(); }
     }
 
@@ -109,13 +119,12 @@ public partial class VrButton3D : Area3D, IVrPressable
     {
         bool flash = Enabled && flashUntil > GameClock.Now;
         bool focus = flash || Hovered;
+        if(court) { Highlight(focus); return; }
         mat.SetShaderParameter("active", focus ? 1f : 0f);
-        bool dark = focus || Id == "match";
-        label.Modulate = dark ? ArenaUi.Ink : Enabled ? Colors.White : ArenaUi.Soft;
-        if (sub != null) sub.Modulate = dark ? ArenaUi.Ink : ArenaUi.Soft;
-        icon.Modulate = dark ? ArenaUi.Ink : Tint;
-        if (arrow != null) { arrow.Visible = Enabled; arrow.Modulate = icon.Modulate; }
-        art.Position = Vector3.Back * (flash ? .004f : focus ? .018f : 0);
-        art.Scale = Vector3.One * (flash ? .978f : focus ? 1.035f : 1);
+        mat.SetShaderParameter("dim",Enabled ? 0f : 1f);
+        label.Modulate=!Enabled?ArenaUi.Slate:sub==null?ArenaUi.Carbon:ArenaUi.DeepTeal;
+        if(sub!=null)sub.Modulate=Enabled?ArenaUi.Carbon:ArenaUi.Slate;
+        icon.Modulate=focus||Id is "courbe" or "retour"?ArenaUi.Carbon:ArenaUi.Slate;
+        if(arrow!=null){arrow.Visible=Enabled;arrow.Modulate=ArenaUi.DeepTeal;}
     }
 }

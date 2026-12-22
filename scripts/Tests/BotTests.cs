@@ -82,7 +82,7 @@ public sealed class BotGripWindowTest : IAreneTest
         for (int i = 0; i < 72 * 25 && (releasedAt < 0 || GameClock.Now - releasedAt < 2.5); i++)
         {
             yield return null;
-            if (releasedAt >= 0 && gripAt < 0 && (def.Grip[0] || def.Grip[1])) gripAt = GameClock.Now;
+            if (releasedAt >= 0 && gripAt < 0 && (def.Grab[0] || def.Grab[1])) gripAt = GameClock.Now;
         }
         t.Check(releasedAt >= 0, "le tireur lance");
         t.Check(gripAt >= releasedAt, "le défenseur serre le grip après le lancer");
@@ -140,6 +140,8 @@ public sealed class BotMenuTest : IAreneTest
         var menu = new MenuScreen();
         t.Root.AddChild(menu);
         yield return null;
+        menu.Buttons["options"].Press();
+        t.Check(menu.Buttons["salon"].Enabled && !menu.Buttons["match"].Enabled, "seuls les réglages sont actifs");
         if (!menu.Salon) menu.Buttons["salon"].Press();
         bool initial = ShowcaseSettings.Physical;
         menu.Buttons["turn"].Press();
@@ -149,6 +151,7 @@ public sealed class BotMenuTest : IAreneTest
         menu.Buttons["turn"].Press();
         t.Check(ShowcaseSettings.Physical == previous, "aucun réglage du lancer en EVA");
         ShowcaseSettings.Physical = initial;
+        menu.Buttons["retour"].Press();
         GameMode? chosen = null;
         menu.ModeChosen += m => chosen = m;
         menu.Buttons["spectacle"].Press();

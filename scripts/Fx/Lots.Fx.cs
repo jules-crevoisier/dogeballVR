@@ -12,7 +12,7 @@ public static partial class Lots
         root.AddChild(new AudioDirector { Name = "Audio" });
         root.AddChild(new Announcer { Name = "Annonceur" });
         root.AddChild(new FxDirector { Name = "Fx" });
-        root.AddChild(new Scoreboard { Name = "Tableau" });
+        if (!Main.BalconyViewer) root.AddChild(new Scoreboard { Name = "Tableau" });
         root.AddChild(new RoundHud { Name = "Annonces" });
         foreach (var p in m.Players)
             if (p.IsHuman) root.AddChild(new WatchHud { Name = "Montre", Wearer = p });

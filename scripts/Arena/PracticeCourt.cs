@@ -21,6 +21,7 @@ public partial class PracticeCourt : Node3D
 {
     public override void _Ready()
     {
+        Halle.Model(this, "verriere");
         Halle.Model(this, "atelier");
         void Box(Vector3 center, Vector3 size, uint layer)
         {
@@ -34,10 +35,6 @@ public partial class PracticeCourt : Node3D
         {
             Box(new(7.45f * side, 2.5f, 0), new(.19f, 5.1f, 8), Layers.Decor);
             Box(new(0, 2.5f, 3.9f * side), new(15, 5.1f, .25f), Layers.Decor);
-            int i = 0;
-            foreach (float x in new[] { -5.9f, -1.98f, 1.98f, 5.9f })
-                Halle.Mark(this, $"ATELIER     0{++i}", new(x, 3.43f, side * 3.77f),
-                    side > 0 ? Mathf.Pi : 0, .35f, ArenaUi.Soft);
         }
     }
 }

@@ -23,7 +23,9 @@ public sealed partial class BotDriver : IPlayerDriver
     static NavGrid? sharedNav;
     /// <summary>Carte géométrique partagée par tous les bots (construite une fois depuis maps/pans_de_bois.json).</summary>
     public static MapQuery Map => sharedMap ??= new MapQuery(Arena.Current?.Layout is { Blocks.Count: > 0 } l ? l : MapLayout.Load());
-    public static NavGrid Nav => sharedNav ??= new NavGrid(Map, Tuning.C.Bots.NavCell, Tuning.C.Bots.AgentRadius);
+    static float GroundRadius => Arena.Current?.Gallery==true ?
+        Mathf.Max(Tuning.C.Safety.BodyColumnRadius+.025f,Tuning.C.Bots.AgentRadius) : Tuning.C.Bots.AgentRadius;
+    public static NavGrid Nav => sharedNav ??= new NavGrid(Map,Tuning.C.Bots.NavCell,GroundRadius);
     /// <summary>Oublie la carte et la grille (tests, changement de carte).</summary>
     public static void ResetNav() { sharedMap = null; sharedNav = null; }
 
@@ -31,7 +33,15 @@ public sealed partial class BotDriver : IPlayerDriver
     public readonly Player P;
     /// <summary>Compétence (0..1) imposée par la vitrine / le spectacle ; null = <c>Tuning.C.Bots.Skill</c>.</summary>
     public float? SkillOverride;
-    public float Skill => Mathf.Clamp(SkillOverride ?? Tuning.C.Bots.Skill, 0f, 1f);
+    static MatchDirector? PracticeMatch => MatchDirector.Current is { Practice: true, Phase: MatchPhase.Playing } m ? m : null;
+    public float Skill
+    {
+        get
+        {
+            float normal = Mathf.Clamp(SkillOverride ?? Tuning.C.Bots.Skill, 0f, 1f);
+            return PracticeMatch != null ? Mathf.Min(normal, Tuning.C.Practice.BotSkill) : normal;
+        }
+    }
     /// <summary>Force la phase de match (tests) ; null = lue sur le MatchDirector (sans lui : Playing).</summary>
     public MatchPhase? PhaseOverride;
     public BotMode Mode { get; private set; } = BotMode.Idle;
@@ -54,8 +64,9 @@ public sealed partial class BotDriver : IPlayerDriver
     Vector3 goal; bool hasGoal;
     List<Vector3> path = new();
     int pathIdx;
-    double nextThink, nextReplan, counterSince = -1;
-    bool counterGo;
+    double nextThink, nextReplan, counterAt, nextPass;
+    double coverUntil, nextCover;
+    bool lowCover;
     Vector3 lastPathGoal = new(1e6f, 0, 1e6f);
     double actT0, holdFireUntil, cooldownUntil;
     float chargeWanted;
@@ -63,6 +74,9 @@ public sealed partial class BotDriver : IPlayerDriver
     bool releasedThisSwing;
     MatchPhase lastPhase = MatchPhase.Boot;
     int lastRound = -1;
+    MapLayout.BalconyT? route;
+    double deckUntil, nextDeck;
+    bool wentUp;
     bool liftPlan; double perchUntil, liftCrouchUntil;
     bool crouchWanted;
     Ball? fetchBall;
@@ -72,7 +86,8 @@ public sealed partial class BotDriver : IPlayerDriver
     float crouchAmt;                 // 0 debout .. 1 accroupi
     HandSide prefHand;
     int shotsThisRound;
-    bool passPlan, wasHolding;
+    bool passPlan;
+    double possession = -1;
     /// <summary>Multiplicateur de PassChance (vitrine : le coéquipier de l'humain passe plus souvent).</summary>
     public float PassBias = 0.4f;
     /// <summary>Cible imposée (tuto : le mannequin lance sur l'humain) ; null = choix libre.</summary>
@@ -111,6 +126,20 @@ public sealed partial class BotDriver : IPlayerDriver
         UpdateThrow(now, dt);
         Walk(dt, now);
         ComposePose(now, dt);
+        // Le ballon part de la pose de contact de cette image. Une décision
+        // tactique ultérieure ne réécrit ni la main ni la cible de la passe.
+        if (Act == ThrowAct.Swing && !feinting && !releasedThisSwing &&
+            now-actT0 >= Tuning.C.Bots.SwingTime*ThrowMotion.ReleasePart)
+        {
+            if (P.HeldBall == null || ShotTarget == null || ShotTarget.IsGhost || P.HeldHand != ThrowHand ||
+                (ShotIsPass ? !CanFeed(ShotTarget, now) : !CanFire(ShotTarget, now))) Act = ThrowAct.None;
+            else
+            {
+                DoRelease();
+                Act = ThrowAct.Follow;
+                actT0 = now;
+            }
+        }
     }
 
     // ------------------------------------------------------------------ décision
@@ -132,20 +161,80 @@ public sealed partial class BotDriver : IPlayerDriver
     /// <summary>Vrai si rien ne coupe la vue entre ma main de tir et le torse de la cible.</summary>
     bool CanSee(Player t) => !Map.SegmentBlocked(EyePos, t.Torso);
 
-    /// <summary>Choix de la cible : proche, en vue, sans balle ou sans mains, étourdie de préférence.</summary>
-    Player? PickTarget()
+    // Marge calculée depuis la victime, partagée par les deux attaquants.
+    // On anticipe le vol le plus rapide (main déjà tendue, rayon de contact).
+    // Aucun changement de la durée du stun ni de la parade des joueurs.
+    internal double EarliestShot(Player e)
+    {
+        if (e.StunEndsAt <= 0) return 0;
+        var flight = Mathf.Max(0, EyePos.DistanceTo(e.Torso) - 1.2f) /
+            Mathf.Max(Tuning.C.Throw.CounterSpeed, Tuning.C.Throw.VMax);
+        return e.StunEndsAt + Mathf.Max(.12f, Tuning.C.Bots.PostStunRead - flight);
+    }
+
+    bool CanFire(Player e, double now)
+    {
+        if (now < EarliestShot(e)) return false;
+        // Une autre cible légitime n'autorise pas un tir à travers le joueur au réveil.
+        foreach (var other in Player.All)
+        {
+            if (other == e || other.Team == P.Team || other.IsGhost || other.GetParent() != P.GetParent() ||
+                now >= EarliestShot(other)) continue;
+            var start = P.HandPos(P.HeldHand);
+            var near = Geometry3D.GetClosestPointToSegment(other.Torso, start, e.Torso);
+            if (near.DistanceSquaredTo(other.Torso) < .75f * .75f) return false;
+        }
+        // Le verrou réel peut être resté sur un autre adversaire après un croisement.
+        // Le contre prioritaire, lui, ignore le verrou.
+        return P.CounterTarget == e && now <= P.CounterUntil ||
+            P.LockTarget == null || P.LockTarget == e && !P.LockBlocked;
+    }
+
+    bool CanFeed(Player mate, double now)
+    {
+        if (now < nextPass || P.RelayReady || P.HeldBall?.Kind != BallKind.Normal ||
+            mate.IsGhost || !mate.HandsActive || mate.GateBusy || P.GateBusy ||
+            mate.Driver is BotDriver ally && now < ally.nextPass ||
+            EyePos.DistanceTo(mate.HeadPos) is <= 1.5f or >= 8f) return false;
+        return P.PassPossible(mate) && CanSee(mate);
+    }
+
+    // Laisser le contre au joueur qui vient d'attraper. Son partenaire doit
+    // viser ailleurs dès l'armement, puis jusqu'à la fin du vol et de la protection.
+    bool AvailableTarget(Player e)
+    {
+        if (e == ForcedTarget) return !e.IsGhost;
+        if (PracticeMatch is { } practice && !practice.PracticeShotReady(e)) return false;
+        if (!e.Touchable || P.CounterTarget != e && (e.HandsState == HandsState.Stunned ||
+            GameClock.Now < EarliestShot(e) - .35)) return false;
+        if (Mate() is { IsGhost:false } mate)
+        {
+            if (mate.HeldBall != null && mate.CounterTarget == e && GameClock.Now <= mate.CounterUntil) return false;
+            if (mate.Driver is BotDriver bot && bot.Act is ThrowAct.Aim or ThrowAct.Swing &&
+                !bot.ShotIsPass && bot.ShotTarget == e) return false;
+            if (mate.IsHuman && mate.Armed && mate.LockTarget == e && !mate.LockBlocked) return false;
+        }
+        foreach (var b in Ball.All)
+            if (b.State == BallState.Flying && !b.IsPass && b.Target == e && b.LastThrower?.Team == P.Team)
+                return false;
+        return true;
+    }
+
+    /// <summary>À portée comparable, alterner les adversaires entre deux possessions.</summary>
+    internal Player? PickTarget()
     {
         if (ForcedTarget != null && GodotObject.IsInstanceValid(ForcedTarget) && !ForcedTarget.IsGhost) return ForcedTarget;
         Player? best = null; float bestScore = float.MaxValue;
         foreach (var e in Enemies())
         {
+            if (!AvailableTarget(e)) continue;
             float d = (e.Head.Origin - EyePos).Length();
             float s = Mathf.Abs(d - 6f) * 0.5f;
             if (!CanSee(e)) s += 3f;
-            if (e.HandsState is HandsState.Stunned or HandsState.Disarmed) s -= 2f;
-            if (e.HeldBall == null) s -= 0.8f;
-            if (!e.Touchable) s += 6f;
-            if (e == ShotTarget) s -= 0.7f;       // hystérésis : on ne change pas de cible toutes les 150 ms
+            // Une main occupée ne peut pas attraper. Favoriser le duel contre le porteur.
+            if (e.HeldBall != null) s -= .8f;
+            if (e == lastOpponent) s += 1.8f;
+            if (e == ShotTarget && Mode == BotMode.Position) s -= 0.7f;
             if (s < bestScore) { bestScore = s; best = e; }
         }
         return best;
@@ -153,6 +242,7 @@ public sealed partial class BotDriver : IPlayerDriver
 
     void Think(double now)
     {
+        if (Arena.Current is { Gallery:true } court && ThinkGallery(court,now)) return;
         if (P.IsGhost) { Mode = BotMode.GhostReturn; GoToBand(); return; }
         var ph = Phase;
         if (ph is not (MatchPhase.Playing or MatchPhase.Overtime))
@@ -163,31 +253,47 @@ public sealed partial class BotDriver : IPlayerDriver
             if (Act != ThrowAct.None && Act != ThrowAct.Follow) Act = ThrowAct.None;
             return;
         }
+        if (Act != ThrowAct.None) return;
         if (P.Level > 0) { ThinkPerched(now); return; }
         if (def.Kind is DefKind.Catch or DefKind.Dodge && def.Active(now)) return;   // la défense prime
 
         bool holding = P.HeldBall != null;
         crouchWanted = false;
-        if (holding && !wasHolding) passPlan = rng.NextDouble() < Tuning.C.Bots.PassChance * PassBias;
-        wasHolding = holding;
-
-        if (!holding) counterSince = -1;
-        if (holding && P.CounterTarget != null && !P.CounterTarget.IsGhost && now <= P.CounterUntil)
+        if (holding && possession != P.HeldBall!.HeldSince)
         {
-            // Contre : une attrape vient d'ouvrir la fenêtre ; on renvoie sur le lanceur étourdi (réaction + chance, pas de triche).
-            if (counterSince < 0) { counterSince = now; counterGo = rng.NextDouble() < Tuning.C.Bots.CounterChance; }
-            if (counterGo && now - counterSince >= Tuning.C.Bots.CounterDelay * (0.7 + 0.6 * rng.NextDouble()))
-            { cooldownUntil = 0; holdFireUntil = 0; BeginShot(P.CounterTarget, false, now); return; }
+            possession = P.HeldBall.HeldSince;
+            coverUntil = 0;
+            fetchBall = null;
+            float bias = Mate()?.IsHuman == true && PassBias > 0 ? Mathf.Max(PassBias, 1.5f) : PassBias;
+            passPlan = !P.RelayReady && rng.NextDouble() < Tuning.C.Bots.PassChance * bias;
+            counterAt = PracticeMatch == null && P.CounterTarget != null && rng.NextDouble() < Tuning.C.Bots.CounterChance
+                ? now + Tuning.C.Bots.CounterDelay * (.7 + .6 * rng.NextDouble()) : double.PositiveInfinity;
         }
         if (holding)
         {
+            if (P.CounterTarget is { } counter)
+            {
+                // Ne pas attendre un contre impossible : chercher une autre ouverture.
+                double ready = EarliestShot(counter);
+                if (Math.Max(ready, counterAt) <= P.CounterUntil && now <= P.CounterUntil &&
+                    AvailableTarget(counter) && CanSee(counter))
+                {
+                    // Préparer le geste pendant la fin du stun. Le lâcher est
+                    // revalidé au contact, même si la cible se rapproche.
+                    if (now >= counterAt && now >= ready - .35 - Tuning.C.Bots.ThinkInterval)
+                        BeginShot(counter, false, now);
+                    return;
+                }
+                P.CounterTarget = null;
+            }
             var mate = Mate();
             var target = PickTarget();
             ShotIsPass = false;
+            // Si la ligne est fermée, privilégier la passe au partenaire démarqué.
+            if (mate != null && CanFeed(mate, now) && (passPlan ||
+                PassBias > 0 && target != null && !CanSee(target) && !Map.SegmentBlocked(mate.HeadPos, target.Torso)))
+            { BeginShot(mate, true, now); return; }
             if (target == null) { Mode = BotMode.Wander; Wander(); return; }
-            // Passe : décidée une fois par possession (PassChance, plus souvent pour le coéquipier de l'humain), si le coéquipier est libre et en vue.
-            if (passPlan && mate != null && mate.HeldBall == null && !mate.IsGhost && CanSee(mate) && (EyePos - mate.Head.Origin).Length() is > 1.5f and < 8f)
-            { passPlan = false; BeginShot(mate, true, now); return; }
             float dist = (target.Head.Origin - EyePos).Length();
             bool ok = CanSee(target) && dist >= Tuning.C.Bots.ShootMin && dist <= Tuning.C.Bots.ShootMax;
             if (ok) { BeginShot(target, false, now); return; }
@@ -200,13 +306,21 @@ public sealed partial class BotDriver : IPlayerDriver
         }
 
         // Sans balle : menace -> abri ; sinon balle libre ; sinon rôder.
-        var threat = FindThreat();
-        if (threat != null && !Filmed && rng.NextDouble() < Tuning.C.Bots.CoverChance)
+        if (recvBall != null) { fetchBall = null; hasGoal = false; return; }
+        if (!Filmed && now >= nextCover && FindThreat() is { } threat &&
+            rng.NextDouble() < Tuning.C.Bots.CoverChance)
         {
             Mode = BotMode.Cover;
             var (cell, crouch) = FindCover(threat);
             SetGoal(cell);
-            crouchWanted = crouch && (new Vector2(cell.X - P.Head.Origin.X, cell.Z - P.Head.Origin.Z)).Length() < 0.5f;
+            lowCover = crouch;
+            fetchBall = null;
+            coverUntil = now + Tuning.C.Bots.CoverCommit;
+            nextCover = coverUntil + .35;
+        }
+        if (Mode == BotMode.Cover && now < coverUntil)
+        {
+            crouchWanted = lowCover && new Vector2(goal.X - EyePos.X, goal.Z - EyePos.Z).Length() < .5f;
             return;
         }
         var ball = ChooseBall();
@@ -238,12 +352,21 @@ public sealed partial class BotDriver : IPlayerDriver
             if (b.Kind != BallKind.Normal || !b.IsFree || b.IsReservedAgainst(P) || !b.IsInsideTree()) continue;
             if (b.GetParent() != P.GetParent() && b.GetParent()?.GetParent() != P.GetParent()) { /* balles sous un autre nœud : accepté */ }
             var bp = b.GlobalPosition;
+            if (Arena.Current is { Gallery:true } terrain && terrain.BalconyAt(bp) is { } floor && bp.Y>=floor.Height) continue;
             float d = new Vector2(bp.X - P.Head.Origin.X, bp.Z - P.Head.Origin.Z).Length();
             // Un adversaire bien plus proche la prendra : on laisse (sauf si c'est la seule).
             foreach (var e in Enemies()) if (new Vector2(bp.X - e.Head.Origin.X, bp.Z - e.Head.Origin.Z).Length() + Tuning.C.Bots.EnemyCloserMargin < d) { d += Tuning.C.Bots.EnemyCloserPenalty; break; }
-            // Le coéquipier qui va déjà vers cette balle (et en est plus proche) la garde : on prend une autre balle.
-            if (Mate()?.Driver is BotDriver md && md.FetchTarget == b && md.P.HeldBall == null
-                && new Vector2(bp.X - md.P.Head.Origin.X, bp.Z - md.P.Head.Origin.Z).Length() < d) d += Tuning.C.Bots.MateBallPenalty;
+            // Ne pas voler une balle à portée des mains de l'humain, ni accourir à deux sur la dernière.
+            if (Mate() is { HeldBall:null, IsGhost:false, HandsActive:true } mate && mate.Level == P.Level)
+            {
+                float dist = new Vector2(bp.X - mate.HeadPos.X, bp.Z - mate.HeadPos.Z).Length();
+                if (mate.IsHuman && dist < 1.05f && !b.IsReservedAgainst(mate) && !Map.SegmentBlocked(mate.HeadPos, bp)) continue;
+                if (mate.Driver is BotDriver md && md.Mode == BotMode.Fetch && md.FetchTarget == b && dist <= d)
+                {
+                    if (dist < 2f) continue;
+                    d += Tuning.C.Bots.MateBallPenalty;
+                }
+            }
             if (d < bd) { bd = d; best = b; }
         }
         return best;
@@ -267,15 +390,19 @@ public sealed partial class BotDriver : IPlayerDriver
         return worst;
     }
 
+    Player? lastOpponent;
     void BeginShot(Player target, bool pass, double now)
     {
         ShotTarget = target; ShotIsPass = pass;
         Mode = BotMode.Shoot;
         crouchWanted = false;
         if (Act != ThrowAct.None || now < cooldownUntil || now < holdFireUntil) return;
+        // Release donne la priorité au contre. Ne pas rediriger sur un joueur
+        // protégé une passe ou un tir délibérément préparé vers un autre.
+        if (P.CounterTarget != target || PracticeMatch != null) P.CounterTarget = null;
         float charge;
         if (pass) charge = 0.15f;
-        else if (target.HandsState is HandsState.Stunned or HandsState.Disarmed) charge = 0f;
+        else if (P.CounterTarget == target) charge = 0f;
         else
         {
             float dist = (target.Head.Origin - EyePos).Length();
@@ -283,10 +410,109 @@ public sealed partial class BotDriver : IPlayerDriver
             float k = Mathf.Clamp(dist / Tuning.C.Bots.ShootMax, 0.2f, 1f);
             charge = Mathf.Lerp(Tuning.C.Bots.ChargeMin, Tuning.C.Bots.ChargeMax, (float)rng.NextDouble() * k * (0.4f + 0.6f * Skill));
         }
-        chargeWanted = charge;
+        chargeWanted = !pass && PracticeMatch != null ? Mathf.Max(charge, Tuning.C.Practice.BotAim) : charge;
         ThrowHand = P.HeldBall != null ? P.HeldHand : prefHand;
         Act = ThrowAct.Aim; actT0 = now; feinting = false; feintsDone = 0; releasedThisSwing = false;
         hasGoal = false;
+    }
+
+    bool ThinkGallery(Arena court,double now)
+    {
+        bool play=Phase is MatchPhase.Playing or MatchPhase.Overtime && !P.IsGhost;
+        bool activeShot=Act is ThrowAct.Aim or ThrowAct.Swing;
+        if (P.Level==0)
+        {
+            if (wentUp)
+            {
+                wentUp=false; route=null; nextDeck=now+11;
+                hasGoal=false; path.Clear();
+            }
+            if (!play || P.CounterTarget!=null || P.GateBusy)
+            {
+                route=null;
+                if (P.GateBusy)
+                {
+                    nextDeck=now+3;
+                    Mode=BotMode.Wander;
+                    SetGoal(P.HeadPos+Vector3.Forward*Mathf.Sign(P.HeadPos.Z)*1.48f);
+                    return true;
+                }
+                return false;
+            }
+            if (activeShot || P.GateLatched || now<nextDeck) return false;
+            if (route==null)
+            {
+                var deck=court.NearestBalcony(P.HeadPos);
+                if (deck==null || !VerticalSystem.FreeGate(P,deck) || deck.PadDistance(P.HeadPos)>5.32f) return false;
+                bool own=(deck.Pad.X<0)==(P.Team==Team.Orange);
+                if (!own || Mate() is { } friend && (friend.Level>0 ||
+                    friend.Driver is BotDriver ally && ally.route==deck)) return false;
+                // Un porteur profite d'une fenêtre de tir en hauteur pendant que
+                // son équipier couvre le centre. Un ballon perdu là-haut reste récupérable.
+                bool opportunity=P.HeldBall!=null && (P.Team==Team.Orange ? P.Slot==1 :
+                    (P.Slot+Mathf.Max(1,lastRound))%2==1);
+                bool upstairs=false;
+                if (!opportunity && P.HeldBall==null)
+                    foreach (var b in Ball.All)
+                        if (b.IsFree && b.GlobalPosition.Y>=deck.Height && deck.ContainsXZ(b.GlobalPosition))
+                        { upstairs=true;break; }
+                if (!opportunity && !upstairs) return false;
+                route=deck;
+                deckUntil=now+4.7;
+            }
+            if (now>deckUntil || !VerticalSystem.FreeGate(P,route))
+            {
+                route=null; nextDeck=now+4.5;
+                return false;
+            }
+            Mode=BotMode.Lift;
+            crouchWanted=false;
+            SetGoal(route.Pad);
+            return true;
+        }
+
+        if (activeShot && play) return true;
+        var balcony=court.NearestBalcony(P.HeadPos);
+        if (balcony==null) return false;
+        if (!wentUp)
+        {
+            wentUp=true; deckUntil=now+5.25;
+            path.Clear();
+        }
+        route=balcony;
+        crouchWanted=false;
+        if (!play) Act=ThrowAct.None;
+        if (!play || now>deckUntil || P.HeldBall==null && now>deckUntil-2.65)
+        {
+            Mode=BotMode.Lift;
+            // Une sortie du cercle est nécessaire avant toute descente.
+            bool occupied=!VerticalSystem.FreeGate(P,balcony);
+            SetGoal(P.GateLatched || occupied ? balcony.Lookout : balcony.Pad);
+            return true;
+        }
+        if (P.HeldBall==null)
+        {
+            foreach (var b in Ball.All)
+            {
+                if (!b.IsFree || b.IsReservedAgainst(P) || b.GlobalPosition.Y<balcony.Height || !balcony.ContainsXZ(b.GlobalPosition)) continue;
+                Mode=BotMode.Fetch;
+                fetchBall=b;
+                SetGoal(b.GlobalPosition);
+                crouchWanted=b.GlobalPosition.Y<P.FloorY+.89f && (b.GlobalPosition-P.HeadPos).Length()<1.74f;
+                return true;
+            }
+        }
+        var mark=balcony.Lookout;
+        var dm=new Vector2(mark.X-P.HeadPos.X,mark.Z-P.HeadPos.Z);
+        if (P.HeldBall!=null && dm.Length()<.56f && PickTarget() is { } target && CanSee(target))
+        {
+            hasGoal=false;
+            BeginShot(target,false,now);
+            return true;
+        }
+        Mode=BotMode.Perch;
+        SetGoal(mark);
+        return true;
     }
 
     void ThinkPerched(double now)
@@ -402,19 +628,29 @@ public sealed partial class BotDriver : IPlayerDriver
     void UpdateThrow(double now, float dt)
     {
         if (Act == ThrowAct.None) return;
-        if (P.IsGhost || !P.HandsActive && Act is ThrowAct.Aim) { Act = ThrowAct.None; return; }
+        if (P.IsGhost || Act is ThrowAct.Aim or ThrowAct.Swing &&
+            (!P.HandsActive || !ShotIsPass && ShotTarget != null && !AvailableTarget(ShotTarget)))
+        { Act = ThrowAct.None; return; }
         double t = now - actT0;
         switch (Act)
         {
             case ThrowAct.Aim:
             {
                 if (P.HeldBall == null || ShotTarget == null || ShotTarget.IsGhost || !CanSee(ShotTarget)) { Act = ThrowAct.None; return; }
-                bool locked = P.LockTarget == ShotTarget;
+                if (ShotIsPass && !CanFeed(ShotTarget, now)) { Act = ThrowAct.None; passPlan = false; return; }
+                double contact = now + Tuning.C.Bots.SwingTime * ThrowMotion.ReleasePart;
+                if (!ShotIsPass && !CanFire(ShotTarget, contact))
+                {
+                    if (t > .8) { Act = ThrowAct.None; cooldownUntil = now + .15; }
+                    return;
+                }
+                bool locked = ShotIsPass || P.LockTarget == ShotTarget || P.CounterTarget == ShotTarget;
                 // Armé et verrouillé : on garde la charge voulue ; sans verrou (pas de réponse du jeu), on tire après LockWait.
                 bool ready = t >= 0.25 && (locked ? t >= chargeWanted : t >= chargeWanted + Tuning.C.Bots.LockWait);
                 if (ready && Speed < 0.6f)
                 {
-                    feinting = !ShotIsPass && feintsDone == 0 && rng.NextDouble() < Tuning.C.Bots.FeintChance;
+                    feinting = !ShotIsPass && PracticeMatch == null && P.CounterTarget == null && feintsDone == 0 &&
+                        rng.NextDouble() < Tuning.C.Bots.FeintChance;
                     Act = ThrowAct.Swing; actT0 = now; releasedThisSwing = false;
                 }
                 break;
@@ -422,16 +658,16 @@ public sealed partial class BotDriver : IPlayerDriver
             case ThrowAct.Swing:
             {
                 float u = (float)(t / Tuning.C.Bots.SwingTime);
-                if (!feinting && !releasedThisSwing && u >= 0.7f) DoRelease();
-                if (u >= 1f)
+                if (feinting && u >= 1f)
                 {
-                    if (feinting) { feintsDone++; Act = ThrowAct.Aim; actT0 = now - 0.0; chargeWanted = 0.25f; feinting = false; }
-                    else { Act = ThrowAct.Follow; actT0 = now; }
+                    feintsDone++; Act = ThrowAct.Aim;
+                    actT0 = now - ThrowMotion.DrawTime;
+                    chargeWanted = .25f; feinting = false;
                 }
                 break;
             }
             case ThrowAct.Follow:
-                if (t >= 0.25) { Act = ThrowAct.None; cooldownUntil = now + Tuning.C.Bots.RecoverTime; shotsThisRound++; }
+                if (t >= ThrowMotion.FollowTime) { Act = ThrowAct.None; cooldownUntil = now + Tuning.C.Bots.RecoverTime; shotsThisRound++; }
                 break;
         }
     }
@@ -441,13 +677,19 @@ public sealed partial class BotDriver : IPlayerDriver
         releasedThisSwing = true;
         var target = ShotTarget!;
         var from = P.HandPos(ThrowHand);
-        float speed = ShotIsPass ? Tuning.C.Bots.PassSpeed
-            : Mathf.Lerp(Tuning.C.Bots.ThrowSpeedMin, Tuning.C.Bots.ThrowSpeedMax, Mathf.Clamp(0.25f + 0.55f * Skill + 0.2f * (float)rng.NextDouble(), 0f, 1f));
+        if (ShotIsPass)
+        {
+            passPlan = false;
+            Released?.Invoke(ThrowHand, (target.Torso - from).Normalized() * Tuning.C.Throw.PassVMax, Vector3.Zero);
+            if (P.PassToMate()) nextPass = GameClock.Now + Tuning.C.Bots.TeamPassCooldown;
+            return;
+        }
+        float speed = Mathf.Lerp(Tuning.C.Bots.ThrowSpeedMin, Tuning.C.Bots.ThrowSpeedMax, Mathf.Clamp(0.25f + 0.55f * Skill + 0.2f * (float)rng.NextDouble(), 0f, 1f));
+        if (PracticeMatch != null) speed = Mathf.Min(speed, Tuning.C.Practice.BotThrowSpeed);
         // Point visé : le torse, anticipé du déplacement de la cible (les débutants n'anticipent qu'à moitié).
         var aim = target.Torso;
         float flight = Mathf.Max(0.1f, (aim - from).Length() / speed);
         aim += target.HeadVelocity * flight * Mathf.Lerp(0.3f, 0.9f, Skill) * 0.5f;
-        if (ShotIsPass) aim = target.HandPos(HandSide.Right) + new Vector3(0, 0.1f, 0);
         var dir = (aim - from).Normalized();
         // Erreur d'angle : large pour un débutant, faible pour un fort.
         float err = Mathf.DegToRad(Mathf.Lerp(5.5f, 0.6f, Skill)) * Gauss();
@@ -456,14 +698,42 @@ public sealed partial class BotDriver : IPlayerDriver
         var spin = Vector3.Zero;
         Released?.Invoke(ThrowHand, v, spin);
         P.Release(ThrowHand, v, spin);
+        if (P.HeldBall == null)
+        {
+            lastOpponent = target;
+            PracticeMatch?.RememberPracticeShot(target);
+        }
     }
 
     // ------------------------------------------------------------------ marche
+    // La zone de sécurité est plus large que le disque d'activation. Un bot
+    // en attente sur le bord ne reçoit donc pas nécessairement GateBusy.
+    // Seul le bot marche vers la sortie, le poste du joueur reste inchangé.
+    void YieldGate(Vector3 pos, ref Vector3 desired, float speed)
+    {
+        if (Arena.Current is not { Gallery:true } court) return;
+        var deck=court.NearestBalcony(pos);
+        if (deck==null || deck.PadDistance(pos)>1.16f) return;
+        foreach (var other in Player.All)
+        {
+            if (other==P || !GodotObject.IsInstanceValid(other) || !other.IsHuman ||
+                other.GetParent()!=P.GetParent() || deck.PadDistance(other.HeadPos)>.98f) continue;
+            // Au sol, traverser l'ouverture vers la piste. En haut, rejoindre
+            // le centre du balcon. Le trajet reste soumis aux collisions.
+            var exit=P.Level==0 ? deck.Pad+Vector3.Forward*Mathf.Sign(deck.Pad.Z)*1.62f : deck.Lookout;
+            exit.Y=0;
+            var away=exit-pos;
+            if (away.LengthSquared()>.01f)
+                desired=away.Normalized()*Mathf.Min(speed,2.4f);
+            return;
+        }
+    }
+
     void Walk(float dt, double now)
     {
         var pos = new Vector3(P.Head.Origin.X, 0, P.Head.Origin.Z);
         bool still = Act is ThrowAct.Aim or ThrowAct.Swing || P.IsCrouched && crouchAmt > 0.9f && Mode == BotMode.Cover
-                     || P.Level > 0 && Mode != BotMode.Lift;
+                     || P.Level > 0 && Mode != BotMode.Lift && Arena.Current?.Gallery!=true;
         Vector3 desired = Vector3.Zero;
         float maxSpeed = Tuning.C.Bots.WalkSpeed;
 
@@ -495,17 +765,34 @@ public sealed partial class BotDriver : IPlayerDriver
         }
         else if (still) { desired = Vector3.Zero; }
 
+        YieldGate(pos,ref desired,maxSpeed);
         vel = vel.MoveToward(desired, Tuning.C.Bots.WalkAccel * (def.Kind == DefKind.Dodge ? 3f : 1f) * dt);
         if (vel.Length() > maxSpeed) vel = vel.Normalized() * maxSpeed;
         var np = pos + vel * dt;
         // Les avatars se traversent ; seuls les décors arrêtent le bot (glissement par axe).
-        float r = Tuning.C.Bots.AgentRadius * 0.8f;
+        float r = Arena.Current?.Gallery==true ? GroundRadius : Tuning.C.Bots.AgentRadius*.8f;
         bool lvl0 = P.Level == 0;
+        // La grille borne le but, pas l'élan après une esquive ou un K.O.
+        // Annuler seulement la composante qui franchit la limite de jeu.
+        if (lvl0 && Arena.Current is { Station:true } court)
+        {
+            var edge=court.PlayHalfExtents;
+            if (Mathf.Abs(np.X)>edge.X) { np.X=Mathf.Clamp(np.X,-edge.X,edge.X); vel.X=0; }
+            if (Mathf.Abs(np.Z)>edge.Y) { np.Z=Mathf.Clamp(np.Z,-edge.Y,edge.Y); vel.Z=0; }
+        }
         if (lvl0 && Map.Blocked(np.X, np.Z, r))
         {
             if (!Map.Blocked(np.X, pos.Z, r)) { np.Z = pos.Z; vel.Z = 0; }
             else if (!Map.Blocked(pos.X, np.Z, r)) { np.X = pos.X; vel.X = 0; }
             else { np = pos; vel = Vector3.Zero; }
+        }
+        if (!lvl0 && Arena.Current is { Gallery:true } deck && !deck.WalkableOnDeck(np,.322f))
+        {
+            var a=new Vector3(np.X,0,pos.Z);
+            var b=new Vector3(pos.X,0,np.Z);
+            if (deck.WalkableOnDeck(a,.322f)) { np=a; vel.Z=0; }
+            else if (deck.WalkableOnDeck(b,.322f)) { np=b; vel.X=0; }
+            else { np=pos; vel=Vector3.Zero; }
         }
         newPos = np;
     }

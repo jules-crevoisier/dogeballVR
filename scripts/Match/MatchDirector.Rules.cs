@@ -74,9 +74,49 @@ public partial class MatchDirector
         GameEvents.Caught -= OnCaughtEvent;
     }
 
+    // L'atelier peut démarrer dans la scène d'un match qui vient de finir.
+    // Les fantômes, l'étage, l'invulnérabilité et le gel de fin de manche
+    // n'ont aucune place dans cet exercice.
+    internal void BeginTraining()
+    {
+        Round=0; RoundTime=0;
+        MatchWinner=LastRoundWinner=null;
+        ResetPoint();
+        RoundsWon[0]=RoundsWon[1]=RoundKo[0]=RoundKo[1]=RoundCatches[0]=RoundCatches[1]=0;
+        ghostSince.Clear(); invulnUntil.Clear(); pendingKick.Clear(); AbsentPlayers.Clear();
+        lastHearts.Clear(); lastDamage.Clear();
+        ResetBallRules();
+        foreach (var b in Ball.All.ToArray())
+            if (!b.IsQueuedForDeletion()) { b.EndThreat(); b.Despawn(); }
+        Items?.ResetRound();
+        foreach (var p in players)
+        {
+            p.ChangeDeck(0,0);
+            p.GateCharge=0; p.GateLatched=p.GateBusy=p.OffDeck=false;
+            p.Hearts=Tuning.C.Match.Hearts;
+            p.Invulnerable=false;
+            if (p.Position is PositionState.Ghost or PositionState.Terrace or PositionState.Perched)
+                p.Position=PositionState.InPlay;
+            p.ResetForLesson();
+        }
+        SetPhase(MatchPhase.Tutorial);
+    }
+
+    internal void EndTraining()
+    {
+        if (Phase!=MatchPhase.Tutorial) return;
+        foreach (var p in players) p.ResetForLesson();
+        SetPhase(MatchPhase.Boot);
+    }
+
     partial void OnStartMatch()
     {
         if (arena == null) return;
+        ClearPractice();
+        // La régie a déjà négocié et chargé les paniers pendant l'accueil.
+        // Conserver ces meshes au service évite de les recréer à la première passe.
+        SyncHoops(Hoops != null || !RoomHost.Wanted && RoomClient.Current == null);
+        Hoops?.ResetScores();
         Rng = new Random(Main.Seed);
         RoundsWon[0] = RoundsWon[1] = 0;
         MatchWinner = null; LastRoundWinner = null;
@@ -96,6 +136,7 @@ public partial class MatchDirector
     void BeginRound(int n)
     {
         Round = n;
+        ResetPoint();
         RoundKo[0] = RoundKo[1] = 0;
         RoundCatches[0] = RoundCatches[1] = 0;
         RoundTime = 0f;
@@ -112,6 +153,11 @@ public partial class MatchDirector
             lastHearts[p] = p.Hearts; lastDamage[p] = now;
         }
         Items?.ResetRound();
+        if (Practice)
+        {
+            StartPractice();
+            return;
+        }
         SetPhase(MatchPhase.WaitingMarks);
         GameEvents.RaiseRoundStarted(n);
         GameEvents.RaiseAnnounce($"manche_{n}");
@@ -122,7 +168,9 @@ public partial class MatchDirector
     public bool OnMark(Player p)
     {
         if (arena == null) return true;
+        if (arena.Gallery && p.Level>0) return false;
         if ((p.Compact || p.Arcade) && p.IsHuman) return true;
+        if (arena.Station && p.IsHuman && p.Driver is PcDriver && Main.Salon) return true;
         var m = arena.StartMark(p.Team, p.Slot);
         var h = p.HeadPos;
         return new Vector2(h.X - m.X, h.Z - m.Z).Length() <= Tuning.C.Match.MarkRadius;
@@ -172,9 +220,11 @@ public partial class MatchDirector
     void TickPlay(float dt)
     {
         RoundTime += dt;
+        if (Practice) TickPracticeSeats();
         TickAbsent(); TickPending();
         TickGhosts(); TickInvulnerability(); TickRegen();
         TickBalls(dt);
+        if (Practice) return;
         Items?.Tick(dt);
         CheckRoundEnd();
     }
@@ -233,7 +283,7 @@ public partial class MatchDirector
     void AfterRoundEnd()
     {
         var m = Tuning.C.Match;
-        bool decided = RoundsWon[0] >= m.RoundsToWin || RoundsWon[1] >= m.RoundsToWin || Round >= m.Rounds;
+        bool decided = IsDecided;
         if (!decided) { SetPhase(MatchPhase.Pause); return; }
         Team w = RoundsWon[0] == RoundsWon[1] ? CoinFlip(Main.Seed, 100 + Round) : (RoundsWon[0] > RoundsWon[1] ? Team.Orange : Team.Bleu);
         MatchWinner = w;
@@ -244,7 +294,7 @@ public partial class MatchDirector
 
     partial void OnPhysics(double delta)
     {
-        if (arena == null || Phase == MatchPhase.Boot) return;
+        if (arena == null || Phase is MatchPhase.Boot or MatchPhase.Tutorial) return;
         float dt = (float)delta;
         PhaseTime += dt;
         switch (Phase)
@@ -287,7 +337,7 @@ public partial class MatchDirector
     public Ball? GiveBallInHand(Player p, BallKind kind = BallKind.Normal)
     {
         if (ballsRoot == null || p.HeldBall != null) return null;
-        var side = p.IsHuman && ShowcaseSettings.LeftHanded ? HandSide.Left : HandSide.Right;
+        var side = p.IsHuman && (RoomHost.Wanted ? p.LeftServe : ShowcaseSettings.LeftHanded) ? HandSide.Left : HandSide.Right;
         var ball = Ball.Spawn(ballsRoot, p.HandPos(side), kind);
         p.GiveBall(ball, side);
         GameEvents.RaiseBallPicked(ball, p);
@@ -298,9 +348,12 @@ public partial class MatchDirector
 
     void OnKnockedOutEvent(Player victim, Player? by)
     {
+        if (RoomClient.Current!=null) return; // l'hôte a déjà compté le point
         if (Phase is not (MatchPhase.Playing or MatchPhase.Overtime)) return;
         if (!players.Contains(victim) || ghostSince.ContainsKey(victim)) return;   // Player.Defense passe en Ghost AVANT l'événement : on teste le registre, pas IsGhost
-        RoundKo[(int)TeamColors.Other(victim.Team)]++;
+        var scoringTeam = TeamColors.Other(victim.Team);
+        RoundKo[(int)scoringTeam]++;
+        RememberPoint(scoringTeam);
         victim.Position = PositionState.Ghost;
         victim.Invulnerable = false;
         invulnUntil.Remove(victim);
@@ -316,6 +369,7 @@ public partial class MatchDirector
 
     void OnCaughtEvent(Player receiver, Player? from, Ball ball, bool perfect, bool pass)
     {
+        if (RoomClient.Current!=null) return;
         if (Phase is MatchPhase.Playing or MatchPhase.Overtime) RoundCatches[(int)receiver.Team]++;
         Items?.OnCaught(ball);
     }
@@ -335,6 +389,11 @@ public partial class MatchDirector
         {
             var p = kv.Key;
             double t = now - kv.Value;
+            if (Practice)
+            {
+                if (t >= Tuning.C.Practice.RespawnAfter) Respawn(p, true);
+                continue;
+            }
             if (t >= m.GhostMinTime && arena!.InStartBand(p.Team, p.HeadPos)) Respawn(p, false);
             else if (t >= m.GhostMaxTime) Respawn(p, InOwnHalf(p));
         }
@@ -352,6 +411,16 @@ public partial class MatchDirector
             invulnUntil[p] = GameClock.Now + Tuning.C.Match.RespawnInvuln;
         }
         GameEvents.RaiseRespawned(p);
+    }
+
+    // La première perte de cœur démarre seule le délai. Une deuxième balle
+    // au même pas physique ne consomme rien et ne prolonge pas la protection.
+    internal void ProtectAfterDamage(Player p)
+    {
+        if (RoomClient.Current != null || Phase is not (MatchPhase.Playing or MatchPhase.Overtime) ||
+            p.Hearts <= 0 || p.Invulnerable || !players.Contains(p) || Tuning.C.Match.HitProtection <= 0) return;
+        p.Invulnerable = true;
+        invulnUntil[p] = GameClock.Now + Tuning.C.Match.HitProtection;
     }
 
     void TickInvulnerability()
@@ -373,7 +442,7 @@ public partial class MatchDirector
             if (!lastHearts.TryGetValue(p, out int h)) { lastHearts[p] = p.Hearts; lastDamage[p] = now; continue; }
             if (p.Hearts < h) lastDamage[p] = now;
             lastHearts[p] = p.Hearts;
-            if (p.Hearts < m.Hearts && now - lastDamage[p] >= m.RegenAfter)
+            if (p.Hearts < m.Hearts && now - lastDamage[p] >= (Practice ? Tuning.C.Practice.RegenAfter : m.RegenAfter))
             {
                 p.Hearts++;
                 lastHearts[p] = p.Hearts; lastDamage[p] = now;

@@ -19,22 +19,28 @@ public partial class RoomDialer : Node3D
     string input = "";
     Label3D display = null!, help = null!;
     bool entering, manual;
+    Sprite3D status=null!;
     RoomDiscovery? discovery;
     VrButton3D mode = null!, other = null!, join = null!, retry = null!;
     readonly List<VrButton3D> keypad = new();
     readonly RoomList rooms = new();
     int selected;
     ulong searchEnd, decideAt;
+    StableEyes eyes;
+    string? deferredIp;
     string connecting = "";
     static bool attempted;
 
     public override void _Ready()
     {
-        ArenaUi.Text(this, "SALLE PC", new(0, .557f, 0), .137f, Colors.White, true);
-        display = ArenaUi.Text(this, "", new(0, .39f, 0), .069f, ArenaUi.Lime);
-        help = ArenaUi.Text(this, "", new(0, -.562f, 0), .048f, Colors.White);
-        help.OutlineSize = display.OutlineSize = 12;
-        help.OutlineModulate = display.OutlineModulate = ArenaUi.Ink;
+        ArenaUi.Pane(this,"Connexion",new(2.067f,1.482f),Vector3.Zero);
+        ArenaUi.Icon(this,"wifi",new(-.827f,.563f,0),.106f,ArenaUi.DeepTeal);
+        ArenaUi.Caption(this,"Salle PC",-.71f,.563f,.103f,ArenaUi.Carbon,true,HorizontalAlignment.Left);
+        display=ArenaUi.Caption(this,"",.882f,.558f,.063f,ArenaUi.DeepTeal,true,HorizontalAlignment.Right);
+        ArenaUi.Rule(this,new(0,.41f,0),1.81f,ArenaUi.Stroke);
+        help=ArenaUi.Caption(this,"",0,-.565f,.053f,ArenaUi.Slate);
+        status=ArenaUi.Icon(this,"salle",new(0,.207f,0),.176f,ArenaUi.Slate);
+
         string[] keys = { "1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "Effacer" };
         for (int i = 0; i < keys.Length; i++)
         {
@@ -58,7 +64,7 @@ public partial class RoomDialer : Node3D
     VrButton3D Make(string key, float x, float y, float width, Action action)
     {
         var b = new VrButton3D { Name = key == "." ? "Point" : key, Id = "pad", Text = key,
-            Size = new(width, .157f), Position = new(x, y, 0), Tint = ArenaUi.Lime, Pressed = action };
+            Size = new(width, .157f), Position = new(x, y, 0), Tint = ArenaUi.Gold, Pressed = action };
         AddChild(b);
         b.SetAvailable(false);
         return b;
@@ -70,7 +76,7 @@ public partial class RoomDialer : Node3D
         foreach (var child in GetChildren()) if (child is VrButton3D button) button.SetAvailable(show);
         Cancel();
         if (!show) return;
-        Search(false);
+        Search(Main.SimulatedHeadset);
         if (!attempted && Main.Args.TryGetValue("join", out string? ip))
         {
             attempted = true;
@@ -85,8 +91,10 @@ public partial class RoomDialer : Node3D
         input = "";
         selected = 0;
         decideAt = 0;
+        eyes=default;
         rooms.Clear();
         manual = byHand;
+        status.Visible=!manual;
         mode.SetText(manual ? "Détecter" : "Saisir IP");
         foreach (var key in keypad) key.SetAvailable(manual);
         other.SetAvailable(false);
@@ -95,7 +103,7 @@ public partial class RoomDialer : Node3D
         if (manual) { Prompt(); return; }
         searchEnd = Time.GetTicksMsec() + 3900;
         display.Text = "Recherche en Wi-Fi…";
-        help.Text = "Ouvre Salle-LAN sur le PC du même réseau.";
+        help.Text = "Ouvre la salle sur le même Wi-Fi.";
         try { discovery = new RoomDiscovery(false); }
         catch (Exception) { Search(true); }
     }
@@ -122,7 +130,7 @@ public partial class RoomDialer : Node3D
     void Prompt()
     {
         display.Text = input.Length > 0 ? input : "Adresse IP du PC";
-        help.Text = "Saisis l’adresse locale du PC puis OK.";
+        help.Text = "";
     }
 
     void Type(string key)
@@ -150,11 +158,13 @@ public partial class RoomDialer : Node3D
     void Connect(string ip)
     {
         if (!IPAddress.TryParse(ip, out var host) || !RoomWire.Private(host) || tcp != null || wire != null) return;
+        if (Main.VrActive && eyes.Reference==0) { deferredIp=ip; return; }
         discovery?.Dispose();
         discovery = null;
         join.SetAvailable(false);
         other.SetAvailable(false);
         retry.SetAvailable(false);
+        foreach (var key in keypad) key.SetAvailable(false);
         connecting = ip;
         tcp = new TcpClient(AddressFamily.InterNetwork);
         pending = tcp.ConnectAsync(host, RoomWire.Port);
@@ -165,6 +175,7 @@ public partial class RoomDialer : Node3D
 
     void Cancel()
     {
+        deferredIp=null;
         discovery?.Dispose();
         discovery = null;
         tcp?.Dispose();
@@ -178,7 +189,31 @@ public partial class RoomDialer : Node3D
 
     public override void _Process(double delta)
     {
-        if (entering) return;
+        if (entering || !Visible) return;
+        // Garder le suivi pendant toute la connexion, y compris si le joueur
+        // s'est relevé après avoir choisi la salle en position assise.
+        if (Main.VrActive && VrRig.Current is { } rig)
+        {
+            float y=rig.HeadLocal.Origin.Y;
+            bool ready=XrBoot.Focused && (rig.Hands[0].Tracked || rig.Hands[1].Tracked)
+                && y is >.70f and <2.3f;
+            bool first=eyes.Reference==0;
+            eyes.Observe(ready ? y : 0,(float)delta);
+            if (first && (discovery!=null || deferredIp!=null))
+            {
+                searchEnd=Time.GetTicksMsec()+3900;
+                display.Text=ready ? "Calibrage…" : "Prends tes manettes";
+                help.Text="Garde ta position de jeu un instant.";
+                if (eyes.Reference==0) return;
+                display.Text="Recherche en Wi-Fi…";
+                help.Text="Ouvre la salle sur le même Wi-Fi.";
+            }
+            if (deferredIp is { } address)
+            {
+                deferredIp=null;
+                Connect(address);
+            }
+        }
         if (pending == null && wire == null)
         {
             if (discovery == null) return;
@@ -210,15 +245,21 @@ public partial class RoomDialer : Node3D
                 wire = new RoomWire(tcp!);
                 tcp = null;
                 pending = null;
-                wire.Send(w => w.Write(RoomWire.Protocol));
+                wire.Send(w =>
+                {
+                    w.Write(RoomWire.Protocol);
+                    w.Write(Main.Salon);
+                    w.Write(ShowcaseSettings.LeftHanded);
+                });
             }
             wire?.Poll(r =>
             {
                 if (r.ReadInt32() != RoomWire.Protocol) throw new InvalidDataException();
                 int seat = r.ReadByte();
                 if (seat >= 4) throw new InvalidDataException();
-                RoomDiscovery.Remember(connecting);
-                RoomClient.Pending = (wire!, seat);
+                var court=Courts.Read(r);
+                if (!Main.SimulatedHeadset) RoomDiscovery.Remember(connecting);
+                RoomClient.Pending = (wire!,seat,court,Main.Salon,eyes.Reference);
                 wire = null;
                 entering = true;
             });
@@ -233,7 +274,7 @@ public partial class RoomDialer : Node3D
         catch (Exception e) when (e is IOException or SocketException or InvalidDataException or ObjectDisposedException)
         {
             Cancel();
-            if (manual) Prompt();
+            if (manual) { foreach (var key in keypad) key.SetAvailable(true); Prompt(); }
             else if (rooms.Count > 0) Choose();
             else { display.Text = "PC inaccessible"; retry.SetAvailable(true); }
             help.Text = "Connexion impossible. Vérifie la salle et les places libres.";
