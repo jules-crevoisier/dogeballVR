@@ -211,10 +211,15 @@ public sealed class FxGagsCanardsEtTaches : IAreneTest
         // Onomatopée à la touche (sauf pour le joueur qui porte le casque).
         GameEvents.RaiseHit(b, a, ball, new Vector3(3, 1.2f, 0));
         t.Check(g.HitWordCount == 1, "pas d'onomatopée à la touche");
-        b.IsHuman = true;
+        Gags.ExtraViewer = b;
         GameEvents.RaiseHit(b, a, ball, new Vector3(3, 1.2f, 0));
-        t.Check(g.HitWordCount == 1, "onomatopée collée au casque de la victime humaine");
+        t.Check(g.HitWordCount == 1, "onomatopée collée au casque de la victime qui porte le casque");
+        Gags.ExtraViewer = null;
+        // Un casque distant (IsHuman sur le PC arbitre) n'est pas « porteur du casque » ici : la TV voit ses gags.
+        b.IsHuman = true;
+        t.Check(!Gags.IsViewer(b), "un humain distant ne doit pas masquer ses gags à la TV");
         b.IsHuman = false;
+        t.Check(g.FlagCount >= 1, "pas de drapeau blanc au K.O.");
         // Taches : mur touché vite = tache ; sol ou balle lente = rien ; nombre borné ; vidées à la manche suivante.
         ball.LastThrower = a;
         GameEvents.RaiseBallBounced(ball, new Vector3(1, 1, 0), Vector3.Left, 12f);

@@ -246,10 +246,14 @@ public sealed class Tuning
         public float SwayStiffness = 60f, SwayDamping = 7f, SwayPush = 0.6f, SwayMax = 0.5f;
         /// <summary>Mots affichés à la touche (tirés au hasard), durée (s), taille du texte (m par pixel).</summary>
         public string[] HitWords = { "PAF !", "BONK !", "POUET !", "SPLAF !", "TCHAC !", "BIM !" };
-        public float HitWordSeconds = 0.8f, HitWordPixel = 0.0045f;
-        /// <summary>Taches sur les murs : vitesse minimale de la balle (m/s), nombre gardé à la fois, taille (m) à 6 et à 18 m/s.</summary>
+        public float HitWordSeconds = 0.8f, HitWordPixel = 0.0035f;
+        /// <summary>Pas de mot à moins de cette distance (m) des yeux d'un porteur de casque.</summary>
+        public float HitWordMinDistance = 1.2f;
+        /// <summary>La victime d'un K.O. agite un drapeau blanc au-dessus de la tête.</summary>
+        public bool WhiteFlag = true;
+        /// <summary>Taches sur les couverts fixes : vitesse minimale de la balle (m/s), nombre gardé à la fois, taille (m) à 6 et à 18 m/s.</summary>
         public float WallPaintMinSpeed = 6f, WallPaintSizeMin = 0.35f, WallPaintSizeMax = 0.7f;
-        public int WallPaintMax = 24;
+        public int WallPaintMax = 12;
     }
 
     /// <summary>Réglages du lot arène (GDD § 1, § 5, § 6). Ajoutés par le lot « arène, verticalité, sécurité ».</summary>

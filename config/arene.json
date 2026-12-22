@@ -272,11 +272,13 @@
     "SwayMax": 0.5,
     "HitWords": ["PAF !", "BONK !", "POUET !", "SPLAF !", "TCHAC !", "BIM !"],
     "HitWordSeconds": 0.8,
-    "HitWordPixel": 0.0045,
+    "HitWordPixel": 0.0035,
+    "HitWordMinDistance": 1.2,
+    "WhiteFlag": true,
     "WallPaintMinSpeed": 6,
     "WallPaintSizeMin": 0.35,
     "WallPaintSizeMax": 0.7,
-    "WallPaintMax": 24
+    "WallPaintMax": 12
   },
   "Map": {
     "LauncherRadius": 0.4,
