@@ -335,7 +335,7 @@ def lampadaires_et_guirlandes():
             cyl((x, 2.7, z), 0.06, 5.4, mat('poteau', 0.5, 0.4), seg=8)
             box((x - sx * 0.25, 5.35, z), (0.55, 0.06, 0.08), mat('poteau', 0.5, 0.4))
             sphere((x - sx * 0.5, 5.25, z), 0.16, mat('fenetre', 0.3, emit=7.0))
-    for sz in (-1, 1):
+    for sz in (-1,):
         pts = [(-FX + i * (2 * FX) / 24, 5.1 - 0.5 * math.sin(math.pi * i / 24), sz * FZ) for i in range(25)]
         tube(pts, 0.022, mat('#4a4450', 0.5))
         for i in range(1, 24, 2):
@@ -378,7 +378,7 @@ def immeuble(x0, wd, ht, base, sz, col, k, mur=False, trottoir=True, vedette=Fal
     box((cxb, 1.6, front - sz * 0.02), (wd - 0.4, 3.2, 0.05), mat('#5c5560', 0.8))
     # vitrine : lueur chaude douce (pas d'aplat blanc), montants, porte, et des formes d'étagères derrière la vitre
     vw = wd - 1.4
-    box((cxb, 1.35, front - sz * 0.05), (vw, 2.1, 0.03), mat('#ffd27a', 0.3, emit=0.6) if vedette else mat('#9a8a96', 0.3, emit=0.12))
+    box((cxb, 1.35, front - sz * 0.05), (vw, 2.1, 0.03), mat('#ffd27a', 0.3, emit=0.6) if vedette else mat('#ffcf8a', 0.3, emit=0.3))
     for i in range(int(vw / 1.3) + 1):
         box((cxb - vw / 2 + i * vw / max(int(vw / 1.3), 1), 1.35, front - sz * 0.08), (0.07, 2.1, 0.03), mat('#3a3436', 0.7))
     box((cxb + vw / 2 - 0.55, 1.2, front - sz * 0.075), (0.85, 1.8, 0.02), mat('#5b4a3e', 0.7))
@@ -434,9 +434,11 @@ def immeuble(x0, wd, ht, base, sz, col, k, mur=False, trottoir=True, vedette=Fal
             o.rotation_euler = (0, math.radians(38 if fy % 2 else -38), 0)
     toit = R.choice(['pignon', 'mansarde', 'plat', 'pignon'])
     if toit == 'pignon':
-        cyl((cxb, ht, base), 2.0, wd - 0.15, mat(R.choice(['#a5503a', '#4a5568', '#8a4a3a']), 0.8), axis='x', seg=4, smooth=False)
+        # prisme en boîte tournée de 45° : ses pignons ont des normales justes (le cylindre à 4 côtés les cuisait en noir)
+        o = box((cxb, ht, base), (wd - 0.15, 2.83, 2.83), mat(R.choice(['#c8664a', '#8592b8', '#b5654c']), 0.8))
+        o.rotation_euler = (math.pi / 4, 0, 0)
     elif toit == 'mansarde':
-        box((cxb, ht + 0.8, base), (wd - 0.35, 1.6, 3.3), mat('#4a5568', 0.7), bevel=0.5, seg=1)
+        box((cxb, ht + 0.8, base), (wd - 0.35, 1.6, 3.3), mat('#8592b8', 0.7), bevel=0.5, seg=1)
         for i in range(max(1, int((wd - 1.0) / 2.2))):
             dx = x0 + 0.8 + (i + 0.5) * (wd - 1.6) / max(1, int((wd - 1.0) / 2.2))
             box((dx, ht + 0.9, front - sz * 0.5), (0.8, 0.9, 0.6), mat('corniche', 0.8))
@@ -539,6 +541,7 @@ def tourner(faire, deg, pivot):
 
 
 REPERES = set()
+NUM_PERS = 0
 
 
 def repere(faire):
@@ -551,12 +554,12 @@ def repere(faire):
 def adoucir(objs):
     """Fond derrière le grillage : couleurs désaturées d'environ un tiers et tirées vers le lavande du ciel, lumières des
     fenêtres baissées. Le terrain, les couverts et les repères gardent le plus fort contraste."""
-    lav = srgb('#8e84b0')
+    lav = srgb('#b3a9d0')
     copies = {}
 
     def terne(c, k):
         lum = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
-        return tuple((x + (lum - x) * 0.35) * (1 - k) + l * k for x, l in zip(c[:3], lav[:3])) + (1.0,)
+        return tuple((x + (lum - x) * 0.3) * (1 - k) + l * k for x, l in zip(c[:3], lav[:3])) + (1.0,)
     for o in objs:
         if o.name in REPERES:
             continue
@@ -708,9 +711,9 @@ def ville():
     repere(panneau)
     repere(metro)
     # canette géante dans l'axe du terrain, sur la rue basse de l'ouest : vue en entier depuis le camp bleu
-    box((-36.0, 3.7, 0.0), (4.4, 7.4, 6.0), mat('brique2', 0.9))
-    repere(lambda: grossir(lambda: tourner(lambda: canette_geante(-36.0, 7.4, 0.0), 90, (-36.0, 7.4, 0.0)),
-                           2.0, (-36.0, 7.4, 0.0)))
+    box((-36.0, 2.6, 0.0), (4.4, 5.2, 6.0), mat('brique2', 0.9))
+    repere(lambda: grossir(lambda: tourner(lambda: canette_geante(-36.0, 5.2, 0.0), 90, (-36.0, 5.2, 0.0)),
+                           1.8, (-36.0, 5.2, 0.0)))
     repere(enseigne_geante)
     sol_patine()
     facades_est()
@@ -764,8 +767,8 @@ def chateau_eau(x, ht, base):
     for dx in (-1.2, 1.2):
         for dz in (-1.2, 1.2):
             cyl((x + dx, ht + 1.2, base + dz), 0.08, 2.4, mat('noir', 0.6), seg=6)
-    cyl((x, ht + 4.0, base), 2.0, 3.2, mat('jaune', 0.8), seg=18)
-    cyl((x, ht + 6.2, base), 2.1, 1.3, mat('rouge', 0.7), r2=0.1, seg=18)
+    cyl((x, ht + 4.0, base), 2.0, 3.2, mat('jaune', 0.8, emit=0.35), seg=18)
+    cyl((x, ht + 6.2, base), 2.1, 1.3, mat('rouge', 0.7, emit=0.25), r2=0.1, seg=18)
     texte('DOGE', (x, ht + 4.0, base - 2.05), 0.9, 'marine', face='nord')
 
 
@@ -776,9 +779,10 @@ def enseigne_geante():
         cyl((x + 1.0, 12.0, dz), 0.12, 8.0, mat('noir', 0.6), seg=8)
     box((x, 14.5, 0), (0.2, 3.0, 9.0), mat('rouge', 0.6))
     texte('PIZZA', (x - 0.12, 14.5, 1.2), 2.0, 'blanc', face='ouest')
-    cyl((x - 0.2, 14.5, -3.0), 1.4, 0.2, mat('jaune', 0.7), axis='x', seg=3)      # part pointe en bas
+    cyl((x - 0.4, 14.5, -3.0), 1.4, 0.6, mat('jaune', 0.7), axis='x', seg=3)      # part pointe en bas, en volume
+    box((x - 0.4, 15.25, -3.0), (0.6, 0.35, 2.5), mat('ocre', 0.8), bevel=0.12)       # croûte
     for (dy, dz) in ((0.2, -2.9), (-0.4, -3.4), (-0.3, -2.5)):
-        cyl((x - 0.32, 14.5 + dy, dz), 0.2, 0.05, mat('rouge', 0.6), axis='x', seg=10)
+        cyl((x - 0.72, 14.5 + dy, dz), 0.2, 0.05, mat('rouge', 0.6), axis='x', seg=10)
 
 
 def sol_patine():
@@ -801,11 +805,11 @@ def canette_geante(x, ht, base):
     from mathutils import Matrix
     avant = set(bpy.context.scene.objects)
     y0 = ht + 0.3
-    box((x, ht + 0.15, base), (3.6, 0.3, 3.0), mat('noir', 0.7))
-    cyl((x, y0 + 2.6, base), 1.4, 5.2, mat('rouge', 0.5), seg=20)
-    cyl((x, y0 + 2.6, base), 1.42, 1.1, mat('blanc', 0.5), seg=20)
-    cyl((x, y0 + 5.25, base), 1.2, 0.12, mat('alu', 0.3, 0.8), seg=20)
-    cyl((x, y0 + 0.02, base), 1.2, 0.08, mat('alu', 0.3, 0.8), seg=20)
+    box((x, ht + 0.15, base), (3.6, 0.3, 3.0), mat('beton', 0.7))
+    cyl((x, y0 + 2.6, base), 1.4, 5.2, mat('rouge', 0.5, emit=0.45), seg=20)      # gonflable éclairé de l'intérieur
+    cyl((x, y0 + 2.6, base), 1.42, 1.1, mat('blanc', 0.5, emit=0.45), seg=20)
+    cyl((x, y0 + 5.25, base), 1.2, 0.12, mat('alu', 0.3, emit=0.3), seg=20)
+    cyl((x, y0 + 0.02, base), 1.2, 0.08, mat('alu', 0.3, emit=0.3), seg=20)
     zf = base + 1.42
     for ex, ferme in ((-0.5, False), (0.5, True)):
         if ferme:
@@ -892,9 +896,14 @@ def personne(c, sud, assis=False, pancarte=False):
     col = R.choice(['jaune', 'menthe', 'fleur', '#ffffff', '#ffb36b', '#8fd3ff', 'rouge', 'bleu'])
     bas = R.choice(['#5b6b8a', '#8a9bc0', 'marine', '#c9b28a'])
     peau = R.choice(['#f1c7a0', '#c98e62', '#8a5a3c', '#e0ac7e'])
-    gabarit = R.choice(['moyen', 'moyen', 'grand', 'rond', 'enfant'])
-    t = {'grand': 1.15, 'enfant': 0.72}.get(gabarit, R.uniform(0.92, 1.05))
-    lb = 0.62 if gabarit == 'rond' else (0.38 if gabarit == 'grand' else 0.46)
+    global NUM_PERS
+    NUM_PERS += 1
+    gabarit = ['grand', 'rond', 'moyen', 'enfant', 'rond', 'grand', 'moyen'][NUM_PERS % 7]
+    t = {'grand': 1.25, 'enfant': 0.72}.get(gabarit, R.uniform(0.92, 1.05))
+    lb = 0.66 if gabarit == 'rond' else (0.34 if gabarit == 'grand' else 0.46)
+    maillot = R.random() < 0.45               # maillot d'une équipe, numéro blanc
+    if maillot:
+        col = R.choice(['orange', 'bleu'])
     f = -1 if sud else 1                       # côté du terrain
     if not assis:
         for dx in (-0.09, 0.09):
@@ -904,15 +913,22 @@ def personne(c, sud, assis=False, pancarte=False):
     else:
         box((x, y + 0.08, z + f * 0.18), (0.34, 0.14, 0.4), mat(bas, 0.8), bevel=0.05)
     box((x, y + 0.27 * t, z), (lb * t, 0.56 * t, 0.3 + (0.1 if gabarit == 'rond' else 0)), mat(col, 0.8), bevel=0.13, seg=2)
-    if R.random() < 0.5:                       # motif sur le t-shirt
+    if maillot:
+        box((x, y + 0.3 * t, z + f * 0.152), (0.16, 0.2, 0.01), mat('blanc', 0.7))
+    elif R.random() < 0.5:                     # motif sur le t-shirt
         box((x, y + 0.3 * t, z + f * 0.152), (0.2, 0.12, 0.01), mat(R.choice(['blanc', 'jaune', 'noir']), 0.7))
-    hy = y + 0.86 * t
+    hy = y + 0.72 * t                          # tête posée sur le buste (le biseau raccourcit la boîte)
     boule((x, hy, z), 0.27 * t, mat(peau, 0.8))
     zf = z + f * 0.25 * t
     acclame = R.random() < 0.6
+    rieur = R.random() < 0.35                  # yeux plissés de rire au lieu des yeux ronds
     for ex in (-0.09, 0.09):
-        cyl((x + ex * t, hy + 0.04 * t, zf), 0.065 * t, 0.012, mat('blanc', 0.5), axis='z', seg=10)
-        cyl((x + ex * t + 0.01, hy + 0.04 * t, zf + f * 0.009), 0.032 * t, 0.012, mat('noir', 0.5), axis='z', seg=8)
+        if rieur:
+            o = box((x + ex * t, hy + 0.05 * t, zf), (0.08 * t, 0.022, 0.012), mat('noir', 0.5))
+            o.rotation_euler = (0, math.radians(-25 if ex < 0 else 25), 0)
+        else:
+            cyl((x + ex * t, hy + 0.04 * t, zf), 0.065 * t, 0.012, mat('blanc', 0.5), axis='z', seg=10)
+            cyl((x + ex * t + 0.01, hy + 0.04 * t, zf + f * 0.009), 0.032 * t, 0.012, mat('noir', 0.5), axis='z', seg=8)
         cyl((x + ex * 1.6 * t, hy - 0.06 * t, zf - f * 0.02), 0.035 * t, 0.012, mat('#f08a8a', 0.8), axis='z', seg=8)
     if acclame:
         cyl((x, hy - 0.1 * t, zf - f * 0.01), 0.07 * t, 0.012, mat('#5a2230', 0.7), axis='z', seg=10)
@@ -1119,8 +1135,8 @@ def monde():
     lp = nt.nodes.new('ShaderNodeLightPath')
     fo = nt.nodes.new('ShaderNodeMath')
     fo.operation = 'MULTIPLY_ADD'
-    fo.inputs[1].default_value = 0.1
-    fo.inputs[2].default_value = 0.8
+    fo.inputs[1].default_value = -0.05
+    fo.inputs[2].default_value = 0.95
     nt.links.new(lp.outputs['Is Camera Ray'], fo.inputs[0])
     nt.links.new(fo.outputs['Value'], bg.inputs['Strength'])
 
@@ -1136,8 +1152,8 @@ def lumiere():
     sc.collection.objects.link(so)
     so.rotation_euler = (math.radians(74), 0, math.radians(-70))
     fill = bpy.data.lights.new('ciel', 'SUN')
-    fill.energy = 1.4
-    fill.color = (1.0, 0.72, 0.82)
+    fill.energy = 1.8
+    fill.color = (0.78, 0.84, 1.0)
     fo = bpy.data.objects.new('ciel', fill)
     sc.collection.objects.link(fo)
     fo.rotation_euler = (math.radians(25), 0, math.radians(120))
