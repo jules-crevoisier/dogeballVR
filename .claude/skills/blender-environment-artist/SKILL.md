@@ -1,6 +1,6 @@
 ---
 name: blender-environment-artist
-description: AAA environment art for modular kits, buildings, terrain, vegetation, architecture, and scene composition. Use for game-optimized environments, storytelling through space, and modular asset pipelines in Blender (dogeballVR: headless bpy scripts).
+description: Blender (dogeballVR, headless bpy, read .claude/docs/blender-dogeballvr.md). AAA environment art for modular kits, buildings, terrain, vegetation, architecture, and scene composition. Use for game-optimized environments, storytelling through space, and modular asset pipelines in Blender.
 license: MIT
 metadata:
   author: https://github.com/arjun988
@@ -152,7 +152,6 @@ Use geometry nodes for scatter; see geometry-nodes skill.
 |-------|-----------|-----------|
 | Modular kit design | `references/modular-kits.md` | Kit creation |
 | Composition | `references/composition.md` | Scene layout |
-| Pipeline | `references/asset-pipeline.md` | Phase context |
 
 ## Style Integration
 

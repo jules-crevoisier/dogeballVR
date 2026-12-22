@@ -259,8 +259,8 @@ Godot examples tested headless on 4.7.2 and 4.8 on 2026-12-14. Unity code needs 
 
 > Added for dogeballVR (source: `gamedev-skills/awesome-gamedev-agent-skills` @ `2edd54a`,
 > `skills/disciplines/game-feel`, Apache-2.0, licence and NOTICE in
-> `.claude/third-party/awesome-gamedev-agent-skills/`). This file was modified: this section
-> was added. Where it disagrees with the text above, this section wins.
+> `.claude/third-party/awesome-gamedev-agent-skills/`). This file was modified for dogeballVR:
+> this section, the note under the title and the last sentence of the description were added. Where it disagrees with the text above, this section wins.
 
 - **Engine pin.** The examples above are GDScript for Godot 4.7–4.8. We write C# 10 on Godot 4.3
   (`docs/engine-reference/godot/VERSION.md`): port the idea, then check every API in the 4.3

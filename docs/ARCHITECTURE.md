@@ -50,4 +50,4 @@ VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json xvfb-run -a -s "-screen 0 
   $G --path . --rendering-driver vulkan --write-movie /tmp/cap/f.png --fixed-fps 30 --quit-after 300 -- --pc --mode=spectacle
 ```
 
-Blender 4.2 LTS sans écran : `/tmp/blender/blender -b -P tools/blender/<script>.py` (rendus d'aperçu en Cycles CPU, peu d'échantillons).
+Blender 4.2 LTS sans écran : `/tmp/blender/blender -b -P tools/blender/<script>.py` (rendus d'aperçu en Cycles CPU, peu d'échantillons). Avant de modeler une carte : `.claude/docs/blender-dogeballvr.md` (chaîne de cuisson, règles contre l'« effet IA », import Godot 4.3).

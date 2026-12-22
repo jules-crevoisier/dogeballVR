@@ -12,10 +12,16 @@ Construit un petit coin d'arène en suivant les règles des compétences :
 - budget de triangles compté et affiché ;
 - blender-godot-export : GLB +Y, collisions par suffixe Godot (-colonly, -col) ; la
   collision d'un mur percé est une copie du maillage percé, la porte reste franchissable.
+  Dans le jeu, les collisions viennent de maps/*.json : une collision dans le glb est
+  l'exception, elle n'est ici que pour tester l'import.
+
+Les noms SM_* suivent la compétence (habitude Unreal) ; les vraies cartes gardent les noms
+que le code lit (voir .claude/docs/blender-dogeballvr.md § 2).
 
 Lancement (Blender 4.2 LTS sans écran, comme les autres scripts du dépôt) :
     /tmp/blender/blender -b -P tools/blender/essais/kit_variation.py -- --out /tmp/essai/out [--render]
-Écrit coin.glb, et coin.png si --render (Cycles CPU, peu d'échantillons).
+Écrit coin.glb, et coin.png si --render (Cycles CPU, peu d'échantillons). Puis :
+    GODOT=<Godot 4.3 non-mono> tools/blender/essais/verifier.sh /tmp/essai/out/coin.glb porte
 """
 
 import argparse

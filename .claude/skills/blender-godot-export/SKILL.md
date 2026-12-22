@@ -1,6 +1,6 @@
 ---
 name: blender-godot-export
-description: Godot-specific Blender export favoring GLTF/GLB with correct scale, materials, animation clips, and collision shapes (dogeballVR: headless bpy scripts, Godot 4.3).
+description: Blender (dogeballVR, headless bpy, read .claude/docs/blender-dogeballvr.md). Godot-specific Blender export favoring GLTF/GLB with correct scale, materials, animation clips, and collision shapes.
 license: MIT
 metadata:
   author: https://github.com/arjun988

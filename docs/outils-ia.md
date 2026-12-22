@@ -24,8 +24,8 @@ règles contre l'effet « carte IA », import Godot 4.3. Sources, commits et lic
 
 Essai réel : `tools/blender/essais/kit_variation.py` construit un petit coin de mur avec
 ses cassures (Blender 4.2.9 sans écran, rendu Cycles en quelques secondes), l'exporte en GLB,
-puis Godot 4.3-stable l'importe : 9 `StaticBody3D` en `ConcavePolygonShape3D`, 14 maillages,
-couleur de sommet reprise en albédo, et un rayon passe bien par la porte du mur percé. Le
+puis Godot 4.3-stable l'importe (`tools/blender/essais/verifier.sh`, sans .NET) : 9 `StaticBody3D` en `ConcavePolygonShape3D`, 14 maillages,
+couleur de sommet reprise en albédo ; un rayon passe par la porte du mur percé et touche le linteau. Le
 même essai a montré que les préfixes `COL_`/`UCX_` conseillés par la source sont ignorés par
 Godot 4.3 : le guide le corrige. C'est un essai d'import, pas la chaîne des cartes (pour
 celle-ci, lire `quartier.py`).
@@ -35,7 +35,7 @@ celle-ci, lire `quartier.py`).
 | Dépôt | Verdict | Raison |
 |---|---|---|
 | Donchitos/Claude-Code-Game-Studios | Plus tard | Déjà installé en 1.2.0. La 1.3.0 sert surtout aux prototypes navigateur, et son `validate-push.sh` ne bloque plus les push sur `main` : une mise à jour se fera à la main, dans une PR à part. |
-| gamedev-skills/awesome-gamedev-agent-skills | Pris en partie | Seul `game-feel` est pris. Les compétences Godot visent 4.8 / .NET 10, `level-design` vise le platformer. `game-ai` pourra servir plus tard pour rendre les bots plus amusants (17 % d’attrapes mesurées le 20/12). Installation par `npx skills` évitée. |
+| gamedev-skills/awesome-gamedev-agent-skills | Pris en partie | Seul `game-feel` est pris. Les compétences Godot visent 4.8 / .NET 10, `level-design` vise le platformer. `game-ai` pourra servir plus tard pour rendre les bots plus amusants. Installation par `npx skills` évitée. |
 | rehan-remade/universal-modder | Inutile | Modding de jeux PC tiers ; MCP fal.ai payant ; hook qui modifie le PATH. |
 | htdt/godogen | Plus tard | Le motif « bpy sans écran → glTF » est le nôtre, mais il impose Jolt et le dernier Godot (contre le pin 4.3) et ses assets passent par des API payantes. |
 | nexu-io/opengame | Inutile | Plateforme Node pour jeux navigateur, hook qui installe des paquets npm. |
@@ -44,7 +44,7 @@ celle-ci, lire `quartier.py`).
 | EpicGames/unreal-engine-skills-for-claude-code-plugin | Inutile | Unreal. |
 | ZSeven-W/dsh-game-studio | Inutile | Jeux web Canvas/three.js, images via l'API OpenAI payante. |
 | ahujasid/mcp-for-blender | Sur le PC de jules seulement | Il faut un Blender avec interface (l'addon refuse `blender -b`). Dans le cloud, on écrit des scripts bpy. Marche à suivre plus bas. |
-| arjun988/blender-skills | Pris en partie | 5 compétences sur 95 (`lowpoly-style` écarté : pensé pour un rendu PS1, notre DA est du PBR stylisé cuit) ; son `.mcp.json` (Windows, `uvx`) n'est pas pris. |
+| arjun988/blender-skills | Pris en partie | 5 compétences sur 95 ; son `.mcp.json` (Windows, `uvx`) n'est pas pris. Écartées entre autres : `lowpoly-style` (rendu PS1), `stylized-style` et `cartoon-style` (rendu NPR et toon, rejeté au profit du PBR stylisé cuit), `qa-review` (verdict sur captures du viewport par MCP : chez nous, rendus Cycles et revue indépendante). |
 | scenario-labs/skills | Plus tard | Passe par le compte Scenario en ligne (crédits). Le plugin Blender Scenario que jules a déjà sur son PC suffit pour le Blockout sans clé. |
 | ACE-Music/ACE-Step-1.5 | Plus tard | Musique générée, code et poids MIT, usage commercial permis ; mais GPU recommandé, Python < 3.13, torch CUDA. À mesurer sur CPU avant d'en faire quoi que ce soit. |
 | microsoft/playwright | Inutile | Déjà préinstallé dans les sessions ; rien pour un jeu Godot. |
