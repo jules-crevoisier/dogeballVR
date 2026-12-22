@@ -134,8 +134,8 @@ def sol():
         box((cx, 0.004, cz), (sx, 0.008, sz), mat('abord', 0.8))
     box((0, 0.01, 0), (15, 0.008, 8), mat('court', 0.75))
     for s, col in ((-1, 'orange'), (1, 'bleu')):
-        box((s * 6.15, 0.016, 0), (2.7, 0.008, 4.9), mat(col, 0.75))
-        anneau((s * 4.8, 0, 0), 1.8, 0.0, 0.0165, mat(col, 0.75), seg=48,
+        box((s * 6.15, 0.016, 0), (2.7, 0.008, 4.9), mat(col if col == 'orange' else '#1f63d6', 0.75))
+        anneau((s * 4.8, 0, 0), 1.8, 0.0, 0.0165, mat(col if col == 'orange' else '#1f63d6', 0.75), seg=48,
                a0=(-math.pi / 2 if s < 0 else math.pi / 2), a1=(math.pi / 2 if s < 0 else 3 * math.pi / 2))
     w = mat('ligne', 0.6)
     L = 0.1
@@ -409,9 +409,9 @@ def immeuble(x0, wd, ht, base, sz, col, k, mur=False, trottoir=True, vedette=Fal
         ex = x0 + wd - 1.4
         for fy in range(etages):
             y = 4.6 + fy * 2.7 - 0.72
-            box((ex, y, front - sz * 0.5), (1.9, 0.06, 0.9), mat('noir', 0.6))
-            box((ex, y + 0.5, front - sz * 0.93), (1.9, 0.04, 0.04), mat('noir', 0.6))
-            o = box((ex, y + 1.35, front - sz * 0.5), (2.2, 0.06, 0.35), mat('noir', 0.6))
+            box((ex, y, front - sz * 0.5), (1.9, 0.06, 0.9), mat('#4f7f86', 0.6))
+            box((ex, y + 0.5, front - sz * 0.93), (1.9, 0.06, 0.06), mat('#4f7f86', 0.6))
+            o = box((ex, y + 1.35, front - sz * 0.5), (2.2, 0.06, 0.35), mat('#4f7f86', 0.6))
             o.rotation_euler = (0, math.radians(38 if fy % 2 else -38), 0)
     toit = R.choice(['pignon', 'mansarde', 'plat', 'pignon'])
     if toit == 'pignon':
@@ -492,9 +492,7 @@ def vitrine_de(nom, cxb, front, sz, vw):
         for j in range(2):
             box((cxb - 0.4, 0.8 + j * 0.6, zf), (vw - 2.2, 0.05, 0.02), mat('#7a5a3e', 0.7))
         c = {'PIZZA': 'rouge', 'TABAC': 'rouge', 'SNEAKERS': 'blanc', 'KEBAB': 'ocre', 'CAFÉ': 'bois'}.get(nom, 'jaune')
-        for j in range(2):
-            for k in range(int((vw - 2.4) / 0.6)):
-                box((cxb - 0.4 - (vw - 2.4) / 2 + 0.3 + k * 0.6, 0.98 + j * 0.6, zf - sz * 0.01), (0.4, 0.3, 0.02), mat(c, 0.7))
+        box((cxb - 0.4, 1.15, zf - sz * 0.01), (vw - 2.4, 0.6, 0.02), mat(c, 0.8))
 
 
 def grossir(faire, f, pivot):
@@ -558,7 +556,7 @@ def voisin(c, sz):
 
 def linge(x, y, z):
     """Fil à linge sous la fenêtre : trois vêtements colorés."""
-    tube([(x - 0.6, y, z - 0.0), (x + 0.6, y, z)], 0.01, mat('noir', 0.5), seg=4)
+    tube([(x - 0.6, y, z - 0.0), (x + 0.6, y, z)], 0.02, mat('blanc', 0.5), seg=4)
     for i, c in enumerate(R.sample(['rouge', 'bleu', 'jaune', 'blanc', 'fleur'], 3)):
         box((x - 0.4 + i * 0.4, y - 0.22, z), (0.28, 0.4, 0.02), mat(c, 0.9))
 
@@ -588,7 +586,7 @@ def camionnette(x, z, sens):
 def metro():
     """Métro aérien côté nord : piles, tablier à garde-corps, rame de trois voitures à nez arrondi."""
     z = -8.6
-    for i in range(9):
+    for i in range(1, 9, 2):                # piles tous les 16 m, aucune en face du milieu du terrain
         x = -32 + i * 8
         box((x, 2.9, z), (0.7, 5.8, 0.7), mat('beton_f', 0.9))
         box((x, 5.95, z), (1.6, 0.3, 2.8), mat('beton', 0.9))
@@ -599,12 +597,14 @@ def metro():
             cyl((-32 + i * 2, 6.78, z + sz * 1.35), 0.025, 0.35, mat('poteau', 0.5, 0.5), seg=6)
     for k in range(3):
         x = -9.6 + k * 4.5
-        box((x, 7.75, z), (4.3, 1.9, 2.3), mat('metro', 0.4, 0.3), bevel=0.3, seg=3)
+        box((x, 7.75, z), (4.3, 1.9, 2.3), mat('#2e86de', 0.4, 0.3), bevel=0.3, seg=3)
+        for j in range(3):
+            boule((x - 1.2 + j * 1.2, 7.95, z + 1.12), 0.17, mat(R.choice(['#f1c7a0', '#c98e62', '#8a5a3c']), 0.8), u=8, v=5)
         box((x, 7.95, z + 1.16), (3.7, 0.55, 0.02), mat('fenetre', 0.3, emit=1.4))
         box((x, 7.3, z + 1.16), (4.1, 0.14, 0.02), mat('orange', 0.5))
         for bx in (-1.4, 1.4):
             box((x + bx, 6.75, z), (0.9, 0.3, 1.8), mat('noir', 0.7))
-    sphere((-11.75, 7.75, z), 1.05, mat('metro', 0.4, 0.3), scale=(0.55, 0.9, 1.1))
+    sphere((-11.75, 7.75, z), 1.05, mat('#2e86de', 0.4, 0.3), scale=(0.55, 0.9, 1.1))
     box((-12.2, 8.0, z), (0.05, 0.5, 1.4), mat('noir', 0.3))
 
 
@@ -616,8 +616,6 @@ def ville():
             ht = R.uniform(11, 18)
             col = R.choice(['brique2', 'enduit', '#8fd3bd', 'ocre', 'creme', '#e0b040', '#eea3b5', '#9fb3c4'])
             immeuble(x, wd, ht, base, sz, col, k, mur=(sz > 0 and k == 5), vedette=(abs(x + wd / 2) < 13))
-            if sz < 0 and x <= 2.0 < x + wd:
-                canette_geante(x + wd / 2, ht, base)
             if R.random() < 0.7:            # second plan de toits : cheminées et antennes au-dessus de la rue
                 toits_loin(x + wd / 2, base + sz * 7.0, wd, ht + R.uniform(2, 7))
             if sz > 0 and k == 5:
@@ -628,6 +626,7 @@ def ville():
     texte('DOGEBALL', (12.0, 7.7, 12.38), 1.15, 'orange', face='nord')
     texte('TOURNOI DE QUARTIER', (12.0, 6.55, 12.38), 0.4, 'marine', face='nord')
     metro()
+    canette_geante(7.5, 6.6, -8.6)
     facades_est()
     facades_est(-1, 5.6, 7.4, 4)
     facades_est(-1, 8.5, 11.0, 6, recul=8.0)
@@ -676,9 +675,6 @@ def toits_loin(x, z, wd, h):
     if R.random() < 0.35:
         cyl((x, h + 1.8, z), 1.0, 1.6, mat('bois', 0.8), seg=10)
         cyl((x, h + 2.85, z), 1.05, 0.5, mat('noir', 0.7), r2=0.1, seg=10)
-    elif R.random() < 0.5:
-        cyl((x, h + 1.5, z), 0.03, 3.0, mat('noir', 0.5), seg=4)
-        box((x, h + 2.6, z), (1.2, 0.04, 0.04), mat('noir', 0.5))
 
 
 def facades_est(sens=1, hmin=8.5, hmax=12.5, k=2, recul=0.0):
@@ -704,7 +700,7 @@ def facades_est(sens=1, hmin=8.5, hmax=12.5, k=2, recul=0.0):
 
 def spectateurs():
     """Public du quartier derrière le grillage et sur les gradins : silhouettes simples, une ou deux couleurs chacune."""
-    groupes = [(-7.4, 6.9, 3), (3.4, 7.0, 4), (5.6, -7.0, 3)]
+    groupes = [(-7.4, 6.9, 2), (3.4, 7.0, 3), (5.6, -7.0, 2)]
     for (gx, gz, n) in groupes:
         for i in range(n):
             personne((gx + i * 0.55 + R.uniform(-0.1, 0.1), 0.0, gz + R.uniform(-0.25, 0.25)), gz > 0,
@@ -721,35 +717,79 @@ def spectateurs():
         personne((x, 0.37 + k * 0.4, -6.2 - k * 0.45), False, assis=True)
 
 
+def boule(c, r, m, scale=(1, 1, 1), u=10, v=7):
+    """Sphère légère (peu de faces) pour les personnages."""
+    from concept_sechoir import obj_from_bm
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=u, v_segments=v, radius=r)
+    o = obj_from_bm(bm, m, smooth=True)
+    o.location = G(*c)
+    o.scale = (scale[0], scale[2], scale[1])
+    return o
+
+
 def personne(c, sud, assis=False, pancarte=False):
+    """Habitant du quartier, style dessin animé : grosse tête, visage tourné vers le terrain, coiffure, mains.
+    Bras levés et bouche ouverte quand il encourage."""
     x, y, z = c
-    col = R.choice(['rouge', 'bleu', 'jaune', 'menthe', 'violet', 'orange', 'blanc', 'fleur'])
+    col = R.choice(['rouge', 'bleu', 'jaune', 'menthe', 'violet', 'orange', 'fleur', '#ffffff'])
+    bas = R.choice(['marine', '#5b6b8a', '#3a3436', 'bois'])
     peau = R.choice(['#f1c7a0', '#c98e62', '#8a5a3c', '#e0ac7e'])
-    t = R.uniform(0.85, 1.08)
+    t = R.uniform(0.9, 1.08)
+    f = -1 if sud else 1                       # côté du terrain
     if not assis:
         for dx in (-0.09, 0.09):
-            box((x + dx, y + 0.42 * t, z), (0.13, 0.84 * t, 0.15), mat(R.choice(['marine', 'noir', '#5b6b8a']), 0.8))
-        y += 0.84 * t
+            box((x + dx, y + 0.27 * t, z), (0.14, 0.54 * t, 0.16), mat(bas, 0.8), bevel=0.05)
+            box((x + dx, y + 0.04, z + f * 0.04), (0.16, 0.08, 0.24), mat('blanc', 0.7), bevel=0.03)
+        y += 0.52 * t
     else:
-        box((x, y + 0.08, z + (0.18 if not sud else -0.18)), (0.34, 0.14, 0.4), mat('marine', 0.8))
-    box((x, y + 0.3 * t, z), (0.4 * t, 0.6 * t, 0.24), mat(col, 0.8), bevel=0.06)
-    sphere((x, y + 0.78 * t, z), 0.19 * t, mat(peau, 0.8))
-    zf = z + (-1 if sud else 1) * 0.16 * t
-    for ex in (-0.07, 0.07):
-        cyl((x + ex * t, y + 0.82 * t, zf), 0.055 * t, 0.01, mat('blanc', 0.5), axis='z', seg=8)
-        cyl((x + ex * t, y + 0.82 * t, zf + (-1 if sud else 1) * 0.008), 0.028 * t, 0.01, mat('noir', 0.5), axis='z', seg=6)
+        box((x, y + 0.08, z + f * 0.18), (0.34, 0.14, 0.4), mat(bas, 0.8), bevel=0.05)
+    box((x, y + 0.27 * t, z), (0.46 * t, 0.56 * t, 0.3), mat(col, 0.8), bevel=0.13, seg=2)
+    if R.random() < 0.5:                       # motif sur le t-shirt
+        box((x, y + 0.3 * t, z + f * 0.152), (0.2, 0.12, 0.01), mat(R.choice(['blanc', 'jaune', 'noir']), 0.7))
+    hy = y + 0.86 * t
+    boule((x, hy, z), 0.27 * t, mat(peau, 0.8))
+    zf = z + f * 0.25 * t
+    acclame = R.random() < 0.6
+    for ex in (-0.09, 0.09):
+        cyl((x + ex * t, hy + 0.04 * t, zf), 0.065 * t, 0.012, mat('blanc', 0.5), axis='z', seg=10)
+        cyl((x + ex * t + 0.01, hy + 0.04 * t, zf + f * 0.009), 0.032 * t, 0.012, mat('noir', 0.5), axis='z', seg=8)
+        cyl((x + ex * 1.6 * t, hy - 0.06 * t, zf - f * 0.02), 0.035 * t, 0.012, mat('#f08a8a', 0.8), axis='z', seg=8)
+    if acclame:
+        cyl((x, hy - 0.1 * t, zf - f * 0.01), 0.07 * t, 0.012, mat('#5a2230', 0.7), axis='z', seg=10)
+    else:
+        box((x, hy - 0.1 * t, zf - f * 0.01), (0.12 * t, 0.025, 0.012), mat('#5a2230', 0.7))
+    coiffe = R.choice(['casquette', 'chignon', 'afro', 'pics', 'bonnet', 'rien'])
+    ch = mat(R.choice(['noir', '#6b4a32', '#d9a25a', '#b4403a', '#d8d8d8']), 0.9)
+    if coiffe == 'casquette':
+        cc = mat(R.choice(['rouge', 'bleu', 'jaune', 'noir']), 0.7)
+        boule((x, hy + 0.08 * t, z), 0.275 * t, cc, scale=(1, 0.75, 1))
+        box((x, hy + 0.12 * t, z + f * 0.3 * t), (0.3 * t, 0.03, 0.2 * t), cc)
+    elif coiffe == 'chignon':
+        boule((x, hy + 0.06 * t, z - f * 0.04), 0.27 * t, ch, scale=(1.02, 0.8, 0.95))
+        boule((x, hy + 0.3 * t, z - f * 0.05), 0.11 * t, ch, u=8, v=5)
+    elif coiffe == 'afro':
+        boule((x, hy + 0.1 * t, z - f * 0.06), 0.34 * t, ch, u=8, v=6)
+    elif coiffe == 'pics':
+        for dx in (-0.12, 0.0, 0.12):
+            cyl((x + dx * t, hy + 0.27 * t, z), 0.08 * t, 0.2 * t, ch, r2=0.0, seg=6)
+    elif coiffe == 'bonnet':
+        cyl((x, hy + 0.22 * t, z), 0.27 * t, 0.3 * t, mat(R.choice(['rouge', 'menthe', 'jaune']), 0.8), r2=0.08, seg=10)
+        boule((x, hy + 0.4 * t, z), 0.07 * t, mat('blanc', 0.8), u=6, v=4)
+    for dx in (-1, 1):                         # bras et mains
+        if acclame:
+            o = box((x + dx * 0.3 * t, y + 0.72 * t, z), (0.1, 0.46 * t, 0.1), mat(col, 0.8), bevel=0.04)
+            o.rotation_euler = (0, math.radians(dx * 18), 0)
+            boule((x + dx * 0.37 * t, y + 0.98 * t, z), 0.075 * t, mat(peau, 0.8), u=6, v=4)
+        else:
+            box((x + dx * 0.27 * t, y + 0.24 * t, z), (0.1, 0.42 * t, 0.1), mat(col, 0.8), bevel=0.04)
+            boule((x + dx * 0.27 * t, y + 0.0, z), 0.075 * t, mat(peau, 0.8), u=6, v=4)
     if pancarte:                               # pancarte d'encouragement au-dessus de la tête
-        zc = z - 0.05 if sud else z + 0.05
-        cyl((x + 0.25, y + 1.05 * t, zc), 0.02, 0.9, mat('bois', 0.8), seg=6)
-        box((x + 0.25, y + 1.55 * t, zc), (0.8, 0.45, 0.03), mat(R.choice(['jaune', 'blanc', 'menthe']), 0.7))
-        texte(R.choice(['GO !', 'ALLEZ !', 'OUAF !']), (x + 0.25, y + 1.55 * t, zc + (-0.03 if sud else 0.03)), 0.2,
-              'noir', face='nord' if sud else 'sud')
-    if R.random() < 0.3:
-        sphere((x, y + 0.82 * t, z), 0.15 * t, mat(R.choice(['noir', 'rouge', 'bleu']), 0.8), scale=(1, 0.5, 1))
-    if R.random() < 0.45:                      # bras levés : il encourage
-        for dx in (-1, 1):
-            o = box((x + dx * 0.27 * t, y + 0.75 * t, z), (0.09, 0.5 * t, 0.09), mat(col, 0.8))
-            o.rotation_euler = (0, math.radians(dx * 20), 0)
+        zc = z + f * 0.05
+        cyl((x + 0.3, y + 1.25 * t, zc), 0.02, 0.9, mat('bois', 0.8), seg=6)
+        box((x + 0.3, y + 1.75 * t, zc), (0.8, 0.45, 0.03), mat(R.choice(['jaune', 'blanc', 'menthe']), 0.7))
+        texte(R.choice(['GO !', 'ALLEZ !', 'OUAF !']), (x + 0.3, y + 1.75 * t, zc + f * 0.03), 0.2,
+              'noir', face='sud' if f > 0 else 'nord')
 
 
 def main_mousse(x, z):
