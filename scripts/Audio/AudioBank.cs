@@ -16,6 +16,7 @@ public static class AudioBank
         "verrou_bloque", "palier_1", "palier_2", "palier_3", "surchauffe", "desarme", "etourdi", "contre", "foule_cri", "foule_ooh",
         "ko", "bombe_bip", "bombe_explosion", "meche", "bouclier", "bouclier_eclat", "monte_charge", "tuyau", "compte_tick",
         "compte_go", "fin_manche", "menace", "ramasse", "alerte_attente", "objet_recu", "banniere", "coup_special", "foule_loop", "musique_arene",
+        "gag_pouet", "gag_bonk", "gag_boing", "gag_ploc", "gag_trombone",
     };
 
     public static readonly string[] HalleSounds =

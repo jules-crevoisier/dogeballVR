@@ -180,3 +180,56 @@ public sealed class FxMomentsWaouh : IAreneTest
         yield return 2.2f;
     }
 }
+
+public sealed class FxGagsCanardsEtTaches : IAreneTest
+{
+    public string Suite => "fx";
+    public string Name => "gags : canards-trophées, onomatopées, taches sur les murs";
+    public IEnumerable Run(TestContext t)
+    {
+        var g = new Gags(); t.Root.AddChild(g);
+        var a = t.AddPlayer(Team.Orange, new Vector3(-3, 0, 0));
+        var b = t.AddPlayer(Team.Bleu, new Vector3(3, 0, 0), null, 1);
+        var ball = Ball.Spawn(t.Root, new Vector3(0, 1.5f, 0));
+        yield return null;
+        // Trois K.O. de a sur b : trois canards sur la tête de a, aucun sur b.
+        for (int i = 0; i < 3; i++) GameEvents.RaiseKnockedOut(b, a);
+        yield return null;
+        t.Check(g.TrophiesOf(a) == 3, $"a devrait porter 3 canards, en porte {g.TrophiesOf(a)}");
+        t.Check(g.TrophiesOf(b) == 0, "la victime ne gagne pas de canard");
+        // Au-delà du plafond, le compte continue mais la pile reste bornée.
+        for (int i = 0; i < Tuning.C.Gags.TrophyMax + 4; i++) GameEvents.RaiseKnockedOut(b, a);
+        yield return null;
+        var pile = g.GetNode<Node3D>("Canards_" + a.Name);
+        t.Check(pile.GetChildCount() == Tuning.C.Gags.TrophyMax, $"pile non bornée : {pile.GetChildCount()} canards");
+        // b met a K.O. : les canards de a s'envolent, b en gagne un.
+        GameEvents.RaiseKnockedOut(a, b);
+        yield return null;
+        t.Check(g.TrophiesOf(a) == 0 && g.FlyAwayCount == 1, "les canards de a ne se sont pas envolés");
+        t.Check(g.TrophiesOf(b) == 1, "b n'a pas gagné son canard");
+        t.Check(pile.GetChildCount() == 0, "pile de a pas vidée");
+        // Onomatopée à la touche (sauf pour le joueur qui porte le casque).
+        GameEvents.RaiseHit(b, a, ball, new Vector3(3, 1.2f, 0));
+        t.Check(g.HitWordCount == 1, "pas d'onomatopée à la touche");
+        b.IsHuman = true;
+        GameEvents.RaiseHit(b, a, ball, new Vector3(3, 1.2f, 0));
+        t.Check(g.HitWordCount == 1, "onomatopée collée au casque de la victime humaine");
+        b.IsHuman = false;
+        // Taches : mur touché vite = tache ; sol ou balle lente = rien ; nombre borné ; vidées à la manche suivante.
+        ball.LastThrower = a;
+        GameEvents.RaiseBallBounced(ball, new Vector3(1, 1, 0), Vector3.Left, 12f);
+        t.Check(g.WallPaintCount == 1, "pas de tache sur le mur");
+        GameEvents.RaiseBallBounced(ball, new Vector3(1, 0, 0), Vector3.Up, 12f);
+        GameEvents.RaiseBallBounced(ball, new Vector3(1, 1, 0), Vector3.Left, 2f);
+        t.Check(g.WallPaintCount == 1, "tache posée au sol ou par une balle lente");
+        for (int i = 0; i < 60; i++) GameEvents.RaiseBallBounced(ball, new Vector3(1, 1, i * 0.1f), Vector3.Left, 15f);
+        t.Check(g.WallPaintCount == Tuning.C.Gags.WallPaintMax, $"taches non bornées : {g.WallPaintCount}");
+        GameEvents.RaiseRoundStarted(2);
+        t.Check(g.WallPaintCount == 0, "taches gardées après le début de manche");
+        t.Check(g.TrophiesOf(b) == 1, "les canards doivent durer tout le match");
+        GameEvents.RaiseRoundStarted(1);
+        t.Check(g.TrophiesOf(b) == 0, "un nouveau match doit repartir sans canard");
+        t.Check(Gags.BuildDuck().GetSurfaceCount() == 1, "le canard doit tenir en un seul appel de dessin");
+        yield return 1.5f;
+    }
+}

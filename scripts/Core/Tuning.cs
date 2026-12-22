@@ -27,6 +27,7 @@ public sealed class Tuning
     public TutoT Tuto = new();
     public TvT Tv = new();
     public FeelT Feel = new();
+    public GagsT Gags = new();
     /// <summary>Lot arène : géométrie de secours, bouches à balle, recalage (champs ajoutés par le lot arène).</summary>
     public MapT Map = new();
     public VrT Vr = new();
@@ -231,6 +232,24 @@ public sealed class Tuning
         /// <summary>Éclat d'impact : durée de l'anneau (s) et taille de l'étoile (m). Confettis du KO (< 64), durée du fantôme (s), échelle des étoiles d'étourdi.</summary>
         public float ImpactRingSeconds = 0.25f, ImpactStarSize = 0.9f, KoGhostSeconds = 1f, StunStarScale = 0.12f;
         public int ConfettiCount = 48;
+    }
+
+    /// <summary>Gags (lot Fx, purement visuels et sonores, aucune règle) : canards-trophées empilés sur la tête à chaque K.O.,
+    /// onomatopées aux touches, taches de peinture d'équipe sur les murs touchés par une balle rapide.</summary>
+    public sealed class GagsT
+    {
+        public bool Enabled = true;
+        /// <summary>Canards visibles au plus sur une tête, écart vertical entre deux canards (m), hauteur du premier au-dessus des yeux (m).</summary>
+        public int TrophyMax = 8;
+        public float TrophySpacing = 0.11f, TrophyHeadOffset = 0.14f;
+        /// <summary>Balancement de la pile : raideur, amortissement, poussée de la vitesse de la tête, inclinaison max (rad).</summary>
+        public float SwayStiffness = 60f, SwayDamping = 7f, SwayPush = 0.6f, SwayMax = 0.5f;
+        /// <summary>Mots affichés à la touche (tirés au hasard), durée (s), taille du texte (m par pixel).</summary>
+        public string[] HitWords = { "PAF !", "BONK !", "POUET !", "SPLAF !", "TCHAC !", "BIM !" };
+        public float HitWordSeconds = 0.8f, HitWordPixel = 0.0045f;
+        /// <summary>Taches sur les murs : vitesse minimale de la balle (m/s), nombre gardé à la fois, taille (m) à 6 et à 18 m/s.</summary>
+        public float WallPaintMinSpeed = 6f, WallPaintSizeMin = 0.35f, WallPaintSizeMax = 0.7f;
+        public int WallPaintMax = 24;
     }
 
     /// <summary>Réglages du lot arène (GDD § 1, § 5, § 6). Ajoutés par le lot « arène, verticalité, sécurité ».</summary>

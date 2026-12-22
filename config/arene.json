@@ -260,6 +260,23 @@
     "StunStarScale": 0.12,
     "ConfettiCount": 48
   },
+  "Gags": {
+    "Enabled": true,
+    "TrophyMax": 8,
+    "TrophySpacing": 0.11,
+    "TrophyHeadOffset": 0.14,
+    "SwayStiffness": 60,
+    "SwayDamping": 7,
+    "SwayPush": 0.6,
+    "SwayMax": 0.5,
+    "HitWords": ["PAF !", "BONK !", "POUET !", "SPLAF !", "TCHAC !", "BIM !"],
+    "HitWordSeconds": 0.8,
+    "HitWordPixel": 0.0045,
+    "WallPaintMinSpeed": 6,
+    "WallPaintSizeMin": 0.35,
+    "WallPaintSizeMax": 0.7,
+    "WallPaintMax": 24
+  },
   "Map": {
     "LauncherRadius": 0.4,
     "RailHeight": 0.9,
