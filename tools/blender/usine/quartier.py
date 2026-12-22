@@ -31,8 +31,8 @@ FX, FZ = 10.8, 5.6
 # Direction vers le soleil (repère Blender), la même que la lampe soleil ; Godot : Quartier.SunDirection = -celle-ci.
 SOLEIL = Vector((-0.903, -0.329, 0.276)).normalized()
 
-PAL.update(dict(court='#2b8a73', abord='#4d5b72', ligne='#f4f1ea', orange='#f2612d', bleu='#2e86de',
-                beton='#c4bcb0', beton_f='#a39b8f', benne='#3f8f74', benne_f='#327562', poteau='#2b3036',
+PAL.update(dict(court='#4f9e8a', abord='#4d5b72', ligne='#f4f1ea', orange='#f2612d', bleu='#2e86de',
+                beton='#c4bcb0', beton_f='#a39b8f', benne='#d9a63a', benne_f='#b8862a', poteau='#2b3036',
                 enduit='#e7c9a4', enduit2='#d9a987', brique2='#b8644a', ocre='#d89a4e', creme='#f1e3c8',
                 vitrine='#ffd59a', fenetre='#ffd9a0', fenetre_off='#4c5566', corniche='#efe2cf', metro='#e3e7ec',
                 vert='#4f8f45', vert_f='#3c7335', vert_c='#77ad4e', fleur='#ff6f91', jaune='#f4c430', rose='#ff5fa2',
@@ -152,8 +152,12 @@ def sol():
     # rond central et logo
     anneau((0, 0, 0), 1.85, 1.75, 0.023, w)
     anneau((0, 0, 0), 1.75, 0.0, 0.021, mat('#1f5f50', 0.75))
-    texte_sol('DOGE', (0, 0.026, -0.32), 0.62, 'jaune')
-    texte_sol('BALL', (0, 0.026, 0.38), 0.62, 'ligne')
+    anneau((0, 0, 0), 1.1, 0.0, 0.024, mat('jaune', 0.75))
+    anneau((0, 0, 0), 1.1, 1.0, 0.026, mat('#c98a1a', 0.75))
+    for s_ in (-1, 1):
+        anneau((s_ * 1.55, 0, 0), 1.25, 1.17, 0.027, mat('#c98a1a', 0.75), seg=48,
+               a0=(math.pi - 0.72 if s_ > 0 else -0.72), a1=(math.pi + 0.72 if s_ > 0 else 0.72))
+    box((0, 0.027, 0), (2.0, 0.002, 0.08), mat('#c98a1a', 0.75))
 
 
 # ---------------------------------------------------------------- couverts (volumes = blocs du JSON)
@@ -313,7 +317,8 @@ def arbres():
     for (x, z) in ((-13.0, -6.8), (13.4, 6.8), (-13.2, 7.2), (12.8, -7.4)):
         cyl((x, 0.25, z), 0.6, 0.5, mat('beton_f', 0.9), seg=16)
         cyl((x, 1.6, z), 0.12, 2.6, mat('#6b4a32', 0.9), seg=8)
-        touffe((x, 3.4, z), 1.5, ['vert', 'vert_f', 'vert_c'], n=9)
+        for (dx, dy, dz, r) in ((0, 3.0, 0, 1.0), (0.7, 3.7, 0.3, 0.8), (-0.6, 3.9, -0.2, 0.75), (0.1, 4.5, 0.1, 0.6)):
+            touffe((x + dx, dy, z + dz), r, ['vert', 'vert_f'] if dy < 4 else ['vert_c', 'vert'], n=3)
 
 
 # ---------------------------------------------------------------- ville (fond)
@@ -322,7 +327,7 @@ ENSEIGNES = ['PIZZA', 'LAVERIE', 'TABAC', 'SNEAKERS', 'KEBAB', 'BOULANGERIE', 'F
 AUVENTS = [('#e8412c', '#f6f2ea'), ('#2e86de', '#f6f2ea'), ('#3fae5a', '#f6f2ea'), ('#f4c430', '#3b3f48'), ('#7b4fd6', '#f6f2ea')]
 
 
-def immeuble(x0, wd, ht, base, sz, col, k):
+def immeuble(x0, wd, ht, base, sz, col, k, mur=False):
     """Façade côté terrain : rez-de-chaussée commerçant (vitrine, auvent rayé, enseigne), fenêtres à appuis, corniche."""
     front = base - sz * 2.0
     face = 'nord' if sz > 0 else 'sud'
@@ -331,7 +336,7 @@ def immeuble(x0, wd, ht, base, sz, col, k):
     box((cxb, 1.6, front - sz * 0.02), (wd - 0.4, 3.2, 0.05), mat('#3a3436', 0.8))
     # vitrine : lueur chaude douce (pas d'aplat blanc), montants, porte, et des formes d'étagères derrière la vitre
     vw = wd - 1.4
-    box((cxb, 1.35, front - sz * 0.05), (vw, 2.1, 0.03), mat('#e9a866', 0.3, emit=0.45))
+    box((cxb, 1.35, front - sz * 0.05), (vw, 2.1, 0.03), mat('#b9845a', 0.3, emit=0.18))
     for i in range(int(vw / 1.3) + 1):
         box((cxb - vw / 2 + i * vw / max(int(vw / 1.3), 1), 1.35, front - sz * 0.08), (0.07, 2.1, 0.03), mat('#3a3436', 0.7))
     box((cxb + vw / 2 - 0.55, 1.2, front - sz * 0.075), (0.85, 1.8, 0.02), mat('#5b4a3e', 0.7))
@@ -345,7 +350,7 @@ def immeuble(x0, wd, ht, base, sz, col, k):
     box((cxb, 3.35, front - sz * 0.06), (min(wd - 1.0, 5.0), 0.5, 0.06), mat('noir', 0.6))
     texte(nom, (cxb, 3.35, front - sz * 0.1), 0.34, 'fenetre', face=face)
     objet_enseigne(nom, cxb + min(wd - 1.0, 5.0) / 2 + 0.5, front, sz)
-    etages = int((ht - 3.6) / 2.7)
+    etages = 0 if mur else int((ht - 3.6) / 2.7)
     cols = max(1, int((wd - 0.8) / 1.7))
     for fy in range(etages):
         y = 4.6 + fy * 2.7
@@ -356,12 +361,20 @@ def immeuble(x0, wd, ht, base, sz, col, k):
             box((x, y - 0.72, front - sz * 0.08), (1.0, 0.08, 0.14), mat('corniche', 0.8))
             if R.random() < 0.18:
                 box((x, y - 0.55, front - sz * 0.28), (1.0, 0.05, 0.5), mat('noir', 0.6))
-                box((x, y - 0.35, front - sz * 0.52), (1.0, 0.4, 0.02), mat('noir', 0.6))
+                box((x, y - 0.35, front - sz * 0.52), (1.0, 0.4, 0.02), mat('corniche', 0.7))
                 if R.random() < 0.6:
                     voisin((x + R.uniform(-0.2, 0.2), y - 0.53, front - sz * 0.3), sz)
             elif fy < 2 and R.random() < 0.12:
                 linge(x, y + 0.5, front - sz * 0.12)
     box((cxb, ht - 0.25, front - sz * 0.12), (wd - 0.15, 0.3, 0.25), mat('corniche', 0.8))
+    if not mur and k % 4 == 1 and etages >= 3:           # escalier de secours en zigzag
+        ex = x0 + wd - 1.4
+        for fy in range(etages):
+            y = 4.6 + fy * 2.7 - 0.72
+            box((ex, y, front - sz * 0.5), (1.9, 0.06, 0.9), mat('noir', 0.6))
+            box((ex, y + 0.5, front - sz * 0.93), (1.9, 0.04, 0.04), mat('noir', 0.6))
+            o = box((ex, y + 1.35, front - sz * 0.5), (2.2, 0.06, 0.35), mat('noir', 0.6))
+            o.rotation_euler = (0, math.radians(38 if fy % 2 else -38), 0)
     toit = R.choice(['pignon', 'mansarde', 'plat', 'pignon'])
     if toit == 'pignon':
         cyl((cxb, ht, base), 2.0, wd - 0.15, mat(R.choice(['#a5503a', '#4a5568', '#8a4a3a']), 0.8), axis='x', seg=4, smooth=False)
@@ -552,9 +565,9 @@ def ville():
             wd = R.uniform(6.5, 9.5)
             ht = R.uniform(11, 18)
             col = R.choice(['brique2', 'enduit', '#8fd3bd', 'ocre', 'creme', '#e0b040', '#eea3b5', '#9fb3c4'])
-            immeuble(x, wd, ht, base, sz, col, k)
+            immeuble(x, wd, ht, base, sz, col, k, mur=(sz > 0 and k == 5))
             if sz > 0 and k == 5:
-                fresque(x + wd / 2, 9.0, base - sz * 2.0, sz, wd - 1.2, 5.0)
+                fresque(x + wd / 2, 7.4, base - sz * 2.0, sz, wd - 1.2, 5.0)
             x += wd
             k += 1
     box((12.0, 7.4, 12.5), (7.0, 2.9, 0.2), mat('blanc', 0.5, emit=0.25))
@@ -592,15 +605,17 @@ def facades_est(sens=1, hmin=8.5, hmax=12.5, k=2):
 
 def spectateurs():
     """Public du quartier derrière le grillage et sur les gradins : silhouettes simples, une ou deux couleurs chacune."""
-    places = [(x, 6.7) for x in (-8.6, -6.9, -3.1, 2.4, 4.0, 6.2, 8.3)]
-    places += [(x, -6.7) for x in (3.2, 5.0, 7.6, -8.4)]
-    for (x, z) in places:
-        personne((x + R.uniform(-0.3, 0.3), 0.0, z), z > 0)
+    groupes = [(-7.4, 6.9, 3), (3.4, 7.0, 4), (5.6, -7.0, 3)]
+    for (gx, gz, n) in groupes:
+        for i in range(n):
+            personne((gx + i * 0.55 + R.uniform(-0.1, 0.1), 0.0, gz + R.uniform(-0.25, 0.25)), gz > 0,
+                     pancarte=(i == 1))
+    chien(-5.6, 6.6)
     for (x, k) in ((-4.8, 0), (-3.4, 1), (-1.9, 2), (-0.2, 1)):
         personne((x, 0.37 + k * 0.4, -6.2 - k * 0.45), False, assis=True)
 
 
-def personne(c, sud, assis=False):
+def personne(c, sud, assis=False, pancarte=False):
     x, y, z = c
     col = R.choice(['rouge', 'bleu', 'jaune', 'menthe', 'violet', 'orange', 'blanc', 'fleur'])
     peau = R.choice(['#f1c7a0', '#c98e62', '#8a5a3c', '#e0ac7e'])
@@ -612,13 +627,30 @@ def personne(c, sud, assis=False):
     else:
         box((x, y + 0.08, z + (0.18 if not sud else -0.18)), (0.34, 0.14, 0.4), mat('marine', 0.8))
     box((x, y + 0.3 * t, z), (0.4 * t, 0.6 * t, 0.24), mat(col, 0.8), bevel=0.06)
-    sphere((x, y + 0.75 * t, z), 0.14 * t, mat(peau, 0.8))
+    sphere((x, y + 0.78 * t, z), 0.19 * t, mat(peau, 0.8))
+    if pancarte:                               # pancarte d'encouragement au-dessus de la tête
+        zc = z - 0.05 if sud else z + 0.05
+        cyl((x + 0.25, y + 1.05 * t, zc), 0.02, 0.9, mat('bois', 0.8), seg=6)
+        box((x + 0.25, y + 1.55 * t, zc), (0.8, 0.45, 0.03), mat(R.choice(['jaune', 'blanc', 'menthe']), 0.7))
+        texte(R.choice(['GO !', 'ALLEZ !', 'OUAF !']), (x + 0.25, y + 1.55 * t, zc + (-0.03 if sud else 0.03)), 0.2,
+              'noir', face='nord' if sud else 'sud')
     if R.random() < 0.3:
         sphere((x, y + 0.82 * t, z), 0.15 * t, mat(R.choice(['noir', 'rouge', 'bleu']), 0.8), scale=(1, 0.5, 1))
     if R.random() < 0.45:                      # bras levés : il encourage
         for dx in (-1, 1):
             o = box((x + dx * 0.27 * t, y + 0.75 * t, z), (0.09, 0.5 * t, 0.09), mat(col, 0.8))
             o.rotation_euler = (0, math.radians(dx * 20), 0)
+
+
+def chien(x, z):
+    """Le chien du quartier, assis, qui suit la balle."""
+    sphere((x, 0.25, z), 0.2, mat('ocre', 0.9), scale=(1.4, 1.0, 0.8))
+    sphere((x - 0.25, 0.45, z - 0.05), 0.14, mat('ocre', 0.9))
+    sphere((x - 0.37, 0.42, z - 0.08), 0.06, mat('creme', 0.9))
+    for dz in (-0.07, 0.07):
+        box((x - 0.22, 0.58, z - 0.05 + dz), (0.06, 0.12, 0.05), mat('#8a5a3c', 0.9))
+    box((x + 0.05, 0.2, z - 0.05), (0.42, 0.22, 0.3), mat('creme', 0.9))
+    tube([(x + 0.25, 0.3, z), (x + 0.38, 0.45, z + 0.04)], 0.03, mat('ocre', 0.9), seg=6)
 
 
 def silhouettes():
