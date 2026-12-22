@@ -32,7 +32,7 @@ FX, FZ = 10.8, 5.6
 SOLEIL = Vector((-0.903, -0.329, 0.276)).normalized()
 
 PAL.update(dict(court='#4f9e8a', abord='#4d5b72', ligne='#f4f1ea', orange='#f2612d', bleu='#2e86de',
-                beton='#c4bcb0', beton_f='#a39b8f', benne='#d9a63a', benne_f='#b8862a', poteau='#2b3036',
+                beton='#c4bcb0', beton_f='#a39b8f', benne='#3fae5a', benne_f='#2f8a46', poteau='#2b3036',
                 enduit='#e7c9a4', enduit2='#d9a987', brique2='#b8644a', ocre='#d89a4e', creme='#f1e3c8',
                 vitrine='#ffd59a', fenetre='#ffd9a0', fenetre_off='#4c5566', corniche='#efe2cf', metro='#e3e7ec',
                 vert='#4f8f45', vert_f='#3c7335', vert_c='#77ad4e', fleur='#ff6f91', jaune='#f4c430', rose='#ff5fa2',
@@ -213,12 +213,22 @@ def jardiniere(b):
         return (cx + t * (w / 2 - 0.3), y, cz) if long_x else (cx, y, cz + t * (d / 2 - 0.3))
     touffe(le_long(-0.55, 0.72), 0.36, ['vert', 'vert_f', 'vert_c'], n=6)
     touffe(le_long(0.15, 0.7), 0.2, ['vert_c', 'vert'], n=4)
+    g = le_long(0.35, 0.64)
+    nain(g[0], g[1], g[2] + 0.12)
     t = le_long(0.7, 0.0)
     cyl((t[0], 0.85, t[2]), 0.035, 0.45, mat('#6b4a32', 0.9), seg=6)
     touffe((t[0], 1.08, t[2]), 0.24, ['vert_f', 'vert'], n=5)
     for i in range(9):
         sphere((cx + R.uniform(-w / 2 + 0.15, w / 2 - 0.15), 0.86 + R.uniform(0, 0.06), cz + R.uniform(-0.15, 0.15)),
                0.035, mat(R.choice(['fleur', 'jaune', 'blanc']), 0.6))
+
+
+def nain(x, y, z):
+    """Nain de jardin planté dans la jardinière (le genre de détail qu'on remarque en passant)."""
+    cyl((x, y + 0.1, z), 0.07, 0.2, mat('bleu', 0.7), seg=10)
+    sphere((x, y + 0.25, z), 0.06, mat('#f1c7a0', 0.8))
+    cyl((x, y + 0.23, z), 0.065, 0.08, mat('blanc', 0.8), r2=0.03, seg=10)
+    cyl((x, y + 0.36, z), 0.065, 0.16, mat('rouge', 0.7), r2=0.0, seg=10)
 
 
 def benne(b):
@@ -235,7 +245,11 @@ def benne(b):
         o.rotation_euler = (math.radians(-3 * sz), math.radians(5 if i else 0), 0)
     for sx in (-1, 1):
         for sz in (-1, 1):
-            cyl((cx + sx * (w / 2 - 0.12), 0.07, cz + sz * (d / 2 - 0.12)), 0.065, 0.05, mat('noir', 0.6), axis='z', seg=12)
+            cyl((cx + sx * (w / 2 - 0.14), 0.11, cz + sz * (d / 2 - 0.16)), 0.11, 0.07, mat('noir', 0.6), axis='z', seg=12)
+            cyl((cx + sx * (w / 2 - 0.14), 0.11, cz + sz * (d / 2 - 0.12)), 0.05, 0.02, mat('jaune', 0.6), axis='z', seg=10)
+    cyl((cx, h - w / 2 + 0.1, cz), w / 2 - 0.02, d - 0.1, mat('benne_f', 0.6, 0.15), axis='z', seg=16)      # couvercle bombé
+    for i, c in enumerate(('rose', 'blanc', 'jaune')):                                                       # autocollants
+        cyl((cx - w / 2 - 0.004, 0.5 + 0.17 * i, cz - d / 2 + 0.3 + i * 0.35), 0.11, 0.01, mat(c, 0.6), axis='x', seg=14)
     box((cx + w / 2 + 0.001, 0.75, cz - 0.25), (0.01, 0.2, 0.32), mat('jaune', 0.5))
     texte('TRI', (cx + w / 2 + 0.012, 0.75, cz - 0.25), 0.11, 'noir', face='est')
     texte('YO!', (cx - w / 2 - 0.012, 0.62, cz + 0.15), 0.2, 'rose', face='ouest')
@@ -254,19 +268,19 @@ def porte_balles(x, z, team):
 
 def grillage():
     """Clôture ouverte : poteaux et trois lisses, sans voile (pas de transparence à remplir sur le Quest)."""
-    pt = mat('poteau', 0.5, 0.5)
+    pt = mat('#4f7f86', 0.5, 0.4)
 
     def cote(a, b_, n):
         for i in range(n + 1):
             t = i / n
-            cyl((a[0] + (b_[0] - a[0]) * t, 1.5, a[1] + (b_[1] - a[1]) * t), 0.06, 3.0, pt, seg=8)
-        for y in (0.15, 1.5, 2.95):
-            tube([(a[0], y, a[1]), (b_[0], y, b_[1])], 0.04, pt, seg=6)
-    cote((-FX, -FZ), (FX, -FZ), 8)
-    cote((-FX, FZ), (-1.2, FZ), 4)       # portillon ouvert au milieu du côté sud
-    cote((1.2, FZ), (FX, FZ), 4)
-    cote((-FX, -FZ), (-FX, FZ), 4)
-    cote((FX, -FZ), (FX, FZ), 4)
+            cyl((a[0] + (b_[0] - a[0]) * t, 1.5, a[1] + (b_[1] - a[1]) * t), 0.045, 3.0, pt, seg=8)
+        for y in (0.4, 2.95):
+            tube([(a[0], y, a[1]), (b_[0], y, b_[1])], 0.035, pt, seg=6)
+    cote((-FX, -FZ), (FX, -FZ), 6)
+    cote((-FX, FZ), (-1.2, FZ), 3)       # portillon ouvert au milieu du côté sud
+    cote((1.2, FZ), (FX, FZ), 3)
+    cote((-FX, -FZ), (-FX, FZ), 3)
+    cote((FX, -FZ), (FX, FZ), 3)
 
 
 def paniers():
@@ -327,7 +341,7 @@ ENSEIGNES = ['PIZZA', 'LAVERIE', 'TABAC', 'SNEAKERS', 'KEBAB', 'BOULANGERIE', 'F
 AUVENTS = [('#e8412c', '#f6f2ea'), ('#2e86de', '#f6f2ea'), ('#3fae5a', '#f6f2ea'), ('#f4c430', '#3b3f48'), ('#7b4fd6', '#f6f2ea')]
 
 
-def immeuble(x0, wd, ht, base, sz, col, k, mur=False):
+def immeuble(x0, wd, ht, base, sz, col, k, mur=False, trottoir=True):
     """Façade côté terrain : rez-de-chaussée commerçant (vitrine, auvent rayé, enseigne), fenêtres à appuis, corniche."""
     front = base - sz * 2.0
     face = 'nord' if sz > 0 else 'sud'
@@ -341,6 +355,7 @@ def immeuble(x0, wd, ht, base, sz, col, k, mur=False):
         box((cxb - vw / 2 + i * vw / max(int(vw / 1.3), 1), 1.35, front - sz * 0.08), (0.07, 2.1, 0.03), mat('#3a3436', 0.7))
     box((cxb + vw / 2 - 0.55, 1.2, front - sz * 0.075), (0.85, 1.8, 0.02), mat('#5b4a3e', 0.7))
     nom = ENSEIGNES[k % len(ENSEIGNES)]
+    box((cxb, 0.15 if trottoir else 0.012, front - sz * 0.75), (vw, 0.005, 1.2), mat('#ffb36b', 0.9, emit=0.35))   # flaque de lumière
     vitrine_de(nom, cxb, front, sz, vw)
     c1, c2 = AUVENTS[k % len(AUVENTS)]
     nb = int((wd - 0.8) / 0.5)
@@ -351,14 +366,23 @@ def immeuble(x0, wd, ht, base, sz, col, k, mur=False):
     texte(nom, (cxb, 3.35, front - sz * 0.1), 0.34, 'fenetre', face=face)
     objet_enseigne(nom, cxb + min(wd - 1.0, 5.0) / 2 + 0.5, front, sz)
     etages = 0 if mur else int((ht - 3.6) / 2.7)
+    style = R.choice(['volets', 'baie', 'appuis'])
+    volet = R.choice(['#2e86de', '#3fae5a', '#e8412c', '#f4c430', '#4f7f86'])
     cols = max(1, int((wd - 0.8) / 1.7))
     for fy in range(etages):
         y = 4.6 + fy * 2.7
         for fx in range(cols):
             x = x0 + 0.4 + (fx + 0.5) * (wd - 0.8) / cols
             lit = R.random() < 0.4
-            box((x, y, front - sz * 0.03), (0.85, 1.3, 0.04), mat('fenetre' if lit else 'fenetre_off', 0.3, emit=1.8 if lit else 0))
-            box((x, y - 0.72, front - sz * 0.08), (1.0, 0.08, 0.14), mat('corniche', 0.8))
+            fw = 1.35 if style == 'baie' else 0.85
+            box((x, y, front - sz * 0.03), (fw, 1.3, 0.04), mat('fenetre' if lit else 'fenetre_off', 0.3, emit=1.8 if lit else 0))
+            if style == 'volets':
+                for sv in (-1, 1):
+                    box((x + sv * 0.62, y, front - sz * 0.05), (0.38, 1.35, 0.03), mat(volet, 0.8))
+            elif style == 'baie':
+                box((x, y, front - sz * 0.06), (0.05, 1.3, 0.03), mat('blanc', 0.7))
+            else:
+                box((x, y - 0.72, front - sz * 0.08), (1.0, 0.08, 0.14), mat('corniche', 0.8))
             if R.random() < 0.18:
                 box((x, y - 0.55, front - sz * 0.28), (1.0, 0.05, 0.5), mat('noir', 0.6))
                 box((x, y - 0.35, front - sz * 0.52), (1.0, 0.4, 0.02), mat('corniche', 0.7))
@@ -576,13 +600,14 @@ def ville():
     metro()
     facades_est()
     facades_est(-1, 5.6, 7.4, 4)
+    facades_est(-1, 8.5, 11.0, 6, recul=8.0)
     spectateurs()
     camionnette(-4.0, -9.6, 1)
     chat(-1.0, 1.17, -7.1, 'noir')
     chat(-4.6, 2.05, -9.6, '#f2a65a')
 
 
-def facades_est(sens=1, hmin=8.5, hmax=12.5, k=2):
+def facades_est(sens=1, hmin=8.5, hmax=12.5, k=2, recul=0.0):
     """Ferme l'horizon à l'est (sens 1, dos au soleil couchant : immeubles que le soleil dore) ou à l'ouest (sens -1 :
     rue basse en contre-jour, assez loin pour que son ombre n'atteigne pas le terrain). Construits comme une rue normale
     puis tournés d'un quart de tour autour de la verticale."""
@@ -594,10 +619,10 @@ def facades_est(sens=1, hmin=8.5, hmax=12.5, k=2):
         if wd < 3.0:
             break
         immeuble(x, wd, R.uniform(hmin, hmax), 14.6, 1,
-                 R.choice(['ocre', 'creme', 'enduit', 'brique2', '#8fd3bd', '#e0b040', '#eea3b5']), k)
+                 R.choice(['ocre', 'creme', 'enduit', 'brique2', '#8fd3bd', '#e0b040', '#eea3b5']), k, trottoir=False)
         x += wd
         k += 1
-    m = Matrix.Translation((18.4 * sens if sens > 0 else -21.4, 0, 0)) @ Matrix.Rotation(sens * math.pi / 2, 4, 'Z')
+    m = Matrix.Translation((18.4 + recul if sens > 0 else -21.4 - recul, 0, 0)) @ Matrix.Rotation(sens * math.pi / 2, 4, 'Z')
     bpy.context.view_layer.update()        # sans ça, matrix_world des objets neufs ne tient pas compte de leur position
     for o in set(bpy.context.scene.objects) - avant:
         o.matrix_world = m @ o.matrix_world
@@ -611,6 +636,9 @@ def spectateurs():
             personne((gx + i * 0.55 + R.uniform(-0.1, 0.1), 0.0, gz + R.uniform(-0.25, 0.25)), gz > 0,
                      pancarte=(i == 1))
     chien(-5.6, 6.6)
+    mamie(-1.6, 6.9)
+    porte_enfant(0.6, -7.0)
+    sur_chaise(8.0, 6.9)
     for (x, k) in ((-4.8, 0), (-3.4, 1), (-1.9, 2), (-0.2, 1)):
         personne((x, 0.37 + k * 0.4, -6.2 - k * 0.45), False, assis=True)
 
@@ -640,6 +668,38 @@ def personne(c, sud, assis=False, pancarte=False):
         for dx in (-1, 1):
             o = box((x + dx * 0.27 * t, y + 0.75 * t, z), (0.09, 0.5 * t, 0.09), mat(col, 0.8))
             o.rotation_euler = (0, math.radians(dx * 20), 0)
+
+
+def mamie(x, z):
+    """Mamie au cabas, chignon gris, qui s'est arrêtée pour regarder."""
+    box((x, 0.45, z), (0.42, 0.9, 0.3), mat('violet', 0.8), bevel=0.08)
+    box((x, 1.05, z), (0.36, 0.35, 0.24), mat('violet', 0.8), bevel=0.06)
+    sphere((x, 1.4, z), 0.17, mat('#f1c7a0', 0.8))
+    sphere((x + 0.02, 1.58, z + 0.05), 0.1, mat('#d8d8d8', 0.8))
+    box((x + 0.3, 0.55, z), (0.25, 0.3, 0.18), mat('rouge', 0.8), bevel=0.04)
+    tube([(x + 0.22, 0.7, z), (x + 0.3, 0.88, z), (x + 0.38, 0.7, z)], 0.015, mat('noir', 0.6), seg=4)
+
+
+def porte_enfant(x, z):
+    """Un père avec son enfant sur les épaules, l'enfant bras levés."""
+    personne((x, 0.0, z), False)
+    for dx in (-0.1, 0.1):
+        box((x + dx, 1.85, z), (0.1, 0.3, 0.1), mat('#5b6b8a', 0.8))
+    box((x, 2.15, z), (0.3, 0.35, 0.18), mat('jaune', 0.8), bevel=0.05)
+    sphere((x, 2.47, z), 0.14, mat('#c98e62', 0.8))
+    for dx in (-1, 1):
+        o = box((x + dx * 0.2, 2.5, z), (0.07, 0.35, 0.07), mat('jaune', 0.8))
+        o.rotation_euler = (0, math.radians(dx * 25), 0)
+
+
+def sur_chaise(x, z):
+    """Voisin sur sa chaise pliante, au bord du trottoir."""
+    for dx in (-0.18, 0.18):
+        for dz in (-0.18, 0.18):
+            cyl((x + dx, 0.22, z + dz), 0.015, 0.45, mat('alu', 0.4, 0.7), seg=6)
+    box((x, 0.46, z), (0.45, 0.04, 0.42), mat('bleu', 0.7))
+    box((x, 0.75, z + 0.2), (0.45, 0.5, 0.03), mat('bleu', 0.7))
+    personne((x, 0.48, z - 0.02), True, assis=True)
 
 
 def chien(x, z):
@@ -730,8 +790,8 @@ def monde():
     lp = nt.nodes.new('ShaderNodeLightPath')
     fo = nt.nodes.new('ShaderNodeMath')
     fo.operation = 'MULTIPLY_ADD'
-    fo.inputs[1].default_value = 0.15
-    fo.inputs[2].default_value = 0.75
+    fo.inputs[1].default_value = 0.28
+    fo.inputs[2].default_value = 0.62
     nt.links.new(lp.outputs['Is Camera Ray'], fo.inputs[0])
     nt.links.new(fo.outputs['Value'], bg.inputs['Strength'])
 
@@ -740,7 +800,7 @@ def lumiere():
     sc = bpy.context.scene
     monde()
     sun = bpy.data.lights.new('soleil', 'SUN')
-    sun.energy = 5.8
+    sun.energy = 7.0
     sun.color = (1.0, 0.6, 0.32)
     sun.angle = math.radians(2.0)
     so = bpy.data.objects.new('soleil', sun)
