@@ -152,12 +152,25 @@ def sol():
     # rond central et logo
     anneau((0, 0, 0), 1.85, 1.75, 0.023, w)
     anneau((0, 0, 0), 1.75, 0.0, 0.021, mat('#1f5f50', 0.75))
-    anneau((0, 0, 0), 1.1, 0.0, 0.024, mat('jaune', 0.75))
-    anneau((0, 0, 0), 1.1, 1.0, 0.026, mat('#c98a1a', 0.75))
-    for s_ in (-1, 1):
-        anneau((s_ * 1.55, 0, 0), 1.25, 1.17, 0.027, mat('#c98a1a', 0.75), seg=48,
-               a0=(math.pi - 0.72 if s_ > 0 else -0.72), a1=(math.pi + 0.72 if s_ > 0 else 0.72))
-    box((0, 0.027, 0), (2.0, 0.002, 0.08), mat('#c98a1a', 0.75))
+    logo_doge()
+
+
+def logo_doge():
+    """Logo du centre : la tête de Doge, la mascotte de la fresque, en grands aplats nets (haut de la tête au nord)."""
+    def rond(u, v, r, c, h):
+        anneau((u, 0, -v), r, 0.0, h, mat(c, 0.75), seg=40)
+    for su in (-1, 1):                         # oreilles en pointe : coin vers le haut, bord arrondi vers le bas
+        anneau((su * 0.78, 0, -1.42), 0.78, 0.0, 0.0235, mat('ocre', 0.75), seg=24,
+               a0=math.pi / 2 - su * 0.15 - 0.42, a1=math.pi / 2 - su * 0.15 + 0.42)
+    rond(0, 0, 1.12, 'ligne', 0.0238)
+    rond(0, 0, 1.05, 'ocre', 0.024)
+    rond(0, -0.34, 0.62, 'creme', 0.026)
+    for su in (-1, 1):
+        rond(su * 0.42, 0.36, 0.23, 'blanc', 0.026)
+        rond(su * 0.42 + 0.04, 0.39, 0.1, 'noir', 0.028)
+    rond(0, -0.05, 0.19, 'noir', 0.028)
+    rond(0, -0.52, 0.22, 'noir', 0.028)
+    rond(0, -0.68, 0.12, 'fleur', 0.0295)
 
 
 # ---------------------------------------------------------------- couverts (volumes = blocs du JSON)
@@ -283,19 +296,19 @@ def porte_balles(x, z, team):
 
 def grillage():
     """Clôture ouverte : poteaux et trois lisses, sans voile (pas de transparence à remplir sur le Quest)."""
-    pt = mat('#4f7f86', 0.5, 0.4)
+    pt = mat('#8fbdb8', 0.5, 0.3)
 
     def cote(a, b_, n):
         for i in range(n + 1):
             t = i / n
-            cyl((a[0] + (b_[0] - a[0]) * t, 1.5, a[1] + (b_[1] - a[1]) * t), 0.045, 3.0, pt, seg=8)
-        for y in (0.4, 2.95):
-            tube([(a[0], y, a[1]), (b_[0], y, b_[1])], 0.035, pt, seg=6)
-    cote((-FX, -FZ), (FX, -FZ), 6)
-    cote((-FX, FZ), (-1.2, FZ), 3)       # portillon ouvert au milieu du côté sud
-    cote((1.2, FZ), (FX, FZ), 3)
-    cote((-FX, -FZ), (-FX, FZ), 3)
-    cote((FX, -FZ), (FX, FZ), 3)
+            cyl((a[0] + (b_[0] - a[0]) * t, 1.5, a[1] + (b_[1] - a[1]) * t), 0.07, 3.0, pt, seg=8)
+        tube([(a[0], 0.4, a[1]), (b_[0], 0.4, b_[1])], 0.045, pt, seg=6)
+        tube([(a[0], 2.95, a[1]), (b_[0], 2.95, b_[1])], 0.065, mat('jaune', 0.6), seg=8)
+    cote((-FX, -FZ), (FX, -FZ), 3)
+    cote((-FX, FZ), (-1.2, FZ), 2)       # portillon ouvert au milieu du côté sud
+    cote((1.2, FZ), (FX, FZ), 2)
+    cote((-FX, -FZ), (-FX, FZ), 2)
+    cote((FX, -FZ), (FX, FZ), 2)
 
 
 def paniers():
@@ -323,8 +336,8 @@ def lampadaires_et_guirlandes():
             box((x - sx * 0.25, 5.35, z), (0.55, 0.06, 0.08), mat('poteau', 0.5, 0.4))
             sphere((x - sx * 0.5, 5.25, z), 0.16, mat('fenetre', 0.3, emit=7.0))
     for sz in (-1, 1):
-        pts = [(-FX + i * (2 * FX) / 24, 4.4 - 0.7 * math.sin(math.pi * i / 24), sz * FZ) for i in range(25)]
-        tube(pts, 0.016, mat('noir', 0.5))
+        pts = [(-FX + i * (2 * FX) / 24, 5.1 - 0.5 * math.sin(math.pi * i / 24), sz * FZ) for i in range(25)]
+        tube(pts, 0.022, mat('#4a4450', 0.5))
         for i in range(1, 24, 2):
             c = ['fenetre', 'fleur', 'fenetre', 'menthe'][(i // 2) % 4]
             sphere((pts[i][0], pts[i][1] - 0.07, pts[i][2]), 0.05, mat(c, 0.3, emit=7.0))
@@ -378,7 +391,8 @@ def immeuble(x0, wd, ht, base, sz, col, k, mur=False, trottoir=True, vedette=Fal
         o = box((x0 + 0.65 + i * 0.5, 2.75, front - sz * 0.55), (0.5, 0.04, 1.1), mat(c1 if i % 2 else c2, 0.8))
         o.rotation_euler = (math.radians(18) * sz, 0, 0)
     box((cxb, 3.7, front - sz * 0.06), (min(wd - 1.0, 5.0), 0.6, 0.06), mat(c1, 0.6))
-    texte(nom, (cxb, 3.7, front - sz * 0.1), 0.44, 'noir' if c1 == '#f4c430' else 'blanc', face=face)
+    if vedette:                            # ailleurs, pas de petit texte illisible : l'objet suffit
+        texte(nom, (cxb, 3.7, front - sz * 0.1), 0.5, 'noir' if c1 == '#f4c430' else 'blanc', face=face)
     if vedette:
         grossir(lambda: objet_enseigne(nom, cxb + min(wd - 1.0, 5.0) / 2 + 0.9, front, sz), 2.3,
                 (cxb + min(wd - 1.0, 5.0) / 2 + 0.9, 2.55, front))      # pivot choisi : l'objet finit vers 4,5 m, au-dessus de l'auvent
@@ -512,6 +526,54 @@ def grossir(faire, f, pivot):
         o.matrix_world = m @ o.matrix_world
 
 
+def tourner(faire, deg, pivot):
+    """Construit avec faire() puis tourne de deg degrés autour de la verticale passant par le pivot (repère de jeu)."""
+    from mathutils import Matrix
+    avant = set(bpy.context.scene.objects)
+    faire()
+    bpy.context.view_layer.update()
+    p = Vector(G(*pivot))
+    m = Matrix.Translation(p) @ Matrix.Rotation(math.radians(deg), 4, 'Z') @ Matrix.Translation(-p)
+    for o in set(bpy.context.scene.objects) - avant:
+        o.matrix_world = m @ o.matrix_world
+
+
+REPERES = set()
+
+
+def repere(faire):
+    """Construit un repère géant : ses objets gardent leurs couleurs franches (le reste du fond est adouci)."""
+    avant = {o.name for o in bpy.context.scene.objects}
+    faire()
+    REPERES.update(o.name for o in bpy.context.scene.objects if o.name not in avant)
+
+
+def adoucir(objs):
+    """Fond derrière le grillage : couleurs désaturées d'environ un tiers et tirées vers le lavande du ciel, lumières des
+    fenêtres baissées. Le terrain, les couverts et les repères gardent le plus fort contraste."""
+    lav = srgb('#8e84b0')
+    copies = {}
+
+    def terne(c, k):
+        lum = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+        return tuple((x + (lum - x) * 0.35) * (1 - k) + l * k for x, l in zip(c[:3], lav[:3])) + (1.0,)
+    for o in objs:
+        if o.name in REPERES:
+            continue
+        for slot in o.material_slots:
+            m = slot.material
+            if m is None:
+                continue
+            if m.name not in copies:
+                t = m.copy()
+                b = t.node_tree.nodes['Principled BSDF']
+                b.inputs['Base Color'].default_value = terne(b.inputs['Base Color'].default_value, 0.12)
+                b.inputs['Emission Color'].default_value = terne(b.inputs['Emission Color'].default_value, 0.0)
+                b.inputs['Emission Strength'].default_value *= 0.6
+                copies[m.name] = t
+            slot.material = copies[m.name]
+
+
 def objet_enseigne(nom, x, front, sz):
     """Enseigne en volume accrochée à la façade, à côté du nom : on reconnaît le commerce sans lire."""
     z = front - sz * 0.45
@@ -633,19 +695,23 @@ def ville():
             if sz > 0 and k == 7:            # tour d'angle ronde
                 tour_ronde(x + wd, ht, base, sz)
             if sz > 0 and k == 8:            # château d'eau peint
-                chateau_eau(x + wd / 2, ht, base)
+                repere(lambda: chateau_eau(x + wd / 2, ht, base))
             if R.random() < 0.7 and not (sz < 0 and k == 4):   # second plan de toits
                 toits_loin(x + wd / 2, base + sz * 7.0, wd, ht + R.uniform(2, 7))
             if sz > 0 and k == 5:
-                fresque(x + wd / 2, 7.4, base - sz * 2.0, sz, wd - 1.2, 5.0)
+                repere(lambda: fresque(x + wd / 2, 7.4, base - sz * 2.0, sz, wd - 1.2, 5.0))
             x += wd
             k += 1
-    box((12.0, 7.4, 12.5), (7.0, 2.9, 0.2), mat('blanc', 0.5, emit=0.25))
-    texte('DOGEBALL', (12.0, 7.7, 12.38), 1.15, 'orange', face='nord')
-    texte('TOURNOI DE QUARTIER', (12.0, 6.55, 12.38), 0.4, 'marine', face='nord')
-    metro()
-    grossir(lambda: canette_geante(7.5, 6.6, -8.6), 1.6, (7.5, 6.6, -8.6))
-    enseigne_geante()
+    def panneau():
+        box((12.0, 7.4, 12.5), (7.0, 2.9, 0.2), mat('blanc', 0.5, emit=0.25))
+        texte('DOGEBALL', (12.0, 7.4, 12.38), 1.3, 'orange', face='nord')
+    repere(panneau)
+    repere(metro)
+    # canette géante dans l'axe du terrain, sur la rue basse de l'ouest : vue en entier depuis le camp bleu
+    box((-36.0, 3.7, 0.0), (4.4, 7.4, 6.0), mat('brique2', 0.9))
+    repere(lambda: grossir(lambda: tourner(lambda: canette_geante(-36.0, 7.4, 0.0), 90, (-36.0, 7.4, 0.0)),
+                           2.0, (-36.0, 7.4, 0.0)))
+    repere(enseigne_geante)
     sol_patine()
     facades_est()
     facades_est(-1, 5.6, 7.4, 4)
@@ -724,6 +790,8 @@ def sol_patine():
         x, z = -4.0 + dz, 7.6 + dx
         for (cx, cz, sx, sz_) in ((x - 0.28, z, 0.04, 0.56), (x + 0.28, z, 0.04, 0.56), (x, z - 0.28, 0.56, 0.04), (x, z + 0.28, 0.56, 0.04)):
             box((cx, 0.004, cz), (sx, 0.002, sz_), craie)
+    for i in range(7):                       # passage piéton qui mène au portillon
+        box((-2.1 + i * 0.7, 0.004, 9.7), (0.42, 0.002, 3.4), mat('ligne', 0.85))
     anneau((2.5, 0, 7.4), 0.5, 0.44, 0.004, craie, seg=24)
     anneau((2.5, 0, 7.4), 0.12, 0.0, 0.004, mat('jaune', 0.9), seg=12)
 
@@ -792,21 +860,18 @@ def facades_est(sens=1, hmin=8.5, hmax=12.5, k=2, recul=0.0):
 
 def spectateurs():
     """Public du quartier derrière le grillage et sur les gradins : silhouettes simples, une ou deux couleurs chacune."""
-    groupes = [(-7.4, 6.9, 2), (3.4, 7.0, 3), (5.6, -7.0, 2)]
+    G_ = 1.35                                  # moins de monde, mais plus grand et plus lisible depuis le terrain
+    groupes = [(-7.4, 6.9, 2), (3.6, 7.0, 2), (5.8, -7.0, 1)]
     for (gx, gz, n) in groupes:
         for i in range(n):
-            personne((gx + i * 0.55 + R.uniform(-0.1, 0.1), 0.0, gz + R.uniform(-0.25, 0.25)), gz > 0,
-                     pancarte=(i == 1))
-    chien(-5.6, 6.6)
-    mamie(-1.6, 6.9)
-    porte_enfant(0.6, -7.0)
-    sur_chaise(8.0, 6.9)
-    main_mousse(-4.2, 6.9)
-    glaciere(6.0, 7.0)
-    megaphone(-8.6, -6.9)
-    gamin_caisse(9.0, -6.9)
-    for (x, k) in ((-4.8, 0), (-3.4, 1), (-1.9, 2), (-0.2, 1)):
-        personne((x, 0.37 + k * 0.4, -6.2 - k * 0.45), False, assis=True)
+            c = (gx + i * 0.75 + R.uniform(-0.1, 0.1), 0.0, gz + R.uniform(-0.2, 0.2))
+            grossir(lambda c=c, gz=gz, i=i: personne(c, gz > 0, pancarte=(i == 1)), G_, c)
+    for (f, x, z) in ((chien, -5.6, 6.6), (mamie, -1.4, 6.9), (porte_enfant, 0.8, -7.0), (sur_chaise, 8.0, 6.9),
+                      (main_mousse, -4.6, 6.9), (megaphone, -8.6, -6.9)):
+        grossir(lambda f=f, x=x, z=z: f(x, z), G_, (x, 0.0, z))
+    for (x, k) in ((-4.6, 0), (-2.8, 1), (-0.8, 2)):
+        c = (x, 0.37 + k * 0.4, -6.2 - k * 0.45)
+        grossir(lambda c=c: personne(c, False, assis=True), 1.2, c)
 
 
 def boule(c, r, m, scale=(1, 1, 1), u=10, v=7):
@@ -824,8 +889,8 @@ def personne(c, sud, assis=False, pancarte=False):
     """Habitant du quartier, style dessin animé : grosse tête, visage tourné vers le terrain, coiffure, mains.
     Bras levés et bouche ouverte quand il encourage."""
     x, y, z = c
-    col = R.choice(['rouge', 'bleu', 'jaune', 'menthe', 'violet', 'orange', 'fleur', '#ffffff'])
-    bas = R.choice(['marine', '#5b6b8a', '#3a3436', 'bois'])
+    col = R.choice(['jaune', 'menthe', 'fleur', '#ffffff', '#ffb36b', '#8fd3ff', 'rouge', 'bleu'])
+    bas = R.choice(['#5b6b8a', '#8a9bc0', 'marine', '#c9b28a'])
     peau = R.choice(['#f1c7a0', '#c98e62', '#8a5a3c', '#e0ac7e'])
     gabarit = R.choice(['moyen', 'moyen', 'grand', 'rond', 'enfant'])
     t = {'grand': 1.15, 'enfant': 0.72}.get(gabarit, R.uniform(0.92, 1.05))
@@ -1267,6 +1332,7 @@ def main():
     maillages = [o for o in sc.objects if o.type == 'MESH' and len(o.data.polygons)]
     pres = [o for o in maillages if proche(o)]
     loin = [o for o in maillages if o not in pres]
+    adoucir(loin)
     terrain = joindre(pres, 'Terrain')
     fond = joindre(loin, 'Fond')
     masquees([terrain, fond])
