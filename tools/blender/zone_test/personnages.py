@@ -20,7 +20,7 @@ Les aides de matière viennent de zone_test (import paresseux, dans les fonction
 import bpy, bmesh, math
 from mathutils import Vector, Matrix, Euler, kdtree
 
-BUDGET_TRIS = 3950          # par personnage, après décimation (plafond 4k)
+BUDGET_TRIS = 5500          # par personnage, après décimation (plafond 4k)
 # morceaux jamais redécimés par budget() : corps, coques et bourrelets (déjà allégés à la
 # construction ; les redécimer dentelle les ourlets et facette les manches)
 PROTEGES = ('_corps', '_gilet', '_pantalon', '_maillot', '_short', '_cote', '_col', '_bord', '_chaussette', '_levres')

@@ -160,7 +160,7 @@ def M(nom, coul, var=0.035, vs=2.5, ao=0.45, bord=0.22, eclat=None, sale=0.0, gr
         gz = nb.xyz(nb.tc('Generated'))['Z']
         c = nb.mix(nb.m('MULTIPLY', gz, grad), c, (1, 0.93, 0.82, 1), 'SOFT_LIGHT')
     if eclat:
-        e = nb.m('MULTIPLY', nb.arete(0.02), nb.lisse(nb.bruit(v, 9.0, 3.0), 0.48, 0.56))
+        e = nb.m('MULTIPLY', nb.arete(0.02), nb.lisse(nb.bruit(v, 3.5, 2.0), 0.5, 0.56))
         c = nb.mix(e, c, eclat)
     if bord:
         c = nb.mix(nb.m('MULTIPLY', nb.arete(), bord), c, (1, 0.96, 0.88, 1), 'SCREEN')
@@ -1221,7 +1221,7 @@ def distributeur(equipe='orange', W=1.34, D=0.86, H=2.13, deux_faces=True):
     accent = M('accent_' + equipe, eq['accent'], var=0.03, ao=0.5, bord=0.4, eclat='#9aa3ab')
     noir = M('plastique', '#2b2f36', var=0.05, ao=0.5, bord=0.35)
     chrome = M('chrome', '#c9d3db', var=0.08, vs=6.0, ao=0.45, bord=0.7, motif=m_grad('#7f8a94', '#eef3f7'))
-    fond = M('fond_vitrine', '#2a3550', var=0.0, ao=0.6, bord=0.0, emit=0.9, ecol='#35507e',
+    fond = M('fond_vitrine', '#2a3550', var=0.0, ao=0.6, bord=0.0, emit=1.6, ecol='#4f78c0',
              motif=m_grad('#1c2438', '#3d5a8a'))
     lum = M('caisson_soda', '#fff6e2', var=0.0, ao=0.0, bord=0.0, emit=3.0, ecol='#fff0d0')
     lcd = M('lcd', '#7dffcf', var=0.0, ao=0.0, bord=0.0, emit=2.5)
@@ -1284,9 +1284,9 @@ def distributeur(equipe='orange', W=1.34, D=0.86, H=2.13, deux_faces=True):
                 coul = CANETTES[(k * 3 + q * 2 + (0 if s > 0 else 1)) % len(CANETTES)]
                 mc = M('canette' + coul, coul, var=0.0, ao=0.45, bord=0.5, motif=m_canette(coul))
                 x = -0.5 + q * 0.2 + (0.02 if k % 2 else 0)
-                av.append(cylindre('canette', (x, yf + 0.14, z + 0.018 + 0.08), 0.048, 0.16, mc, seg=12, p=P))
-                av.append(cylindre('canette_col', (x, yf + 0.14, z + 0.018 + 0.168), 0.048, 0.016, chrome, seg=12,
-                                   r2=0.036, p=P))            # col rétréci et dessus métal
+                av.append(cylindre('canette', (x, yf + 0.14, z + 0.018 + 0.095), 0.06, 0.19, mc, seg=12, p=P))
+                av.append(cylindre('canette_col', (x, yf + 0.14, z + 0.018 + 0.198), 0.06, 0.016, chrome, seg=12,
+                                   r2=0.045, p=P))            # col rétréci et dessus métal
                 canettes_faites += 1
         av.append(cadre('dist_joint', -0.6, 0.2, 0.66, 1.74, 0.035, yf - 0.018, yf + 0.004, noir, p=P))
         # caisson lumineux SODA
@@ -1760,7 +1760,7 @@ def cuire():
     sc = bpy.context.scene
     mesh = [o for o in sc.objects if o.type == 'MESH']
     mats = {m for o in mesh for m in o.data.materials if m}
-    imgs = {k: bpy.data.images.new('cuisson_' + k, TEX, TEX, float_buffer=True, alpha=True) for k in ('alb', 'lum', 'emi')}
+    imgs = {k: bpy.data.images.new('cuisson_' + k, TEX, TEX, float_buffer=True, alpha=True) for k in ('alb', 'lum', 'emi', 'ao')}
     for img in imgs.values():
         img.generated_color = (0, 0, 0, 0)
     noeuds = []
@@ -1778,7 +1778,7 @@ def cuire():
     rb.target = 'IMAGE_TEXTURES'
     import time
     for k, typ, passes, spp in (('alb', 'DIFFUSE', {'COLOR'}, 8), ('emi', 'EMIT', set(), 1),
-                                ('lum', 'DIFFUSE', {'DIRECT', 'INDIRECT'}, SPP)):
+                                ('lum', 'DIFFUSE', {'DIRECT', 'INDIRECT'}, SPP), ('ao', 'AO', set(), 16)):
         for n in noeuds:
             n.image = imgs[k]
         sc.cycles.samples = spp
@@ -1788,10 +1788,12 @@ def cuire():
         else:
             bpy.ops.object.bake(type=typ)
         print(f'[zone] cuisson {k} : {time.time() - t0:.0f} s')
-    A, L, E = (pixels(imgs[k]) for k in ('alb', 'lum', 'emi'))
+    A, L, E, O = (pixels(imgs[k]) for k in ('alb', 'lum', 'emi', 'ao'))
     masque = (L[..., 3] > 0.5).astype(np.float32)
     Lf = flou_masque(L[..., :3], masque, 1.7)
-    C = A[..., :3] * Lf + E[..., :3]
+    occl = 1.0 - flou_masque(O[..., :1], masque, 1.5)              # 0 à l'air libre, 1 au fond d'un creux
+    froid = np.array([0.72, 0.78, 1.0], dtype=np.float32)
+    C = A[..., :3] * Lf * (1.0 - occl * (0.45 + 0.3 * (1.0 - froid))) + E[..., :3]
     out = np.concatenate([C, np.ones_like(C[..., :1])], axis=2)
     fin = bpy.data.images.new('zone_atlas', TEX, TEX, float_buffer=True)
     fin.pixels.foreach_set(out.ravel())
