@@ -1,4 +1,6 @@
-"""Essai des compétences Blender installées dans .claude/skills (blender-*).
+"""Essai des compétences Blender installées dans .claude/skills (blender-*) : test d'import
+Godot 4.3 et démonstration des règles de variation. Ce n'est PAS la chaîne des vraies cartes
+(lumière cuite dans quelques textures, voir tools/blender/usine/quartier.py).
 
 Construit un petit coin d'arène en suivant les règles des compétences :
 - blender-environment-artist : grille de 2 m, modules nommés SM_Env_*, origine au
@@ -7,11 +9,12 @@ Construit un petit coin d'arène en suivant les règles des compétences :
   cassure (demi-tour, hauteur, encoche, teinte), plus une pièce unique ;
 - blender-set-dressing : une seule grappe d'accessoires qui raconte quelque
   chose, passage laissé libre ;
-- blender-lowpoly-style : budget de triangles compté et affiché ;
-- blender-godot-export : GLB +Y, collisions par suffixe Godot (-colonly, -col).
+- budget de triangles compté et affiché ;
+- blender-godot-export : GLB +Y, collisions par suffixe Godot (-colonly, -col) ; la
+  collision d'un mur percé est une copie du maillage percé, la porte reste franchissable.
 
-Lancement (bpy 5.1 en pip, sans écran) :
-    python kit_variation.py --out /tmp/essai/out [--render]
+Lancement (Blender 4.2 LTS sans écran, comme les autres scripts du dépôt) :
+    /tmp/blender/blender -b -P tools/blender/essais/kit_variation.py -- --out /tmp/essai/out [--render]
 Écrit coin.glb, et coin.png si --render (Cycles CPU, peu d'échantillons).
 """
 
@@ -59,6 +62,16 @@ def boite(nom, sx, sy, sz, loc=(0, 0, 0), materiau=None, origine_coin=True):
     if materiau:
         me.materials.append(materiau)
     return ob
+
+
+def joindre(base, autres):
+    """Fusionne des pavés dans base (une seule pièce de kit)."""
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in [base] + autres:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = base
+    bpy.ops.object.join()
+    return base
 
 
 def encoche(ob, x0, x1, z0, z1):
@@ -128,7 +141,12 @@ def construire(rng):
         if c == "teinte":
             teinte(w, (0.55, 0.75, 0.85))          # pan repeint en bleu passé
         if c == "demi_tour":
-            w.rotation_euler.z = math.pi           # pièce asymétrique tournée
+            # Pièce asymétrique (pilastre et gouttière d'un seul côté), posée retournée :
+            # la gouttière passe devant (à droite), le pilastre derrière.
+            pil = boite("tmp_pil", 0.35, 0.2, h, loc=(x, -0.2, 0), materiau=m)
+            gout = boite("tmp_gout", 0.1, 0.1, h - 0.2, loc=(x + 0.05, EP + 0.05, 0), materiau=beton)
+            joindre(w, [pil, gout])
+            w.rotation_euler.z = math.pi
             w.location.x += GRILLE
             w.location.y += EP
         murs.append(w)
@@ -144,12 +162,15 @@ def construire(rng):
     # Sol : un seul pavé (le jeu le texture ailleurs).
     s = boite("SM_Env_Floor_10m", 10.0, 6.0, 0.1, loc=(-EP, -6.0, -0.1), materiau=sol)
 
-    # Collision : une boîte invisible par mur (-colonly = StaticBody3D sans maillage).
+    # Collision : une copie invisible du maillage final de chaque mur (-colonly =
+    # StaticBody3D sans maillage). Copier le maillage percé garde la porte et la brèche
+    # ouvertes ; une boîte englobante les boucherait.
     for w in murs:
-        dims = w.dimensions
-        c = boite(w.name + "-colonly", dims.x, dims.y, dims.z, materiau=None)
-        c.location = w.location.copy()
-        c.rotation_euler = w.rotation_euler.copy()
+        c = w.copy()
+        c.data = w.data.copy()
+        c.data.materials.clear()
+        c.name = w.name + "-colonly"
+        bpy.context.scene.collection.objects.link(c)
     # Le sol garde son maillage ET une collision (-col).
     s.name = "SM_Env_Floor_10m-col"
 
@@ -167,7 +188,7 @@ def construire(rng):
     ballon.name = "SM_Prop_Ball_00"
     ballon.data.materials.append(orange)
     # Usure : une tache au sol sous le banc (decal simple).
-    tache = boite("SM_Decal_Scuff_00", 1.2, 0.8, 0.005, loc=(2.4, -0.6, 0.001), materiau=mat("MAT_Decal_Scuff", (0.1, 0.12, 0.15), 0.9), origine_coin=False)
+    boite("SM_Decal_Scuff_00", 1.2, 0.8, 0.005, loc=(2.4, -0.6, 0.001), materiau=mat("MAT_Decal_Scuff", (0.1, 0.12, 0.15), 0.9), origine_coin=False)
     return murs
 
 
@@ -199,7 +220,7 @@ def rendre(chemin):
     soleil.rotation_euler = (math.radians(55), 0, math.radians(-35))
     sc.collection.objects.link(soleil)
     monde = bpy.data.worlds.new("monde")
-    monde.use_nodes = True
+    monde.use_nodes = True  # nécessaire en 4.2 (déprécié en 5.x, sans effet)
     monde.node_tree.nodes["Background"].inputs["Color"].default_value = (0.55, 0.62, 0.75, 1)
     monde.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.6
     sc.world = monde

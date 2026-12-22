@@ -145,10 +145,10 @@ Each ends with a `## dogeballVR` section that adapts it to this project.
 
 | Command | Purpose |
 |---------|---------|
-| `/blender-environment-artist` | Modular environment kits in Blender: grid, kit pieces, composition, plus the no-"AI look" variation rules |
+| `/blender-environment-artist` | Modular environment kits in Blender: grid, kit pieces, composition (read `.claude/docs/blender-dogeballvr.md` first) |
 | `/blender-set-dressing` | Story clusters and prop density, keeping the VR play area clear |
 | `/blender-prop-artist` | Props and kitbash libraries readable at Quest distances |
-| `/blender-lowpoly-style` | Triangle budgets and silhouette test for the Quest |
+| `/blender-texture-workflow` | UV atlas, margins, texel density and texture memory for the baked decor |
 | `/blender-godot-export` | GLB export for Godot 4.3: collision suffixes, vertex colour, headless import check |
 | `/game-feel` | Juice by event tier (haptics, local hit-stop, tweens), adapted to VR comfort |
 

@@ -5,9 +5,14 @@ description: >
   tweens, squash and stretch, and knockback. Use when the game feels flat, weightless or not
   punchy, or hits and jumps should feel satisfying. Not for coyote time (`platformer`), input
   buffering (`input-systems`), camera follow (`camera-systems`) or HUD layout (`game-ui-ux`).
+  dogeballVR: VR rules first (no headset shake, local hit-stop, haptics), see its last section.
 ---
 
 # Game feel (juice)
+
+> **dogeballVR: read the `## dogeballVR` section at the end first.** This is a VR game: the
+> camera shake, hit-stop on `Engine.TimeScale` and full-view flashes below must not be used on
+> the player's view. Skills named here that are not in `.claude/skills/` were not installed.
 
 Make a working action feel as good as it plays. A footfall sound, a moment of stillness
 or a small puff of dust can tell the player exactly when they landed. Keep visual changes

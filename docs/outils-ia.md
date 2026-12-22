@@ -7,30 +7,35 @@ lancés). Rien de payant, aucune clé d'API créée.
 ## Installé (dans `.claude/skills/`)
 
 Le texte seul des compétences a été copié : aucun script, hook, serveur MCP ni paquet.
-Chacune finit par une section `## dogeballVR` qui l'adapte au jeu. Sources, commits et
-licences : `.claude/third-party/README.md`.
+Chacune commence par un renvoi et finit par une section `## dogeballVR` qui l'adapte au jeu.
+Les compétences Blender renvoient toutes au guide commun `.claude/docs/blender-dogeballvr.md` :
+Blender 4.2 sans écran, chaîne de cuisson des vraies cartes (`tools/blender/usine/quartier.py`),
+règles contre l'effet « carte IA », import Godot 4.3. Sources, commits et licences :
+`.claude/third-party/README.md`.
 
 | Compétence | Source | Ce qu'elle apporte |
 |---|---|---|
-| `blender-environment-artist` | arjun988/blender-skills (MIT) | Kit modulaire sur grille, composition ; plus nos règles « pas d'effet IA » |
+| `blender-environment-artist` | arjun988/blender-skills (MIT) | Kit modulaire sur grille, composition |
 | `blender-set-dressing` | idem | Grappes d'accessoires qui racontent quelque chose, zone de jeu VR laissée libre |
 | `blender-prop-artist` | idem | Accessoires lisibles à la distance du casque |
-| `blender-lowpoly-style` | idem | Budgets de triangles, test de silhouette |
+| `blender-texture-workflow` | idem | Atlas UV, marges, densité de texels, mémoire des textures cuites |
 | `blender-godot-export` | idem | Export GLB vérifié sur Godot 4.3 (suffixes de collision, couleurs de sommet) |
 | `game-feel` | gamedev-skills/awesome-gamedev-agent-skills (Apache-2.0) | « Juice » par niveau d'événement, adapté au confort VR |
 
-Essai réel : `tools/blender/essais/kit_variation.py` construit un coin d'arène en suivant
-ces compétences (bpy 5.1 sans écran, 4 s de rendu Cycles), l'exporte en GLB, puis Godot
-4.3-stable l'importe : 9 `StaticBody3D` pour 9 collisions, 14 maillages, couleur de sommet
-reprise en albédo. Le même essai a montré que les préfixes `COL_`/`UCX_` conseillés par la
-source sont ignorés par Godot 4.3 : la section `## dogeballVR` le corrige.
+Essai réel : `tools/blender/essais/kit_variation.py` construit un petit coin de mur avec
+ses cassures (Blender 4.2.9 sans écran, rendu Cycles en quelques secondes), l'exporte en GLB,
+puis Godot 4.3-stable l'importe : 9 `StaticBody3D` en `ConcavePolygonShape3D`, 14 maillages,
+couleur de sommet reprise en albédo, et un rayon passe bien par la porte du mur percé. Le
+même essai a montré que les préfixes `COL_`/`UCX_` conseillés par la source sont ignorés par
+Godot 4.3 : le guide le corrige. C'est un essai d'import, pas la chaîne des cartes (pour
+celle-ci, lire `quartier.py`).
 
 ## Écarté ou reporté
 
 | Dépôt | Verdict | Raison |
 |---|---|---|
 | Donchitos/Claude-Code-Game-Studios | Plus tard | Déjà installé en 1.2.0. La 1.3.0 sert surtout aux prototypes navigateur, et son `validate-push.sh` ne bloque plus les push sur `main` : une mise à jour se fera à la main, dans une PR à part. |
-| gamedev-skills/awesome-gamedev-agent-skills | Pris en partie | Seul `game-feel` est pris. Les compétences Godot visent 4.8 / .NET 10, `level-design` vise le platformer. Installation par `npx skills` évitée. |
+| gamedev-skills/awesome-gamedev-agent-skills | Pris en partie | Seul `game-feel` est pris. Les compétences Godot visent 4.8 / .NET 10, `level-design` vise le platformer. `game-ai` pourra servir plus tard pour rendre les bots plus amusants (17 % d’attrapes mesurées le 20/12). Installation par `npx skills` évitée. |
 | rehan-remade/universal-modder | Inutile | Modding de jeux PC tiers ; MCP fal.ai payant ; hook qui modifie le PATH. |
 | htdt/godogen | Plus tard | Le motif « bpy sans écran → glTF » est le nôtre, mais il impose Jolt et le dernier Godot (contre le pin 4.3) et ses assets passent par des API payantes. |
 | nexu-io/opengame | Inutile | Plateforme Node pour jeux navigateur, hook qui installe des paquets npm. |
@@ -39,7 +44,7 @@ source sont ignorés par Godot 4.3 : la section `## dogeballVR` le corrige.
 | EpicGames/unreal-engine-skills-for-claude-code-plugin | Inutile | Unreal. |
 | ZSeven-W/dsh-game-studio | Inutile | Jeux web Canvas/three.js, images via l'API OpenAI payante. |
 | ahujasid/mcp-for-blender | Sur le PC de jules seulement | Il faut un Blender avec interface (l'addon refuse `blender -b`). Dans le cloud, on écrit des scripts bpy. Marche à suivre plus bas. |
-| arjun988/blender-skills | Pris en partie | 5 compétences sur 95 ; son `.mcp.json` (Windows, `uvx`) n'est pas pris. |
+| arjun988/blender-skills | Pris en partie | 5 compétences sur 95 (`lowpoly-style` écarté : pensé pour un rendu PS1, notre DA est du PBR stylisé cuit) ; son `.mcp.json` (Windows, `uvx`) n'est pas pris. |
 | scenario-labs/skills | Plus tard | Passe par le compte Scenario en ligne (crédits). Le plugin Blender Scenario que jules a déjà sur son PC suffit pour le Blockout sans clé. |
 | ACE-Music/ACE-Step-1.5 | Plus tard | Musique générée, code et poids MIT, usage commercial permis ; mais GPU recommandé, Python < 3.13, torch CUDA. À mesurer sur CPU avant d'en faire quoi que ce soit. |
 | microsoft/playwright | Inutile | Déjà préinstallé dans les sessions ; rien pour un jeu Godot. |
@@ -59,5 +64,6 @@ Pour piloter Blender en direct depuis Claude, avec l'interface ouverte :
    `BLENDERMCP_NO_UPDATE_CHECK=1` dans l'environnement du serveur. Il écoute lui aussi le port
    9876 : ne pas lancer les deux en même temps.
 
-Dans les deux cas, garder les scripts bpy du dépôt (`tools/blender/`) comme source : ce qui
-est fait à la main dans Blender doit finir en script pour être refait.
+Les scripts du dépôt (`tools/blender/`) visent Blender 4.2 LTS ; avec un autre Blender, le
+dire. Dans les deux cas, garder ces scripts comme source : ce qui est fait à la main dans
+Blender doit finir en script pour être refait.
