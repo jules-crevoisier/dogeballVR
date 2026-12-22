@@ -111,8 +111,8 @@ def sol():
     nz = nt.nodes.new('ShaderNodeTexNoise')
     nz.inputs['Scale'].default_value = 25
     ramp = nt.nodes.new('ShaderNodeValToRGB')
-    ramp.color_ramp.elements[0].color = srgb('#565a63')
-    ramp.color_ramp.elements[1].color = srgb('#6a6e77')
+    ramp.color_ramp.elements[0].color = srgb('#6b6f7a')
+    ramp.color_ramp.elements[1].color = srgb('#7d818b')
     nt.links.new(nz.outputs['Fac'], ramp.inputs['Fac'])
     nt.links.new(ramp.outputs['Color'], b.inputs['Base Color'])
     # abords proches : un cadre autour de l'aire peinte (rien sous la peinture)
@@ -194,9 +194,18 @@ def distributeur(b, team):
         box((fx, 0.42, cz - 0.1), (0.05, 0.2, 0.74), mat('noir', 0.5))
         box((fx + sx * 0.03, 0.47, cz - 0.1), (0.02, 0.08, 0.66), mat('#3a3f46', 0.5))
         texte('POUSSER', (fx + sx * 0.06, 0.36, cz - 0.1), 0.05, 'alu', face=face)
-    for sz in (-1, 1):
-        cyl((cx, 1.25, cz + sz * (d / 2 + 0.005)), 0.22, 0.01, mat('blanc', 0.5), axis='z', seg=24)
-        cyl((cx, 1.25, cz + sz * (d / 2 + 0.012)), 0.16, 0.01, mat('jaune' if team == 'Orange' else 'menthe', 0.5), axis='z', seg=24)
+    for sz in (-1, 1):                         # flancs : la canette mascotte qui sourit
+        fz = cz + sz * (d / 2 + 0.004)
+        box((cx, 1.15, fz), (w * 0.62, 1.25, 0.008), mat('rouge', 0.5))
+        box((cx, 1.15, fz + sz * 0.004), (w * 0.62, 0.22, 0.008), mat('blanc', 0.5))
+        box((cx, 1.82, fz), (w * 0.5, 0.08, 0.008), mat('alu', 0.4, 0.6))
+        for ex in (-0.1, 0.1):
+            cyl((cx + ex, 1.45, fz + sz * 0.006), 0.065, 0.008, mat('blanc', 0.5), axis='z', seg=14)
+            cyl((cx + ex + 0.015, 1.46, fz + sz * 0.01), 0.03, 0.008, mat('noir', 0.5), axis='z', seg=10)
+        for i, (dx, dy, r) in enumerate(((-0.09, 1.33, 25), (0.0, 1.3, 0), (0.09, 1.33, -25))):   # sourire
+            o = box((cx + dx, dy, fz + sz * 0.008), (0.1, 0.03, 0.008), mat('noir', 0.5))
+            o.rotation_euler = (0, math.radians(r), 0)
+        texte('POP!', (cx, 0.8, fz + sz * 0.012), 0.12, 'jaune', face='sud' if sz > 0 else 'nord')
 
 
 def jardiniere(b):
@@ -248,8 +257,9 @@ def benne(b):
             cyl((cx + sx * (w / 2 - 0.14), 0.11, cz + sz * (d / 2 - 0.16)), 0.11, 0.07, mat('noir', 0.6), axis='z', seg=12)
             cyl((cx + sx * (w / 2 - 0.14), 0.11, cz + sz * (d / 2 - 0.12)), 0.05, 0.02, mat('jaune', 0.6), axis='z', seg=10)
     cyl((cx, h - w / 2 + 0.1, cz), w / 2 - 0.02, d - 0.1, mat('benne_f', 0.6, 0.15), axis='z', seg=16)      # couvercle bombé
-    for i, c in enumerate(('rose', 'blanc', 'jaune')):                                                       # autocollants
-        cyl((cx - w / 2 - 0.004, 0.5 + 0.17 * i, cz - d / 2 + 0.3 + i * 0.35), 0.11, 0.01, mat(c, 0.6), axis='x', seg=14)
+    for i, c in enumerate(('blanc', 'jaune')):                                                               # autocollants
+        o = box((cx - w / 2 - 0.004, 0.55 + 0.2 * i, cz - d / 2 + 0.35 + i * 0.4), (0.008, 0.2, 0.28), mat(c, 0.6))
+        o.rotation_euler = (math.radians(8 - 16 * i), 0, 0)
     box((cx + w / 2 + 0.001, 0.75, cz - 0.25), (0.01, 0.2, 0.32), mat('jaune', 0.5))
     texte('TRI', (cx + w / 2 + 0.012, 0.75, cz - 0.25), 0.11, 'noir', face='est')
     texte('YO!', (cx - w / 2 - 0.012, 0.62, cz + 0.15), 0.2, 'rose', face='ouest')
@@ -341,7 +351,7 @@ ENSEIGNES = ['PIZZA', 'LAVERIE', 'TABAC', 'SNEAKERS', 'KEBAB', 'BOULANGERIE', 'F
 AUVENTS = [('#e8412c', '#f6f2ea'), ('#2e86de', '#f6f2ea'), ('#3fae5a', '#f6f2ea'), ('#f4c430', '#3b3f48'), ('#7b4fd6', '#f6f2ea')]
 
 
-def immeuble(x0, wd, ht, base, sz, col, k, mur=False, trottoir=True):
+def immeuble(x0, wd, ht, base, sz, col, k, mur=False, trottoir=True, vedette=False):
     """Façade côté terrain : rez-de-chaussée commerçant (vitrine, auvent rayé, enseigne), fenêtres à appuis, corniche."""
     front = base - sz * 2.0
     face = 'nord' if sz > 0 else 'sud'
@@ -362,9 +372,13 @@ def immeuble(x0, wd, ht, base, sz, col, k, mur=False, trottoir=True):
     for i in range(nb):
         o = box((x0 + 0.65 + i * 0.5, 2.75, front - sz * 0.55), (0.5, 0.04, 1.1), mat(c1 if i % 2 else c2, 0.8))
         o.rotation_euler = (math.radians(18) * sz, 0, 0)
-    box((cxb, 3.35, front - sz * 0.06), (min(wd - 1.0, 5.0), 0.5, 0.06), mat('noir', 0.6))
-    texte(nom, (cxb, 3.35, front - sz * 0.1), 0.34, 'fenetre', face=face)
-    objet_enseigne(nom, cxb + min(wd - 1.0, 5.0) / 2 + 0.5, front, sz)
+    box((cxb, 3.35, front - sz * 0.06), (min(wd - 1.0, 5.0), 0.6, 0.06), mat(c1, 0.6))
+    texte(nom, (cxb, 3.35, front - sz * 0.1), 0.44, 'noir' if c1 == '#f4c430' else 'blanc', face=face)
+    if vedette:
+        grossir(lambda: objet_enseigne(nom, cxb + min(wd - 1.0, 5.0) / 2 + 0.9, front, sz), 2.3,
+                (cxb + min(wd - 1.0, 5.0) / 2 + 0.9, 2.55, front))      # pivot choisi : l'objet finit vers 4,5 m, au-dessus de l'auvent
+    else:
+        objet_enseigne(nom, cxb + min(wd - 1.0, 5.0) / 2 + 0.5, front, sz)
     etages = 0 if mur else int((ht - 3.6) / 2.7)
     style = R.choice(['volets', 'baie', 'appuis'])
     volet = R.choice(['#2e86de', '#3fae5a', '#e8412c', '#f4c430', '#4f7f86'])
@@ -483,6 +497,18 @@ def vitrine_de(nom, cxb, front, sz, vw):
                 box((cxb - 0.4 - (vw - 2.4) / 2 + 0.3 + k * 0.6, 0.98 + j * 0.6, zf - sz * 0.01), (0.4, 0.3, 0.02), mat(c, 0.7))
 
 
+def grossir(faire, f, pivot):
+    """Construit avec faire() puis agrandit d'un facteur f autour du pivot (repère de jeu) : enseigne vedette."""
+    from mathutils import Matrix
+    avant = set(bpy.context.scene.objects)
+    faire()
+    bpy.context.view_layer.update()
+    p = Vector(G(*pivot))
+    m = Matrix.Translation(p) @ Matrix.Scale(f, 4) @ Matrix.Translation(-p)
+    for o in set(bpy.context.scene.objects) - avant:
+        o.matrix_world = m @ o.matrix_world
+
+
 def objet_enseigne(nom, x, front, sz):
     """Enseigne en volume accrochée à la façade, à côté du nom : on reconnaît le commerce sans lire."""
     z = front - sz * 0.45
@@ -589,7 +615,7 @@ def ville():
             wd = R.uniform(6.5, 9.5)
             ht = R.uniform(11, 18)
             col = R.choice(['brique2', 'enduit', '#8fd3bd', 'ocre', 'creme', '#e0b040', '#eea3b5', '#9fb3c4'])
-            immeuble(x, wd, ht, base, sz, col, k, mur=(sz > 0 and k == 5))
+            immeuble(x, wd, ht, base, sz, col, k, mur=(sz > 0 and k == 5), vedette=(abs(x + wd / 2) < 13))
             if sz > 0 and k == 5:
                 fresque(x + wd / 2, 7.4, base - sz * 2.0, sz, wd - 1.2, 5.0)
             x += wd
@@ -656,6 +682,10 @@ def personne(c, sud, assis=False, pancarte=False):
         box((x, y + 0.08, z + (0.18 if not sud else -0.18)), (0.34, 0.14, 0.4), mat('marine', 0.8))
     box((x, y + 0.3 * t, z), (0.4 * t, 0.6 * t, 0.24), mat(col, 0.8), bevel=0.06)
     sphere((x, y + 0.78 * t, z), 0.19 * t, mat(peau, 0.8))
+    zf = z + (-1 if sud else 1) * 0.16 * t
+    for ex in (-0.07, 0.07):
+        sphere((x + ex * t, y + 0.82 * t, zf), 0.055 * t, mat('blanc', 0.5))
+        sphere((x + ex * t, y + 0.82 * t, zf + (-1 if sud else 1) * 0.035 * t), 0.028 * t, mat('noir', 0.5))
     if pancarte:                               # pancarte d'encouragement au-dessus de la tête
         zc = z - 0.05 if sud else z + 0.05
         cyl((x + 0.25, y + 1.05 * t, zc), 0.02, 0.9, mat('bois', 0.8), seg=6)
@@ -733,6 +763,20 @@ def silhouettes():
         x, z = math.cos(a + da / 2) * d, math.sin(a + da / 2) * d
         objs.append(box((x, h / 2, z), (6, h, d * da), m, rot=-(a + da / 2)))
         a += da
+    nu = bpy.data.materials.new('nuage')
+    nu.use_nodes = True
+    nn = nu.node_tree
+    nn.nodes.remove(nn.nodes['Principled BSDF'])
+    e2 = nn.nodes.new('ShaderNodeEmission')
+    e2.inputs['Color'].default_value = srgb('#ffb3a0')
+    e2.inputs['Strength'].default_value = 1.0
+    nn.links.new(e2.outputs['Emission'], nn.nodes['Material Output'].inputs['Surface'])
+    for i in range(14):                         # nuages roses étirés, plus nombreux côté soleil
+        a = rr.uniform(-1.2, 1.2) + (math.pi if i % 3 else 0)
+        d, hy = rr.uniform(150, 190), rr.uniform(28, 70)
+        for j in range(3):
+            objs.append(sphere((math.cos(a) * d + rr.uniform(-6, 6), hy + rr.uniform(-2, 2), math.sin(a) * d + j * 8),
+                               rr.uniform(6, 10), nu, scale=(2.6, 0.35, 1.0), rot=(0, 0, -a)))
     return objs
 
 
@@ -790,8 +834,8 @@ def monde():
     lp = nt.nodes.new('ShaderNodeLightPath')
     fo = nt.nodes.new('ShaderNodeMath')
     fo.operation = 'MULTIPLY_ADD'
-    fo.inputs[1].default_value = 0.28
-    fo.inputs[2].default_value = 0.62
+    fo.inputs[1].default_value = 0.1
+    fo.inputs[2].default_value = 0.8
     nt.links.new(lp.outputs['Is Camera Ray'], fo.inputs[0])
     nt.links.new(fo.outputs['Value'], bg.inputs['Strength'])
 
