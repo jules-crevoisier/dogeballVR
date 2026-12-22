@@ -76,6 +76,8 @@ class N:
         return s.geo().outputs['Position']
 
     def tc(s, k):
+        if k == 'Generated':                  # coordonnées « générées » figées par objet avant la jonction des pièces
+            return s.n('ShaderNodeAttribute', attribute_name='gen', attribute_type='GEOMETRY').outputs['Vector']
         if s._gen is None:
             s._gen = s.n('ShaderNodeTexCoord')
         return s._gen.outputs[k]
@@ -600,7 +602,7 @@ FENETRES = [
     (-2.75, -1.55, 3.98, 6.30, dict(balcon=True, volets=('ouvert', 'ouvert'), rideau=0.5)),
     (0.25, 1.25, 4.55, 6.25, dict(volets=('ouvert', 'ouvert'), rideau=0.8, cle=True)),
     (2.62, 3.17, 4.85, 6.05, dict(volets=None, rideau=0.0, petite=True)),
-    (-2.95, -1.95, 7.30, 9.00, dict(volets=('mi', 'ferme'), rideau=0.0)),
+    (-2.95, -1.95, 7.30, 9.00, dict(volets=('mi', 'ferme'), rideau=0.7)),      # rideau : plus de trou noir
     (-0.25, 0.75, 7.30, 9.00, dict(volets=('ouvert', 'baille'), rideau=0.6, allume=True, cle=True)),
     (2.05, 3.05, 7.45, 9.00, dict(volets=('ouvert', 'ouvert'), rideau=0.35, jardiniere=True)),
 ]
@@ -1221,8 +1223,8 @@ def distributeur(equipe='orange', W=1.34, D=0.86, H=2.13, deux_faces=True):
     accent = M('accent_' + equipe, eq['accent'], var=0.03, ao=0.5, bord=0.4, eclat='#9aa3ab')
     noir = M('plastique', '#2b2f36', var=0.05, ao=0.5, bord=0.35)
     chrome = M('chrome', '#c9d3db', var=0.08, vs=6.0, ao=0.45, bord=0.7, motif=m_grad('#7f8a94', '#eef3f7'))
-    fond = M('fond_vitrine', '#2a3550', var=0.0, ao=0.6, bord=0.0, emit=1.6, ecol='#4f78c0',
-             motif=m_grad('#1c2438', '#3d5a8a'))
+    fond = M('fond_vitrine', '#f3e6c8', var=0.0, ao=0.6, bord=0.0, emit=1.1, ecol='#ffeccc',
+             motif=m_grad('#e2c89c', '#fff6e0'))
     lum = M('caisson_soda', '#fff6e2', var=0.0, ao=0.0, bord=0.0, emit=3.0, ecol='#fff0d0')
     lcd = M('lcd', '#7dffcf', var=0.0, ao=0.0, bord=0.0, emit=2.5)
     reflet = M('reflet', '#ffffff', var=0.0, ao=0.0, bord=0.0, emit=0.6, ecol='#ffffff')
@@ -1793,6 +1795,7 @@ def cuire():
     Lf = flou_masque(L[..., :3], masque, 1.7)
     occl = 1.0 - flou_masque(O[..., :1], masque, 1.5)              # 0 à l'air libre, 1 au fond d'un creux
     froid = np.array([0.72, 0.78, 1.0], dtype=np.float32)
+    Lf = Lf + 0.2 * froid                                          # plancher froid : ombres bleutées, pas brunes
     C = A[..., :3] * Lf * (1.0 - occl * (0.45 + 0.3 * (1.0 - froid))) + E[..., :3]
     out = np.concatenate([C, np.ones_like(C[..., :1])], axis=2)
     fin = bpy.data.images.new('zone_atlas', TEX, TEX, float_buffer=True)
@@ -1826,7 +1829,23 @@ def materiau_atlas(chemin):
     return m, t
 
 
+def figer_generees():
+    """Écrit dans l'attribut « gen » les coordonnées générées de chaque objet (boîte englobante ramenée à 0..1) :
+    une fois les pièces jointes, Blender les calculerait sur la pièce entière (bandes d'étiquette, dégradés faux)."""
+    for o in bpy.context.scene.objects:
+        if o.type != 'MESH' or not len(o.data.vertices):
+            continue
+        co = np.empty(len(o.data.vertices) * 3, dtype=np.float32)
+        o.data.vertices.foreach_get('co', co)
+        co = co.reshape(-1, 3)
+        mn, mx = co.min(axis=0), co.max(axis=0)
+        g = (co - mn) / np.maximum(mx - mn, 1e-6)
+        a = o.data.attributes.get('gen') or o.data.attributes.new('gen', 'FLOAT_VECTOR', 'POINT')
+        a.data.foreach_set('vector', g.ravel())
+
+
 def joindre_pieces():
+    figer_generees()
     sc = bpy.context.scene
     groupes = {}
     for o in sc.objects:
