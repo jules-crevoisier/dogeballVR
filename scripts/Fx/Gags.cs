@@ -129,7 +129,7 @@ public partial class Gags : Node3D
                 float t = k * 1.3f;
                 nd.GlobalPosition = start + v * t + new Vector3(0, -4.9f, 0) * t * t;
                 nd.Rotation = spin * t;
-                nd.Scale = Vector3.One * (k < 0.8f ? 1f : Mathf.Lerp(1f, 0.01f, (k - 0.8f) / 0.2f));
+                nd.Scale = Vector3.One * G.TrophyScale * (k < 0.8f ? 1f : Mathf.Lerp(1f, 0.01f, (k - 0.8f) / 0.2f));
             };
         }
         s.Ducks.Clear();
@@ -170,10 +170,11 @@ public partial class Gags : Node3D
             float yaw = Mathf.Atan2(-gaze.X, -gaze.Z);
             s.Root.GlobalPosition = s.P.HeadPos + Vector3.Up * G.TrophyHeadOffset;
             s.Root.Rotation = Vector3.Zero;
+            s.Root.Scale = Vector3.One * G.TrophyScale;
             for (int i = 0; i < s.Ducks.Count; i++)
             {
                 var d = s.Ducks[i];
-                float h = i * G.TrophySpacing;
+                float h = i * G.TrophySpacing / G.TrophyScale;
                 // inclinaison qui croît avec la hauteur : la pile se courbe comme une tour molle
                 var off = new Vector3(s.Tilt.X, 0f, s.Tilt.Y) * (h + 0.02f * i * i);
                 d.Position = new Vector3(off.X, h, off.Z);

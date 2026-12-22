@@ -263,8 +263,9 @@
   "Gags": {
     "Enabled": true,
     "TrophyMax": 8,
-    "TrophySpacing": 0.11,
+    "TrophySpacing": 0.16,
     "TrophyHeadOffset": 0.14,
+    "TrophyScale": 1.5,
     "SwayStiffness": 60,
     "SwayDamping": 7,
     "SwayPush": 0.6,

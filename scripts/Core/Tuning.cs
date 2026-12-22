@@ -239,9 +239,9 @@ public sealed class Tuning
     public sealed class GagsT
     {
         public bool Enabled = true;
-        /// <summary>Canards visibles au plus sur une tête, écart vertical entre deux canards (m), hauteur du premier au-dessus des yeux (m).</summary>
+        /// <summary>Canards visibles au plus sur une tête, écart vertical entre deux canards (m), hauteur du premier au-dessus des yeux (m), taille (1 = 15 cm).</summary>
         public int TrophyMax = 8;
-        public float TrophySpacing = 0.11f, TrophyHeadOffset = 0.14f;
+        public float TrophySpacing = 0.16f, TrophyHeadOffset = 0.14f, TrophyScale = 1.5f;
         /// <summary>Balancement de la pile : raideur, amortissement, poussée de la vitesse de la tête, inclinaison max (rad).</summary>
         public float SwayStiffness = 60f, SwayDamping = 7f, SwayPush = 0.6f, SwayMax = 0.5f;
         /// <summary>Mots affichés à la touche (tirés au hasard), durée (s), taille du texte (m par pixel).</summary>
