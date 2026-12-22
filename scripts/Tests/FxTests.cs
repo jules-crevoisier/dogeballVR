@@ -257,6 +257,12 @@ public sealed class FxGagsCanardsEtTaches : IAreneTest
         GameEvents.RaiseRoundStarted(1);
         t.Check(g.TrophiesOf(b) == 0, "un nouveau match doit repartir sans canard");
         t.Check(Gags.BuildDuck().GetSurfaceCount() == 1, "le canard doit tenir en un seul appel de dessin");
+        // Victime en casque : elle entend sa tête-baudruche (compté), sans rien voir gonfler.
+        Gags.ExtraViewer = b;
+        int balloons = g.BalloonCount;
+        GameEvents.RaiseKnockedOut(b, null);
+        t.Check(g.BalloonCount == balloons + 1, "la victime en casque doit entendre sa tête-baudruche");
+        Gags.ExtraViewer = null;
         yield return 1.5f;
         if (avB != null) t.Check(avB.HeadInflate == 1f && !avB.HoldSolid, "la tête doit revenir à la normale après le gag");
     }

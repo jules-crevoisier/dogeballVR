@@ -239,9 +239,9 @@ public sealed class Tuning
     public sealed class GagsT
     {
         public bool Enabled = true;
-        /// <summary>Canards visibles au plus sur une tête (un seul appel de dessin par pile), écart vertical entre deux canards (m), hauteur du premier au-dessus des yeux (m), taille (1 = 15 cm).</summary>
+        /// <summary>Canards visibles au plus sur une tête (un seul appel de dessin par pile), écart vertical entre deux canards à la taille 1 (m, multiplié par la taille), hauteur du premier au-dessus des yeux (m), taille (1 = 15 cm).</summary>
         public int TrophyMax = 6;
-        public float TrophySpacing = 0.16f, TrophyHeadOffset = 0.14f, TrophyScale = 1.5f;
+        public float TrophySpacing = 0.12f, TrophyHeadOffset = 0.14f, TrophyScale = 1.5f;
         /// <summary>Taille des canards hors casque (vue TV/PC), où ils se voient de plus loin.</summary>
         public float TrophyScaleTv = 2.1f;
         /// <summary>Balancement de la pile : raideur, amortissement, poussée de la vitesse de la tête, inclinaison max (rad).</summary>
@@ -259,12 +259,12 @@ public sealed class Tuning
         public bool HeadBalloon = true;
         public float BalloonScale = 2.4f, BalloonSeconds = 1.4f;
         /// <summary>Part de la durée de la baudruche pendant laquelle la victime reste opaque avant de passer en fantôme.</summary>
-        public float BalloonSolidPart = 0.6f;
+        public float BalloonSolidPart = 0.45f;
         /// <summary>Sons du K.O. échelonnés (s) : gonflement, trombone triste.</summary>
         public float BalloonSoundDelay = 0.1f, TromboneDelay = 1.3f;
         /// <summary>Taches sur les couverts fixes : vitesse minimale de la balle (m/s), nombre gardé à la fois, taille (m) à 6 et à 18 m/s.</summary>
         public float WallPaintMinSpeed = 6f, WallPaintSizeMin = 0.35f, WallPaintSizeMax = 0.7f;
-        public int WallPaintMax = 12;
+        public int WallPaintMax = 8;
     }
 
     /// <summary>Réglages du lot arène (GDD § 1, § 5, § 6). Ajoutés par le lot « arène, verticalité, sécurité ».</summary>

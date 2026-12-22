@@ -82,7 +82,7 @@ public partial class Gags : Node3D
     {
         var g = Current;
         if (g == null || !g.stacks.TryGetValue(p, out var s) || !s.Root.Visible || s.Pop.Count == 0) return 0f;
-        return G.TrophyHeadOffset + (s.Pop.Count - 1) * G.TrophySpacing + 0.14f * DuckScale;
+        return G.TrophyHeadOffset + ((s.Pop.Count - 1) * G.TrophySpacing + 0.14f) * DuckScale;
     }
 
     /// <summary>Lance une action après un délai (horloge du jeu).</summary>
@@ -106,7 +106,11 @@ public partial class Gags : Node3D
     void OnKnockedOut(Player victim, Player? by)
     {
         if (stacks.TryGetValue(victim, out var vs) && vs.Count > 0) FlyAway(vs);
-        if (G.HeadBalloon && IsInstanceValid(victim) && !IsViewer(victim)) HeadBalloon(victim);
+        if (G.HeadBalloon && IsInstanceValid(victim))
+        {
+            if (!IsViewer(victim)) HeadBalloon(victim);
+            else BalloonSoundsOnly(victim);   // la victime en casque entend sa tête gonfler, sans rien devant les yeux
+        }
         if (by == null || by == victim || !IsInstanceValid(by)) return;
         var s = StackOf(by);
         s.Count++;
@@ -227,9 +231,11 @@ public partial class Gags : Node3D
             mm.VisibleInstanceCount = s.Pop.Count;
             for (int i = 0; i < s.Pop.Count; i++)
             {
-                float h = i * G.TrophySpacing / DuckScale;
+                // écart proportionnel à la taille (repère local mis à l'échelle) : les canards s'empilent sans s'interpénétrer
+                float h = i * G.TrophySpacing;
                 // inclinaison qui croît avec la hauteur : la pile se courbe comme une tour molle
                 var off = new Vector3(s.Tilt.X, 0f, s.Tilt.Y) * (h + 0.02f * i * i);
+                if (off.Length() > 0.12f * (i + 1)) off = off.Normalized() * 0.12f * (i + 1);   // déport borné
                 var basis = Basis.FromEuler(new Vector3(s.Tilt.Y * 0.6f, yaw + (i % 2 == 0 ? 0.12f : -0.12f), -s.Tilt.X * 0.6f)).Scaled(Vector3.One * s.Pop[i]);
                 mm.SetInstanceTransform(i, new Transform3D(basis, new Vector3(off.X, h, off.Z)));
             }
@@ -410,6 +416,15 @@ public partial class Gags : Node3D
             nd.GlobalPosition = start + Vector3.Up * (k < 0.6f ? 0.08f * k : 0.05f + 1.2f * (k - 0.6f) * (k - 0.6f) * 6f);
             nd.Rotation = new Vector3(0, yaw + 0.4f * Mathf.Sin(k * 14f), 0);
         };
+    }
+
+    /// <summary>Sons de la tête-baudruche seuls, pour la victime qui regarde par ses propres yeux.</summary>
+    void BalloonSoundsOnly(Player v)
+    {
+        BalloonCount++;
+        var where = v.HeadPos;
+        Later(G.BalloonSoundDelay, () => AudioDirector.Current?.Play3D("gag_gonfle", where, -6f, rng.RandfRange(0.95f, 1.08f), 0.1f));
+        Later(G.BalloonSeconds * G.BalloonSolidPart + 0.15f, () => AudioDirector.Current?.Play3D("gag_pfff", where, -6f, rng.RandfRange(0.95f, 1.1f)));
     }
 
     /// <summary>Tête-baudruche : la tête de la victime gonfle en couinant (rebond élastique), tremble, puis se dégonfle
