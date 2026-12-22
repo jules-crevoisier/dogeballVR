@@ -32,7 +32,7 @@ FX, FZ = 10.8, 5.6
 SOLEIL = Vector((-0.903, -0.329, 0.276)).normalized()
 
 PAL.update(dict(court='#2b8a73', abord='#4d5b72', ligne='#f4f1ea', orange='#f2612d', bleu='#2e86de',
-                beton='#c4bcb0', beton_f='#a39b8f', benne='#2f6b5a', benne_f='#24544a', poteau='#2b3036',
+                beton='#c4bcb0', beton_f='#a39b8f', benne='#3f8f74', benne_f='#327562', poteau='#2b3036',
                 enduit='#e7c9a4', enduit2='#d9a987', brique2='#b8644a', ocre='#d89a4e', creme='#f1e3c8',
                 vitrine='#ffd59a', fenetre='#ffd9a0', fenetre_off='#4c5566', corniche='#efe2cf', metro='#e3e7ec',
                 vert='#4f8f45', vert_f='#3c7335', vert_c='#77ad4e', fleur='#ff6f91', jaune='#f4c430', rose='#ff5fa2',
@@ -123,7 +123,7 @@ def sol():
         box((cx, -0.01, cz), (sx, 0.02, sz), asph)
     # fond : la rue jusqu'au pied des immeubles et vers l'horizon, pas au-delà
     for (cx, cz, sx, sz) in ((0, -(PROCHE_Z + 12.2) / 2, 64, 12.2 - PROCHE_Z), (0, (PROCHE_Z + 12.6) / 2, 64, 12.6 - PROCHE_Z),
-                             (-(PROCHE_X + 32) / 2, 0, 32 - PROCHE_X, D), ((PROCHE_X + 32) / 2, 0, 32 - PROCHE_X, D)):
+                             (-(PROCHE_X + 35) / 2, 0, 35 - PROCHE_X, D), ((PROCHE_X + 32) / 2, 0, 32 - PROCHE_X, D)):
         box((cx, -0.01, cz), (sx, 0.02, sz), asph)
     for sz in (-1, 1):
         box((0, 0.07, sz * 11.4 + sz * 0.6), (64, 0.14, 1.6), mat('beton', 0.9))
@@ -362,7 +362,17 @@ def immeuble(x0, wd, ht, base, sz, col, k):
             elif fy < 2 and R.random() < 0.12:
                 linge(x, y + 0.5, front - sz * 0.12)
     box((cxb, ht - 0.25, front - sz * 0.12), (wd - 0.15, 0.3, 0.25), mat('corniche', 0.8))
-    if R.random() < 0.5:
+    toit = R.choice(['pignon', 'mansarde', 'plat', 'pignon'])
+    if toit == 'pignon':
+        cyl((cxb, ht, base), 2.0, wd - 0.15, mat(R.choice(['#a5503a', '#4a5568', '#8a4a3a']), 0.8), axis='x', seg=4, smooth=False)
+    elif toit == 'mansarde':
+        box((cxb, ht + 0.8, base), (wd - 0.35, 1.6, 3.3), mat('#4a5568', 0.7), bevel=0.5, seg=1)
+        for i in range(max(1, int((wd - 1.0) / 2.2))):
+            dx = x0 + 0.8 + (i + 0.5) * (wd - 1.6) / max(1, int((wd - 1.0) / 2.2))
+            box((dx, ht + 0.9, front - sz * 0.5), (0.8, 0.9, 0.6), mat('corniche', 0.8))
+            box((dx, ht + 0.85, front - sz * 0.19), (0.5, 0.6, 0.03), mat('fenetre' if R.random() < 0.5 else 'fenetre_off', 0.3,
+                                                                    emit=1.5 if R.random() < 0.5 else 0))
+    if toit == 'plat' and R.random() < 0.8:
         rx = x0 + R.uniform(1.2, wd - 1.2)
         cyl((rx, ht + 1.0, base), 0.8, 1.4, mat('bois', 0.8), seg=14)
         cyl((rx, ht + 1.85, base), 0.85, 0.3, mat('noir', 0.7), r2=0.1, seg=14)
@@ -541,7 +551,7 @@ def ville():
         while x < 30:
             wd = R.uniform(6.5, 9.5)
             ht = R.uniform(11, 18)
-            col = R.choice(['brique2', 'enduit', 'enduit2', 'ocre', 'creme', '#9fb3c4'])
+            col = R.choice(['brique2', 'enduit', '#8fd3bd', 'ocre', 'creme', '#e0b040', '#eea3b5', '#9fb3c4'])
             immeuble(x, wd, ht, base, sz, col, k)
             if sz > 0 and k == 5:
                 fresque(x + wd / 2, 9.0, base - sz * 2.0, sz, wd - 1.2, 5.0)
@@ -552,28 +562,63 @@ def ville():
     texte('TOURNOI DE QUARTIER', (12.0, 6.55, 12.38), 0.4, 'marine', face='nord')
     metro()
     facades_est()
+    facades_est(-1, 5.6, 7.4, 4)
+    spectateurs()
     camionnette(-4.0, -9.6, 1)
     chat(-1.0, 1.17, -7.1, 'noir')
     chat(-4.6, 2.05, -9.6, '#f2a65a')
 
 
-def facades_est():
-    """Ferme l'horizon à l'est (dos au soleil couchant) : immeubles bas tournés vers l'ouest, que le soleil dore.
-    Construits comme une rue normale puis tournés d'un quart de tour autour de la verticale."""
+def facades_est(sens=1, hmin=8.5, hmax=12.5, k=2):
+    """Ferme l'horizon à l'est (sens 1, dos au soleil couchant : immeubles que le soleil dore) ou à l'ouest (sens -1 :
+    rue basse en contre-jour, assez loin pour que son ombre n'atteigne pas le terrain). Construits comme une rue normale
+    puis tournés d'un quart de tour autour de la verticale."""
     from mathutils import Matrix
     avant = set(bpy.context.scene.objects)
-    x, k = -12.4, 2
+    x = -12.4
     while x < 12.4:
         wd = min(R.uniform(6.0, 8.5), 12.4 - x + 0.01)
         if wd < 3.0:
             break
-        immeuble(x, wd, R.uniform(8.5, 12.5), 14.6, 1, R.choice(['ocre', 'creme', 'enduit', 'brique2']), k)
+        immeuble(x, wd, R.uniform(hmin, hmax), 14.6, 1,
+                 R.choice(['ocre', 'creme', 'enduit', 'brique2', '#8fd3bd', '#e0b040', '#eea3b5']), k)
         x += wd
         k += 1
-    m = Matrix.Translation((18.4, 0, 0)) @ Matrix.Rotation(math.pi / 2, 4, 'Z')
+    m = Matrix.Translation((18.4 * sens if sens > 0 else -21.4, 0, 0)) @ Matrix.Rotation(sens * math.pi / 2, 4, 'Z')
     bpy.context.view_layer.update()        # sans ça, matrix_world des objets neufs ne tient pas compte de leur position
     for o in set(bpy.context.scene.objects) - avant:
         o.matrix_world = m @ o.matrix_world
+
+
+def spectateurs():
+    """Public du quartier derrière le grillage et sur les gradins : silhouettes simples, une ou deux couleurs chacune."""
+    places = [(x, 6.7) for x in (-8.6, -6.9, -3.1, 2.4, 4.0, 6.2, 8.3)]
+    places += [(x, -6.7) for x in (3.2, 5.0, 7.6, -8.4)]
+    for (x, z) in places:
+        personne((x + R.uniform(-0.3, 0.3), 0.0, z), z > 0)
+    for (x, k) in ((-4.8, 0), (-3.4, 1), (-1.9, 2), (-0.2, 1)):
+        personne((x, 0.37 + k * 0.4, -6.2 - k * 0.45), False, assis=True)
+
+
+def personne(c, sud, assis=False):
+    x, y, z = c
+    col = R.choice(['rouge', 'bleu', 'jaune', 'menthe', 'violet', 'orange', 'blanc', 'fleur'])
+    peau = R.choice(['#f1c7a0', '#c98e62', '#8a5a3c', '#e0ac7e'])
+    t = R.uniform(0.85, 1.08)
+    if not assis:
+        for dx in (-0.09, 0.09):
+            box((x + dx, y + 0.42 * t, z), (0.13, 0.84 * t, 0.15), mat(R.choice(['marine', 'noir', '#5b6b8a']), 0.8))
+        y += 0.84 * t
+    else:
+        box((x, y + 0.08, z + (0.18 if not sud else -0.18)), (0.34, 0.14, 0.4), mat('marine', 0.8))
+    box((x, y + 0.3 * t, z), (0.4 * t, 0.6 * t, 0.24), mat(col, 0.8), bevel=0.06)
+    sphere((x, y + 0.75 * t, z), 0.14 * t, mat(peau, 0.8))
+    if R.random() < 0.3:
+        sphere((x, y + 0.82 * t, z), 0.15 * t, mat(R.choice(['noir', 'rouge', 'bleu']), 0.8), scale=(1, 0.5, 1))
+    if R.random() < 0.45:                      # bras levés : il encourage
+        for dx in (-1, 1):
+            o = box((x + dx * 0.27 * t, y + 0.75 * t, z), (0.09, 0.5 * t, 0.09), mat(col, 0.8))
+            o.rotation_euler = (0, math.radians(dx * 20), 0)
 
 
 def silhouettes():
@@ -653,8 +698,8 @@ def monde():
     lp = nt.nodes.new('ShaderNodeLightPath')
     fo = nt.nodes.new('ShaderNodeMath')
     fo.operation = 'MULTIPLY_ADD'
-    fo.inputs[1].default_value = 0.5
-    fo.inputs[2].default_value = 0.4
+    fo.inputs[1].default_value = 0.15
+    fo.inputs[2].default_value = 0.75
     nt.links.new(lp.outputs['Is Camera Ray'], fo.inputs[0])
     nt.links.new(fo.outputs['Value'], bg.inputs['Strength'])
 
@@ -663,14 +708,14 @@ def lumiere():
     sc = bpy.context.scene
     monde()
     sun = bpy.data.lights.new('soleil', 'SUN')
-    sun.energy = 5.2
+    sun.energy = 5.8
     sun.color = (1.0, 0.6, 0.32)
     sun.angle = math.radians(2.0)
     so = bpy.data.objects.new('soleil', sun)
     sc.collection.objects.link(so)
     so.rotation_euler = (math.radians(74), 0, math.radians(-70))
     fill = bpy.data.lights.new('ciel', 'SUN')
-    fill.energy = 0.45
+    fill.energy = 0.85
     fill.color = (0.55, 0.66, 1.0)
     fo = bpy.data.objects.new('ciel', fill)
     sc.collection.objects.link(fo)
@@ -732,6 +777,8 @@ def en_maillages():
                 cachees.append(f)              # dos des façades est
             elif c.x > 30.5 and f.normal.z > 0.9 and c.z > 7.0:
                 cachees.append(f)              # toits des façades est
+            elif c.x < -34.5 and abs(f.normal.z) < 0.5 and f.normal.x < -0.5:
+                cachees.append(f)              # dos de la rue basse ouest
         if cachees:
             bmesh.ops.delete(bm, geom=cachees, context='FACES')
             bm.to_mesh(o.data)
