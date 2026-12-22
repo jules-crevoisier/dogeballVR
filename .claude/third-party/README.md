@@ -5,8 +5,8 @@ Skills copied into `.claude/skills/` from outside Claude Code Game Studios, on
 Each copied SKILL.md ends with a `## dogeballVR` section that adapts it to this
 project (Godot 4.3 C#, Quest VR, headless Blender); that section is the only change,
 apart from: the `blender-` prefix on the folder and `name:`; a note under the title;
-descriptions that start with "Blender (dogeballVR…)" (Blender skills) or end with a
-dogeballVR sentence (`game-feel`) instead of "via MCP"; the shared `references/*.md`
+descriptions ending with a dogeballVR sentence instead of "via MCP" ("Blender" added
+at the start of `blender-prop-artist`'s); the shared `references/*.md`
 files moved next to a skill that cites them, with their `../references/` paths
 rewritten; "(not installed)" on references to skills we did not take. The Blender skills all defer to
 `.claude/docs/blender-dogeballvr.md`.

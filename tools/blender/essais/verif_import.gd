@@ -38,8 +38,14 @@ func _physics_process(_delta: float) -> bool:
 	if porte:
 		var espace := scene_root.get_world_3d().direct_space_state
 		# Repère Godot : le mur du fond est en z ∈ [-0,25 ; 0], la porte en x ∈ [8,55 ; 9,45], 2,1 m de haut.
-		for essai in [[9.0, 1.0, "porte"], [9.0, 2.5, "linteau"], [5.0, 1.0, "mur plein"]]:
+		var ok := true
+		# [x, hauteur, nom, doit toucher]
+		for essai in [[9.0, 1.0, "porte", false], [9.0, 2.5, "linteau", true], [5.0, 1.0, "mur plein", true]]:
 			var q := PhysicsRayQueryParameters3D.create(Vector3(essai[0], essai[1], 2.0), Vector3(essai[0], essai[1], -2.0))
-			print("rayon ", essai[2], " : ", "touche" if espace.intersect_ray(q) else "passe")
+			var touche := not espace.intersect_ray(q).is_empty()
+			print("rayon ", essai[2], " : ", "touche" if touche else "passe", "" if touche == essai[3] else "  <- ÉCHEC")
+			ok = ok and touche == essai[3]
+		quit(0 if ok else 1)
+		return true
 	quit(0)
 	return true

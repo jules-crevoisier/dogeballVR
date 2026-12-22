@@ -35,7 +35,7 @@ celle-ci, lire `quartier.py`).
 | Dépôt | Verdict | Raison |
 |---|---|---|
 | Donchitos/Claude-Code-Game-Studios | Plus tard | Déjà installé en 1.2.0. La 1.3.0 sert surtout aux prototypes navigateur, et son `validate-push.sh` ne bloque plus les push sur `main` : une mise à jour se fera à la main, dans une PR à part. |
-| gamedev-skills/awesome-gamedev-agent-skills | Pris en partie | Seul `game-feel` est pris. Les compétences Godot visent 4.8 / .NET 10, `level-design` vise le platformer. `game-ai` pourra servir plus tard pour rendre les bots plus amusants. Installation par `npx skills` évitée. |
+| gamedev-skills/awesome-gamedev-agent-skills | Pris en partie | Seul `game-feel` est pris. Les compétences Godot visent 4.8 / .NET 10, `level-design` vise le platformer. Plus tard : `game-ai` pour rendre les bots plus amusants, `physics-tuning` (recul, pas de simulation stable) et `audio-design` (mixage, priorités) pour le ressenti des coups ; toutes trois en GDScript pour Godot 4.7-4.8, donc à lire comme idées. Installation par `npx skills` évitée. |
 | rehan-remade/universal-modder | Inutile | Modding de jeux PC tiers ; MCP fal.ai payant ; hook qui modifie le PATH. |
 | htdt/godogen | Plus tard | Le motif « bpy sans écran → glTF » est le nôtre, mais il impose Jolt et le dernier Godot (contre le pin 4.3) et ses assets passent par des API payantes. |
 | nexu-io/opengame | Inutile | Plateforme Node pour jeux navigateur, hook qui installe des paquets npm. |

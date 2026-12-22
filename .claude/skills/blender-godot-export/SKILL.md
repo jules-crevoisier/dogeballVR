@@ -97,6 +97,6 @@ Animation: include when needed
 - **Collisions.** Gameplay collisions come from the map JSON. Use name suffixes only for decor
   the ball must bounce on, and read guide § 6 first: the `COL_`/`UCX_` prefixes above do not
   work in Godot 4.3, `-col`, `_col`, `-colonly`, `-convcolonly` do.
-- **Names.** Do not rename to `SM_`/`AN_` conventions: keep the names the game code reads
-  (`Grillage`, `ProtectionsService` in `scripts/Arena/Quartier.cs`) and those of the existing
-  scripts (guide § 2).
+- **Names.** Do not rename to `SM_`/`AN_` conventions: keep the names of the existing scripts
+  (`Terrain`, `Fond` for Le Quartier). `scripts/Arena/Quartier.cs` gives any mesh named
+  `Grillage` a translucent veil, so never use that name by accident (guide § 2).

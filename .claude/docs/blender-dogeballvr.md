@@ -19,8 +19,11 @@ et ce guide divergent, le guide l'emporte.
 - **Regarder avant d'affirmer.** Rendu Cycles CPU (quelques secondes en 960×540, 24
   échantillons) à hauteur d'yeux depuis chaque départ d'équipe (points `marks` des `starts` du
   JSON, 1,6 m) et
-  depuis la caméra TV (`scripts/Showcase/TvCamera.cs` : en repère de jeu, position
-  (±9,81 ; 4,24 ; ±0,12), visée (±3,11 ; 1,4 ; 0)). Comparer avec la version précédente.
+  depuis la caméra TV (`scripts/Showcase/TvCamera.cs`, repère de jeu) : plan d'ensemble en
+  (±9,81 ; 4,24 ; ±0,12) visant (±3,11 ; 1,4 ; 0), plans larges `WideSpots`
+  ((−3,2 ; 5,4 ; 5), (3,2 ; 5,4 ; −5), (0 ; 6,2 ; 5,2), (−0,5 ; 5,6 ; −5,2)), plus les plans libres
+  que la caméra choisit en match. Une face retirée doit rester invisible depuis tous ces
+  points. Comparer avec la version précédente.
 - **Repères.** Le jeu raisonne en x est, y haut, z sud ; Blender en Z haut. Conversion :
   Blender = (x, −z, y), fonctions `G()` de `tools/blender/usine/concept_sechoir.py` et `gv()` de
   `tools/blender/common.py`. L'export glTF (+Y haut) rend le repère de jeu.
@@ -35,8 +38,9 @@ et ce guide divergent, le guide l'emporte.
 3. Cuire toute la lumière (soleil, ciel, rebonds, vitrines) avec Cycles dans une image par
    zone (`cuire` : UV automatiques, îlots tassés, `bake(type='COMBINED')`). Tailles et
    échantillons : variables d'environnement `TEX`, `FOND`, `SPP`.
-4. Exporter un glb sans lumière. Godot l'affiche **sans éclairage** (`Quartier.Baked`), le ciel
-   est un panorama peint. Trois appels de dessin pour tout le décor.
+4. Exporter un glb sans lumière : il ne contient que deux maillages, `Terrain` et `Fond`.
+   Godot l'affiche **sans éclairage** (`Quartier.Baked`), le ciel est un panorama peint. Deux
+   appels de dessin pour le décor cuit.
 
 **Chaînes plus anciennes** : Halle 10, Tribunes, Écluse et Forges (`tools/blender/halle/`,
 `Halle.cs` → `Model`) et Les Pans de Bois (`tools/blender/common.py` : un glb par élément du
@@ -51,9 +55,10 @@ Conséquences, à l'inverse des réglages par défaut des compétences :
 - L'occlusion, la lumière et la couleur **sont** cuites dans la couleur de base (le contraire
   de la règle PBR de `blender-texture-workflow`), puisque rien n'est éclairé à l'exécution.
 - Le budget, c'est la mémoire des textures et les appels de dessin, pas le nombre de matières.
-- **Noms** : les noms que le code lit sont figés (`Grillage`, `ProtectionsService` dans
-  `Quartier.cs`). Pas besoin des préfixes `SM_` des compétences (habitude Unreal) ; garder les
-  noms des scripts existants.
+- **Noms** : pas de préfixes `SM_` (habitude Unreal) ; garder les noms des scripts existants
+  (`Terrain`, `Fond`). `Quartier.cs` lit des noms précis : un objet nommé `Grillage` recevrait
+  le voile gris translucide de l'ancien grillage (aujourd'hui joint dans `Terrain`), et
+  `ProtectionsService` est créé en C# (`RespawnTable.cs`), pas dans Blender.
 
 ## 3. Règles contre l'« effet IA »
 
@@ -92,9 +97,11 @@ depuis chaque départ et depuis la caméra TV (§ 1).
 
 ## 5. Budgets
 
-Quest, renderer Mobile, 72 i/s, 13,9 ms par image (`project.yaml` → `performance`). Fourchettes
-de triangles de départ : `blender-environment-artist/references/polycount-budgets.md`, à
-réduire pour le Quest. Compter les triangles dans le script et les afficher
+Quest, renderer Mobile, 72 i/s, 13,9 ms par image (`project.yaml` → `performance`). Point de
+départ concret : Le Quartier fait environ 77 000 triangles (`Terrain`) + 117 000 (`Fond`), avec
+des textures de 4096² et 2048² ; il n'a pas encore été mesuré en vraie partie sur le casque.
+Les fourchettes de `blender-environment-artist/references/polycount-budgets.md` sont celles
+d'un jeu PC/console : ne pas les prendre pour un budget Quest. Compter les triangles dans le script et les afficher
 (`tools/blender/common.py` → `tri_count`, ou `compter_triangles` dans l'essai).
 
 ## 6. Import dans Godot 4.3 (vérifié le 22/12/2026, Godot 4.3-stable)

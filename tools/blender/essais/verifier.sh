@@ -15,9 +15,11 @@ printf 'config_version=5\n[application]\nconfig/name="verif-import"\n' > "$PROJ/
 cp "$GLB" "$PROJ/essai.glb"
 cp "$ICI/verif_import.gd" "$PROJ/"
 "$GODOT" --headless --import --path "$PROJ" >/dev/null 2>&1 || true
-SORTIE="$("$GODOT" --headless --path "$PROJ" --script res://verif_import.gd -- "$@" 2>&1 || true)"
+CODE=0
+SORTIE="$("$GODOT" --headless --path "$PROJ" --script res://verif_import.gd -- "$@" 2>&1)" || CODE=$?
 if ! grep -E '^(StaticBody3D|couleur|rayon)' <<<"$SORTIE"; then
   echo "ÉCHEC : Godot n'a pas chargé le glb. Sortie :" >&2
   echo "$SORTIE" | tail -20 >&2
   exit 1
 fi
+if [ "$CODE" -ne 0 ]; then echo "ÉCHEC : une vérification n'a pas donné le résultat attendu." >&2; exit 1; fi
