@@ -31,7 +31,7 @@ FX, FZ = 10.8, 5.6
 # Direction vers le soleil (repère Blender), la même que la lampe soleil ; Godot : Quartier.SunDirection = -celle-ci.
 SOLEIL = Vector((-0.903, -0.329, 0.276)).normalized()
 
-PAL.update(dict(court='#2b8a73', abord='#3f4b5e', ligne='#f4f1ea', orange='#f2612d', bleu='#2e86de',
+PAL.update(dict(court='#2b8a73', abord='#4d5b72', ligne='#f4f1ea', orange='#f2612d', bleu='#2e86de',
                 beton='#c4bcb0', beton_f='#a39b8f', benne='#2f6b5a', benne_f='#24544a', poteau='#2b3036',
                 enduit='#e7c9a4', enduit2='#d9a987', brique2='#b8644a', ocre='#d89a4e', creme='#f1e3c8',
                 vitrine='#ffd59a', fenetre='#ffd9a0', fenetre_off='#4c5566', corniche='#efe2cf', metro='#e3e7ec',
@@ -111,8 +111,8 @@ def sol():
     nz = nt.nodes.new('ShaderNodeTexNoise')
     nz.inputs['Scale'].default_value = 25
     ramp = nt.nodes.new('ShaderNodeValToRGB')
-    ramp.color_ramp.elements[0].color = srgb('#3b3f48')
-    ramp.color_ramp.elements[1].color = srgb('#4d525c')
+    ramp.color_ramp.elements[0].color = srgb('#565a63')
+    ramp.color_ramp.elements[1].color = srgb('#6a6e77')
     nt.links.new(nz.outputs['Fac'], ramp.inputs['Fac'])
     nt.links.new(ramp.outputs['Color'], b.inputs['Base Color'])
     # abords proches : un cadre autour de l'aire peinte (rien sous la peinture)
@@ -167,19 +167,20 @@ def distributeur(b, team):
     cx, cz, w, d = (x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0
     col = 'orange' if team == 'Orange' else 'bleu'
     box((cx, h / 2, cz), (w, h, d), mat(col, 0.35), bevel=0.05)
-    box((cx, h + 0.02, cz), (w - 0.06, 0.04, d - 0.06), mat('noir', 0.6))
+    box((cx, h + 0.02, cz), (w - 0.06, 0.04, d - 0.06), mat('jaune' if team == 'Orange' else 'menthe', 0.6))
     for sx, face in ((-1, 'ouest'), (1, 'est')):
         fx = cx + sx * (w / 2 + 0.006)
         box((fx, 1.9, cz), (0.02, 0.34, d - 0.12), mat('blanc', 0.4, emit=0.9))
         texte('SODA', (fx + sx * 0.02, 1.9, cz), 0.27, col, face=face)
         vz, vw = cz - 0.17, 0.82
         box((fx, 1.22, vz), (0.02, 0.92, vw), mat('#dff3ff', 0.2, emit=0.9))
-        for row in range(4):
-            y = 0.84 + row * 0.22
+        for row in range(3):
+            y = 0.84 + row * 0.29
             box((fx + sx * 0.02, y, vz), (0.03, 0.015, vw - 0.04), mat('alu', 0.4, 0.6))
-            for k in range(5):
+            for k in range(4):
                 c = CANS[(row * 2 + k + (0 if team == 'Orange' else 3)) % len(CANS)]
-                cyl((fx + sx * 0.035, y + 0.07, vz - vw / 2 + 0.1 + k * 0.155), 0.034, 0.12, mat(c, 0.35, 0.4), seg=10)
+                cyl((fx + sx * 0.04, y + 0.1, vz - vw / 2 + 0.13 + k * 0.19), 0.052, 0.18, mat(c, 0.35, 0.4), seg=12)
+                cyl((fx + sx * 0.04, y + 0.2, vz - vw / 2 + 0.13 + k * 0.19), 0.04, 0.02, mat('alu', 0.3, 0.8), seg=12)
         bz = cz + 0.47
         box((fx, 1.22, bz), (0.03, 0.92, 0.26), mat('noir', 0.5))
         for i in range(5):
@@ -203,9 +204,15 @@ def jardiniere(b):
     for s in (-1, 1):
         for i in range(2):
             box((cx, 0.47, cz + s * (d / 2 + 0.035 + i * 0.07)), (w - 0.12, 0.035, 0.06), mat('bois', 0.7))
-    for i in range(3):
-        touffe((cx - w / 2 + 0.3 + i * (w - 0.6) / 2, 0.74, cz), 0.26, ['vert', 'vert_f', 'vert_c'])
-    for i in range(6):
+    long_x = w >= d
+    def le_long(t, y):
+        return (cx + t * (w / 2 - 0.3), y, cz) if long_x else (cx, y, cz + t * (d / 2 - 0.3))
+    touffe(le_long(-0.55, 0.72), 0.36, ['vert', 'vert_f', 'vert_c'], n=6)
+    touffe(le_long(0.15, 0.7), 0.2, ['vert_c', 'vert'], n=4)
+    t = le_long(0.7, 0.0)
+    cyl((t[0], 0.85, t[2]), 0.035, 0.45, mat('#6b4a32', 0.9), seg=6)
+    touffe((t[0], 1.08, t[2]), 0.24, ['vert_f', 'vert'], n=5)
+    for i in range(9):
         sphere((cx + R.uniform(-w / 2 + 0.15, w / 2 - 0.15), 0.86 + R.uniform(0, 0.06), cz + R.uniform(-0.15, 0.15)),
                0.035, mat(R.choice(['fleur', 'jaune', 'blanc']), 0.6))
 
@@ -248,14 +255,14 @@ def grillage():
     def cote(a, b_, n):
         for i in range(n + 1):
             t = i / n
-            cyl((a[0] + (b_[0] - a[0]) * t, 1.5, a[1] + (b_[1] - a[1]) * t), 0.04, 3.0, pt, seg=8)
+            cyl((a[0] + (b_[0] - a[0]) * t, 1.5, a[1] + (b_[1] - a[1]) * t), 0.06, 3.0, pt, seg=8)
         for y in (0.15, 1.5, 2.95):
-            tube([(a[0], y, a[1]), (b_[0], y, b_[1])], 0.025, pt, seg=6)
-    cote((-FX, -FZ), (FX, -FZ), 14)
-    cote((-FX, FZ), (-1.2, FZ), 6)       # portillon ouvert au milieu du côté sud
-    cote((1.2, FZ), (FX, FZ), 6)
-    cote((-FX, -FZ), (-FX, FZ), 7)
-    cote((FX, -FZ), (FX, FZ), 7)
+            tube([(a[0], y, a[1]), (b_[0], y, b_[1])], 0.04, pt, seg=6)
+    cote((-FX, -FZ), (FX, -FZ), 8)
+    cote((-FX, FZ), (-1.2, FZ), 4)       # portillon ouvert au milieu du côté sud
+    cote((1.2, FZ), (FX, FZ), 4)
+    cote((-FX, -FZ), (-FX, FZ), 4)
+    cote((FX, -FZ), (FX, FZ), 4)
 
 
 def paniers():
@@ -264,9 +271,15 @@ def paniers():
         col = 'orange' if sx < 0 else 'bleu'
         cyl((sx * 11.3, 1.8, 0), 0.08, 3.6, mat('poteau', 0.5, 0.4), seg=10)
         box((sx * 10.85, 3.35, 0), (0.9, 0.08, 0.08), mat('poteau', 0.5, 0.4))
-        box((sx * 10.4, 3.25, 0), (0.05, 1.05, 1.8), mat('blanc', 0.4))
-        box((sx * 10.37, 3.1, 0), (0.02, 0.45, 0.6), mat(col, 0.5))
-        anneau((sx * 10.15, 0, 0), 0.24, 0.21, 3.0, mat('orange', 0.4, 0.4))
+        box((sx * 10.4, 3.3, 0), (0.06, 1.4, 2.4), mat('blanc', 0.4))
+        for dz in (-1.12, 1.12):
+            box((sx * 10.36, 3.3, dz), (0.03, 1.4, 0.12), mat(col, 0.5))
+        for dy in (-0.64, 0.64):
+            box((sx * 10.36, 3.3 + dy, 0), (0.03, 0.12, 2.4), mat(col, 0.5))
+        box((sx * 10.36, 3.1, 0), (0.03, 0.5, 0.7), mat(col, 0.5))
+        for r in (0.32, 0.3):
+            anneau((sx * 10.05, 0, 0), r, r - 0.05, 2.95 + (0.32 - r), mat('orange', 0.4, 0.4))
+        cyl((sx * 10.05, 2.72, 0), 0.29, 0.45, mat('blanc', 0.9), r2=0.2, seg=12)
 
 
 def lampadaires_et_guirlandes():
@@ -278,7 +291,7 @@ def lampadaires_et_guirlandes():
             sphere((x - sx * 0.5, 5.25, z), 0.16, mat('fenetre', 0.3, emit=7.0))
     for sz in (-1, 1):
         pts = [(-FX + i * (2 * FX) / 24, 4.4 - 0.7 * math.sin(math.pi * i / 24), sz * FZ) for i in range(25)]
-        tube(pts, 0.008, mat('noir', 0.5))
+        tube(pts, 0.016, mat('noir', 0.5))
         for i in range(1, 24, 2):
             c = ['fenetre', 'fleur', 'fenetre', 'menthe'][(i // 2) % 4]
             sphere((pts[i][0], pts[i][1] - 0.07, pts[i][2]), 0.05, mat(c, 0.3, emit=7.0))
@@ -322,18 +335,16 @@ def immeuble(x0, wd, ht, base, sz, col, k):
     for i in range(int(vw / 1.3) + 1):
         box((cxb - vw / 2 + i * vw / max(int(vw / 1.3), 1), 1.35, front - sz * 0.08), (0.07, 2.1, 0.03), mat('#3a3436', 0.7))
     box((cxb + vw / 2 - 0.55, 1.2, front - sz * 0.075), (0.85, 1.8, 0.02), mat('#5b4a3e', 0.7))
-    for j in range(2):
-        box((cxb - 0.4, 0.8 + j * 0.6, front - sz * 0.075), (vw - 2.2, 0.05, 0.02), mat('#7a5a3e', 0.7))
-        for k in range(int((vw - 2.4) / 0.35)):
-            box((cxb - 0.4 - (vw - 2.4) / 2 + 0.15 + k * 0.35, 0.95 + j * 0.6, front - sz * 0.078), (0.2, 0.25, 0.02),
-                mat(R.choice(['rouge', 'jaune', 'bleu', 'blanc', 'menthe', 'fleur']), 0.7))
+    nom = ENSEIGNES[k % len(ENSEIGNES)]
+    vitrine_de(nom, cxb, front, sz, vw)
     c1, c2 = AUVENTS[k % len(AUVENTS)]
     nb = int((wd - 0.8) / 0.5)
     for i in range(nb):
         o = box((x0 + 0.65 + i * 0.5, 2.75, front - sz * 0.55), (0.5, 0.04, 1.1), mat(c1 if i % 2 else c2, 0.8))
         o.rotation_euler = (math.radians(18) * sz, 0, 0)
     box((cxb, 3.35, front - sz * 0.06), (min(wd - 1.0, 5.0), 0.5, 0.06), mat('noir', 0.6))
-    texte(ENSEIGNES[k % len(ENSEIGNES)], (cxb, 3.35, front - sz * 0.1), 0.34, 'fenetre', face=face)
+    texte(nom, (cxb, 3.35, front - sz * 0.1), 0.34, 'fenetre', face=face)
+    objet_enseigne(nom, cxb + min(wd - 1.0, 5.0) / 2 + 0.5, front, sz)
     etages = int((ht - 3.6) / 2.7)
     cols = max(1, int((wd - 0.8) / 1.7))
     for fy in range(etages):
@@ -346,6 +357,10 @@ def immeuble(x0, wd, ht, base, sz, col, k):
             if R.random() < 0.18:
                 box((x, y - 0.55, front - sz * 0.28), (1.0, 0.05, 0.5), mat('noir', 0.6))
                 box((x, y - 0.35, front - sz * 0.52), (1.0, 0.4, 0.02), mat('noir', 0.6))
+                if R.random() < 0.6:
+                    voisin((x + R.uniform(-0.2, 0.2), y - 0.53, front - sz * 0.3), sz)
+            elif fy < 2 and R.random() < 0.12:
+                linge(x, y + 0.5, front - sz * 0.12)
     box((cxb, ht - 0.25, front - sz * 0.12), (wd - 0.15, 0.3, 0.25), mat('corniche', 0.8))
     if R.random() < 0.5:
         rx = x0 + R.uniform(1.2, wd - 1.2)
@@ -354,15 +369,147 @@ def immeuble(x0, wd, ht, base, sz, col, k):
 
 
 def fresque(x, y, front, sz, w, h):
-    """Grande fresque peinte : formes vives et le nom du quartier."""
+    """Grande fresque figurative : Doge la mascotte esquive une canette géante, « ESQUIVE ! » en lettres épaisses."""
     face = 'nord' if sz > 0 else 'sud'
     z = front - sz * 0.04
-    box((x, y, z), (w, h, 0.03), mat('#2c3a5e', 0.9))
-    for i, (c, r) in enumerate((('jaune', 1.6), ('rose', 1.1), ('menthe', 0.9), ('orange', 1.3))):
-        cyl((x - w / 2 + 1.5 + i * (w - 3) / 3, y + (0.8 if i % 2 else -0.6), z - sz * 0.02), r, 0.02, mat(c, 0.8), axis='z', seg=32)
-    for i in range(5):
-        box((x, y - h / 2 + 0.4 + i * 0.25, z - sz * 0.03), (w - 0.4, 0.1, 0.02), mat(['bleu', 'violet', 'orange', 'jaune', 'rose'][i], 0.8))
-    texte('QUARTIER', (x, y + 0.2, z - sz * 0.05), 1.0, 'blanc', face=face)
+
+    def plat(px, py, r, c, dz, seg=40, rot=0.0):
+        o = cyl((px, py, z - sz * dz), r, 0.02, mat(c, 0.8), axis='z', seg=seg)
+        o.rotation_euler = (math.pi / 2, rot, 0)
+        return o
+    box((x, y, z), (w, h, 0.03), mat('#2fb3a0', 0.9))                       # fond menthe uni
+    for i in range(7):                                                      # rayons de soleil derrière la mascotte
+        o = box((x - w * 0.18, y + 0.4, z - sz * 0.01), (0.45, h * 0.65, 0.02), mat('#5fd0bf', 0.9))
+        o.rotation_euler = (0, math.radians(i * 26 - 78), 0)
+    dx = x - w * 0.18
+    # Doge : tête ronde inclinée (il esquive), oreilles, museau, yeux paniqués, langue
+    plat(dx - 1.25, y + 2.0, 0.55, 'ocre', 0.03, seg=3, rot=-math.pi / 2 + 0.35)
+    plat(dx + 0.95, y + 2.15, 0.55, 'ocre', 0.03, seg=3, rot=-math.pi / 2 - 0.35)
+    plat(dx, y + 0.6, 1.75, 'ocre', 0.04)
+    plat(dx + 0.15, y + 0.05, 1.0, 'creme', 0.05)
+    plat(dx + 0.15, y + 0.55, 0.3, 'noir', 0.06)
+    for ex in (-0.7, 0.85):
+        plat(dx + ex, y + 1.25, 0.36, 'blanc', 0.06)
+        plat(dx + ex + 0.12, y + 1.3, 0.13, 'noir', 0.07)
+    plat(dx + 0.15, y - 0.25, 0.38, 'noir', 0.06)
+    plat(dx + 0.25, y - 0.55, 0.22, 'fleur', 0.07)
+    # la canette géante qui le frôle, traits de vitesse
+    cx_ = x + w * 0.2
+    o = box((cx_, y + 1.0, z - sz * 0.05), (1.1, 2.0, 0.02), mat('rouge', 0.7))
+    o.rotation_euler = (0, math.radians(-25), 0)
+    o = box((cx_, y + 1.0, z - sz * 0.06), (1.1, 0.35, 0.02), mat('blanc', 0.7))
+    o.rotation_euler = (0, math.radians(-25), 0)
+    for i in range(4):
+        box((cx_ + 0.95 + i * 0.1, y + 0.3 + i * 0.45, z - sz * 0.05), (1.0 - i * 0.15, 0.1, 0.02), mat('blanc', 0.8))
+    # titre sur bandeau uni, sous les dessins (rien ne le traverse)
+    box((x, y - h / 2 + 0.75, z - sz * 0.04), (w - 0.4, 1.2, 0.02), mat('jaune', 0.8))
+    texte('ESQUIVE !', (x, y - h / 2 + 0.75, z - sz * 0.07), 0.95, 'noir', face=face)
+
+
+def vitrine_de(nom, cxb, front, sz, vw):
+    """Intérieur de vitrine propre à chaque commerce : une grosse forme qui se lit de loin."""
+    zf = front - sz * 0.08
+    if nom == 'LAVERIE':
+        for i in range(int((vw - 1.6) / 0.9)):
+            px = cxb - vw / 2 + 0.6 + i * 0.9
+            box((px, 0.95, zf), (0.8, 1.0, 0.03), mat('blanc', 0.5))
+            o = cyl((px, 1.0, zf - sz * 0.03), 0.3, 0.03, mat('alu', 0.3, 0.8), axis='z', seg=20)
+            cyl((px, 1.0, zf - sz * 0.05), 0.22, 0.03, mat('#5b7fa6', 0.3), axis='z', seg=20)
+    elif nom == 'BOULANGERIE':
+        box((cxb - 0.4, 0.9, zf), (vw - 2.2, 0.06, 0.25), mat('bois', 0.7))
+        for i in range(int((vw - 2.4) / 0.5)):
+            sphere((cxb - 0.4 - (vw - 2.4) / 2 + 0.25 + i * 0.5, 1.05, zf - sz * 0.05), 0.16, mat('#d9a25a', 0.8), scale=(1.4, 0.7, 0.8))
+        for i in range(3):
+            o = cyl((cxb - 1.6 + i * 0.5, 1.55, zf), 0.06, 0.9, mat('#c98b45', 0.8), seg=8)
+            o.rotation_euler = (0, math.radians(12 - i * 12), 0)
+    elif nom == 'FLEURS':
+        for i in range(int((vw - 1.4) / 0.6)):
+            px = cxb - vw / 2 + 0.5 + i * 0.6
+            cyl((px, 0.25, front - sz * 0.45), 0.2, 0.4, mat('#b5643c', 0.8), r2=0.15, seg=10)
+            touffe((px, 0.62, front - sz * 0.45), 0.2, ['vert', 'fleur', 'jaune', 'rose'], n=4)
+    else:
+        for j in range(2):
+            box((cxb - 0.4, 0.8 + j * 0.6, zf), (vw - 2.2, 0.05, 0.02), mat('#7a5a3e', 0.7))
+        c = {'PIZZA': 'rouge', 'TABAC': 'rouge', 'SNEAKERS': 'blanc', 'KEBAB': 'ocre', 'CAFÉ': 'bois'}.get(nom, 'jaune')
+        for j in range(2):
+            for k in range(int((vw - 2.4) / 0.6)):
+                box((cxb - 0.4 - (vw - 2.4) / 2 + 0.3 + k * 0.6, 0.98 + j * 0.6, zf - sz * 0.01), (0.4, 0.3, 0.02), mat(c, 0.7))
+
+
+def objet_enseigne(nom, x, front, sz):
+    """Enseigne en volume accrochée à la façade, à côté du nom : on reconnaît le commerce sans lire."""
+    z = front - sz * 0.45
+    y = 3.4
+    cyl((x, y + 0.55, front - sz * 0.22), 0.025, 0.45, mat('noir', 0.5), axis='z', seg=6)
+    if nom == 'BOULANGERIE':
+        cyl((x, y, z), 0.16, 1.5, mat('#d9a25a', 0.8), axis='x', seg=14)
+        for i in range(3):
+            o = box((x - 0.45 + i * 0.45, y + 0.13, z), (0.18, 0.03, 0.1), mat('creme', 0.8))
+    elif nom == 'PIZZA':
+        o = cyl((x, y, z), 0.6, 0.06, mat('jaune', 0.8), axis='z', seg=3)
+        o.rotation_euler = (math.pi / 2, math.pi / 2, 0)
+        box((x, y + 0.32, z), (1.05, 0.12, 0.08), mat('#c98b45', 0.8))
+        for (px, py) in ((-0.15, 0.1), (0.18, 0.12), (0.0, -0.15)):
+            cyl((x + px, y + py, z - sz * 0.04), 0.08, 0.02, mat('rouge', 0.7), axis='z', seg=10)
+    elif nom == 'CAFÉ':
+        cyl((x, y, z), 0.28, 0.5, mat('blanc', 0.5), r2=0.22, seg=16)
+        cyl((x, y + 0.24, z), 0.24, 0.02, mat('#6b4a32', 0.8), seg=16)
+        cyl((x + 0.32, y, z), 0.11, 0.05, mat('blanc', 0.5), axis='z', seg=12)
+    elif nom == 'SNEAKERS':
+        box((x, y - 0.18, z), (0.9, 0.1, 0.36), mat('blanc', 0.5), bevel=0.04)
+        box((x - 0.1, y, z), (0.7, 0.3, 0.32), mat('rouge', 0.6), bevel=0.08)
+        sphere((x + 0.28, y - 0.06, z), 0.17, mat('rouge', 0.6), scale=(1.3, 0.8, 1.0))
+    elif nom == 'KEBAB':
+        cyl((x, y, z), 0.3, 0.9, mat('#a86a3a', 0.9), r2=0.12, seg=12)
+        cyl((x, y, z), 0.02, 1.2, mat('alu', 0.3, 0.8), seg=6)
+    elif nom == 'TABAC':
+        o = box((x, y, z), (0.5, 0.5, 0.12), mat('rouge', 0.6))
+        o.rotation_euler = (0, math.radians(45), 0)
+    elif nom == 'LAVERIE':
+        cyl((x, y, z), 0.32, 0.12, mat('blanc', 0.5), axis='z', seg=20)
+        cyl((x, y, z - sz * 0.07), 0.2, 0.02, mat('bleu', 0.4), axis='z', seg=20)
+    else:
+        touffe((x, y, z), 0.3, ['fleur', 'rose', 'jaune'], n=5)
+
+
+def voisin(c, sz):
+    """Voisin accoudé au balcon : forme plate et opaque, bras posé sur la rambarde."""
+    x, y, z = c
+    col = R.choice(['rouge', 'bleu', 'jaune', 'menthe', 'violet', 'blanc'])
+    box((x, y + 0.45, z), (0.4, 0.6, 0.22), mat(col, 0.8), bevel=0.06)
+    sphere((x, y + 0.92, z), 0.15, mat(R.choice(['#f1c7a0', '#c98e62', '#8a5a3c']), 0.8))
+    if R.random() < 0.5:
+        o = box((x + 0.3, y + 0.8, z - sz * 0.05), (0.08, 0.45, 0.08), mat(col, 0.8))
+        o.rotation_euler = (0, math.radians(-30), 0)
+
+
+def linge(x, y, z):
+    """Fil à linge sous la fenêtre : trois vêtements colorés."""
+    tube([(x - 0.6, y, z - 0.0), (x + 0.6, y, z)], 0.01, mat('noir', 0.5), seg=4)
+    for i, c in enumerate(R.sample(['rouge', 'bleu', 'jaune', 'blanc', 'fleur'], 3)):
+        box((x - 0.4 + i * 0.4, y - 0.22, z), (0.28, 0.4, 0.02), mat(c, 0.9))
+
+
+def chat(x, y, z, col):
+    """Chat assis qui regarde le match."""
+    sphere((x, y + 0.14, z), 0.15, mat(col, 0.9), scale=(0.8, 1.1, 0.9))
+    sphere((x, y + 0.36, z - 0.02), 0.1, mat(col, 0.9))
+    for ex in (-0.05, 0.05):
+        o = cyl((x + ex, y + 0.46, z - 0.02), 0.045, 0.02, mat(col, 0.9), axis='z', seg=3)
+        o.rotation_euler = (math.pi / 2, -math.pi / 2, 0)
+    tube([(x, y + 0.04, z + 0.12), (x + 0.12, y + 0.05, z + 0.2), (x + 0.2, y + 0.2, z + 0.18)], 0.025, mat(col, 0.9), seg=6)
+
+
+def camionnette(x, z, sens):
+    """Camionnette de livraison garée dans la rue (pizzas), pour que la rue ne soit pas vide."""
+    box((x, 1.15, z), (4.6, 1.8, 1.9), mat('creme', 0.6), bevel=0.2, seg=3)
+    box((x + sens * 1.9, 0.95, z), (0.9, 1.3, 1.85), mat('creme', 0.6), bevel=0.25, seg=3)
+    box((x + sens * 2.05, 1.25, z), (0.5, 0.5, 1.7), mat('#3a4a5e', 0.2))
+    box((x, 1.0, z), (4.62, 0.3, 1.92), mat('rouge', 0.6))
+    for wx in (-1.5, 1.5):
+        for wz in (-0.85, 0.85):
+            cyl((x + wx, 0.35, z + wz), 0.35, 0.25, mat('noir', 0.7), axis='z', seg=14)
+    texte('PIZZA EXPRESS', (x - 0.3, 1.6, z - 0.97), 0.3, 'rouge', face='sud')
 
 
 def metro():
@@ -400,10 +547,33 @@ def ville():
                 fresque(x + wd / 2, 9.0, base - sz * 2.0, sz, wd - 1.2, 5.0)
             x += wd
             k += 1
-    box((4.0, 10.5, 12.5), (8.0, 3.4, 0.2), mat('blanc', 0.5, emit=0.25))
-    texte('DOGEBALL', (4.0, 10.8, 12.38), 1.3, 'orange', face='nord')
-    texte('TOURNOI DE QUARTIER', (4.0, 9.5, 12.38), 0.45, 'marine', face='nord')
+    box((12.0, 7.4, 12.5), (7.0, 2.9, 0.2), mat('blanc', 0.5, emit=0.25))
+    texte('DOGEBALL', (12.0, 7.7, 12.38), 1.15, 'orange', face='nord')
+    texte('TOURNOI DE QUARTIER', (12.0, 6.55, 12.38), 0.4, 'marine', face='nord')
     metro()
+    facades_est()
+    camionnette(-4.0, -9.6, 1)
+    chat(-1.0, 1.17, -7.1, 'noir')
+    chat(-4.6, 2.05, -9.6, '#f2a65a')
+
+
+def facades_est():
+    """Ferme l'horizon à l'est (dos au soleil couchant) : immeubles bas tournés vers l'ouest, que le soleil dore.
+    Construits comme une rue normale puis tournés d'un quart de tour autour de la verticale."""
+    from mathutils import Matrix
+    avant = set(bpy.context.scene.objects)
+    x, k = -12.4, 2
+    while x < 12.4:
+        wd = min(R.uniform(6.0, 8.5), 12.4 - x + 0.01)
+        if wd < 3.0:
+            break
+        immeuble(x, wd, R.uniform(8.5, 12.5), 14.6, 1, R.choice(['ocre', 'creme', 'enduit', 'brique2']), k)
+        x += wd
+        k += 1
+    m = Matrix.Translation((18.4, 0, 0)) @ Matrix.Rotation(math.pi / 2, 4, 'Z')
+    bpy.context.view_layer.update()        # sans ça, matrix_world des objets neufs ne tient pas compte de leur position
+    for o in set(bpy.context.scene.objects) - avant:
+        o.matrix_world = m @ o.matrix_world
 
 
 def silhouettes():
@@ -479,22 +649,29 @@ def monde():
     nt.links.new(ramp.outputs['Color'], mix.inputs['A'])
     mix.inputs['B'].default_value = srgb('#ffd08a')
     nt.links.new(mix.outputs['Result'], bg.inputs['Color'])
-    bg.inputs['Strength'].default_value = 0.9
+    # le ciel se voit pleinement (panorama) mais n'éclaire qu'à moitié : la lumière vient du soleil doré, ombres bleutées
+    lp = nt.nodes.new('ShaderNodeLightPath')
+    fo = nt.nodes.new('ShaderNodeMath')
+    fo.operation = 'MULTIPLY_ADD'
+    fo.inputs[1].default_value = 0.5
+    fo.inputs[2].default_value = 0.4
+    nt.links.new(lp.outputs['Is Camera Ray'], fo.inputs[0])
+    nt.links.new(fo.outputs['Value'], bg.inputs['Strength'])
 
 
 def lumiere():
     sc = bpy.context.scene
     monde()
     sun = bpy.data.lights.new('soleil', 'SUN')
-    sun.energy = 3.6
-    sun.color = (1.0, 0.7, 0.45)
+    sun.energy = 5.2
+    sun.color = (1.0, 0.6, 0.32)
     sun.angle = math.radians(2.0)
     so = bpy.data.objects.new('soleil', sun)
     sc.collection.objects.link(so)
     so.rotation_euler = (math.radians(74), 0, math.radians(-70))
     fill = bpy.data.lights.new('ciel', 'SUN')
-    fill.energy = 1.2
-    fill.color = (0.72, 0.7, 1.0)
+    fill.energy = 0.45
+    fill.color = (0.55, 0.66, 1.0)
     fo = bpy.data.objects.new('ciel', fill)
     sc.collection.objects.link(fo)
     fo.rotation_euler = (math.radians(25), 0, math.radians(120))
@@ -551,6 +728,10 @@ def en_maillages():
                 cachees.append(f)              # dos des immeubles
             elif abs(c.y) > 12.5 and f.normal.z > 0.9 and c.z > 9.0 and abs(f.normal.y) < 0.1 and o.name != 'Fond':
                 cachees.append(f)              # toits des immeubles, au-dessus de toute caméra
+            elif c.x > 30.5 and abs(f.normal.z) < 0.5 and f.normal.x > 0.5:
+                cachees.append(f)              # dos des façades est
+            elif c.x > 30.5 and f.normal.z > 0.9 and c.z > 7.0:
+                cachees.append(f)              # toits des façades est
         if cachees:
             bmesh.ops.delete(bm, geom=cachees, context='FACES')
             bm.to_mesh(o.data)
@@ -574,11 +755,11 @@ def masquees(objs):
             if c.z < 0.06 or f.calc_area() < 0.02:
                 continue
             n = f.normal
-            for t in arbres:
-                hit = t.ray_cast(c + n * 0.003, n, 0.25)
-                if hit[0] is not None:
-                    cachees.append(f)
-                    break
+            # la face n'est cachée que si son centre ET des points vers chacun de ses coins sont couverts
+            # (sinon une fenêtre posée au milieu d'une façade ferait disparaître toute la façade)
+            pts = [c] + [c.lerp(v.co, 0.8) for v in f.verts]
+            if all(any(t.ray_cast(q + n * 0.003, n, 0.25)[0] is not None for t in arbres) for q in pts):
+                cachees.append(f)
         if cachees:
             bmesh.ops.delete(bm, geom=cachees, context='FACES')
             bm.to_mesh(o.data)
