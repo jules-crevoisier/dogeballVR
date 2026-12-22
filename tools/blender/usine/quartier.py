@@ -213,6 +213,10 @@ def jardiniere(b):
     (x0, z0), (x1, z1), h = b['min'], b['max'], b['height']
     cx, cz, w, d = (x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0
     box((cx, 0.31, cz), (w, 0.62, d), mat('beton', 0.9), bevel=0.05)
+    for s_ in (-1, 1):                         # bandes peintes et petit graffiti
+        for i, c in enumerate(('jaune', 'fleur', 'menthe')):
+            box((cx - w / 2 + 0.25 + i * 0.22, 0.3, cz + s_ * (d / 2 + 0.003)), (0.14, 0.5, 0.005), mat(c, 0.8))
+        cyl((cx + w / 4, 0.32, cz + s_ * (d / 2 + 0.004)), 0.15, 0.005, mat('violet', 0.8), axis='z', seg=10)
     box((cx, 0.635, cz), (w - 0.14, 0.03, d - 0.14), mat('#5a4535', 0.95))
     for s in (-1, 1):
         for i in range(2):
@@ -251,12 +255,13 @@ def benne(b):
         cyl((cx + sx * (w / 2 + 0.02), h - 0.32, cz), 0.018, d * 0.6, mat('alu', 0.4, 0.7), axis='z', seg=8)
     for i, sz in enumerate((-1, 1)):
         o = box((cx, h - 0.09, cz + sz * d / 4), (w + 0.02, 0.08, d / 2 - 0.01), mat('benne_f', 0.6, 0.15), bevel=0.035)
-        o.rotation_euler = (math.radians(-3 * sz), math.radians(5 if i else 0), 0)
+        o.rotation_euler = (math.radians(-3 * sz if i == 0 else 40), 0, 0)
+        if i:                                  # couvercle entrouvert
+            o.location.z += 0.12
     for sx in (-1, 1):
         for sz in (-1, 1):
             cyl((cx + sx * (w / 2 - 0.14), 0.11, cz + sz * (d / 2 - 0.16)), 0.11, 0.07, mat('noir', 0.6), axis='z', seg=12)
             cyl((cx + sx * (w / 2 - 0.14), 0.11, cz + sz * (d / 2 - 0.12)), 0.05, 0.02, mat('jaune', 0.6), axis='z', seg=10)
-    cyl((cx, h - w / 2 + 0.1, cz), w / 2 - 0.02, d - 0.1, mat('benne_f', 0.6, 0.15), axis='z', seg=16)      # couvercle bombé
     for i, c in enumerate(('blanc', 'jaune')):                                                               # autocollants
         o = box((cx - w / 2 - 0.004, 0.55 + 0.2 * i, cz - d / 2 + 0.35 + i * 0.4), (0.008, 0.2, 0.28), mat(c, 0.6))
         o.rotation_euler = (math.radians(8 - 16 * i), 0, 0)
@@ -348,7 +353,7 @@ def arbres():
 # ---------------------------------------------------------------- ville (fond)
 
 ENSEIGNES = ['PIZZA', 'LAVERIE', 'TABAC', 'SNEAKERS', 'KEBAB', 'BOULANGERIE', 'FLEURS', 'CAFÉ']
-AUVENTS = [('#e8412c', '#f6f2ea'), ('#2e86de', '#f6f2ea'), ('#3fae5a', '#f6f2ea'), ('#f4c430', '#3b3f48'), ('#7b4fd6', '#f6f2ea')]
+AUVENTS = [('#e8412c', '#f2a08f'), ('#2e86de', '#9cc6f0'), ('#3fae5a', '#a8dcb4'), ('#f4c430', '#f8e3a0'), ('#7b4fd6', '#c4b0f0')]
 
 
 def immeuble(x0, wd, ht, base, sz, col, k, mur=False, trottoir=True, vedette=False):
@@ -357,10 +362,10 @@ def immeuble(x0, wd, ht, base, sz, col, k, mur=False, trottoir=True, vedette=Fal
     face = 'nord' if sz > 0 else 'sud'
     cxb = x0 + wd / 2
     box((cxb, ht / 2, base), (wd - 0.15, ht, 4), mat(col, 0.9))
-    box((cxb, 1.6, front - sz * 0.02), (wd - 0.4, 3.2, 0.05), mat('#3a3436', 0.8))
+    box((cxb, 1.6, front - sz * 0.02), (wd - 0.4, 3.2, 0.05), mat('#5c5560', 0.8))
     # vitrine : lueur chaude douce (pas d'aplat blanc), montants, porte, et des formes d'étagères derrière la vitre
     vw = wd - 1.4
-    box((cxb, 1.35, front - sz * 0.05), (vw, 2.1, 0.03), mat('#ffd27a', 0.3, emit=0.6) if vedette else mat('#b9845a', 0.3, emit=0.18))
+    box((cxb, 1.35, front - sz * 0.05), (vw, 2.1, 0.03), mat('#ffd27a', 0.3, emit=0.6) if vedette else mat('#9a8a96', 0.3, emit=0.12))
     for i in range(int(vw / 1.3) + 1):
         box((cxb - vw / 2 + i * vw / max(int(vw / 1.3), 1), 1.35, front - sz * 0.08), (0.07, 2.1, 0.03), mat('#3a3436', 0.7))
     box((cxb + vw / 2 - 0.55, 1.2, front - sz * 0.075), (0.85, 1.8, 0.02), mat('#5b4a3e', 0.7))
@@ -615,8 +620,21 @@ def ville():
             wd = R.uniform(6.5, 9.5)
             ht = R.uniform(11, 18)
             col = R.choice(['brique2', 'enduit', '#8fd3bd', 'ocre', 'creme', '#e0b040', '#eea3b5', '#9fb3c4'])
+            if sz < 0 and k == 2:            # trouée sur le ciel : petit square, pas d'immeuble
+                square(x + wd / 2, base, wd)
+                x += wd
+                k += 1
+                continue
+            if sz < 0 and k == 4:            # immeuble bas à toit-terrasse
+                ht = 6.2
             immeuble(x, wd, ht, base, sz, col, k, mur=(sz > 0 and k == 5), vedette=(abs(x + wd / 2) < 13))
-            if R.random() < 0.7:            # second plan de toits : cheminées et antennes au-dessus de la rue
+            if sz < 0 and k == 4:
+                terrasse(x + wd / 2, ht, base, wd)
+            if sz > 0 and k == 7:            # tour d'angle ronde
+                tour_ronde(x + wd, ht, base, sz)
+            if sz > 0 and k == 8:            # château d'eau peint
+                chateau_eau(x + wd / 2, ht, base)
+            if R.random() < 0.7 and not (sz < 0 and k == 4):   # second plan de toits
                 toits_loin(x + wd / 2, base + sz * 7.0, wd, ht + R.uniform(2, 7))
             if sz > 0 and k == 5:
                 fresque(x + wd / 2, 7.4, base - sz * 2.0, sz, wd - 1.2, 5.0)
@@ -626,7 +644,9 @@ def ville():
     texte('DOGEBALL', (12.0, 7.7, 12.38), 1.15, 'orange', face='nord')
     texte('TOURNOI DE QUARTIER', (12.0, 6.55, 12.38), 0.4, 'marine', face='nord')
     metro()
-    canette_geante(7.5, 6.6, -8.6)
+    grossir(lambda: canette_geante(7.5, 6.6, -8.6), 1.6, (7.5, 6.6, -8.6))
+    enseigne_geante()
+    sol_patine()
     facades_est()
     facades_est(-1, 5.6, 7.4, 4)
     facades_est(-1, 8.5, 11.0, 6, recul=8.0)
@@ -634,6 +654,78 @@ def ville():
     camionnette(-4.0, -9.6, 1)
     chat(-1.0, 1.17, -7.1, 'noir')
     chat(-4.6, 2.05, -9.6, '#f2a65a')
+
+
+def square(x, base, wd):
+    """Trouée entre deux immeubles : un petit square (arbre, muret, banc) qui ouvre le ciel."""
+    z = base
+    box((x, 0.3, z + 1.0), (wd - 0.4, 0.6, 0.3), mat('beton', 0.9))
+    cyl((x - 1.2, 1.4, z), 0.12, 2.8, mat('#6b4a32', 0.9), seg=8)
+    for (dx, dy, dz, r) in ((0, 3.0, 0, 1.3), (0.8, 3.8, 0.3, 1.0), (-0.7, 3.9, -0.2, 0.9)):
+        touffe((x - 1.2 + dx, dy, z + dz), r, ['vert', 'vert_f', 'vert_c'], n=3)
+    box((x + 1.4, 0.45, z + 0.4), (1.6, 0.06, 0.45), mat('bois', 0.8))
+    box((x + 1.4, 0.75, z + 0.62), (1.6, 0.45, 0.05), mat('bois', 0.8))
+
+
+def terrasse(x, ht, base, wd):
+    """Toit-terrasse de l'immeuble bas : parasol, transats, linge, plantes."""
+    box((x, ht + 0.5, base - 1.9), (wd - 0.2, 0.9, 0.08), mat('corniche', 0.8))
+    cyl((x - 1.5, ht + 1.1, base), 0.03, 2.2, mat('alu', 0.4, 0.7), seg=6)
+    cyl((x - 1.5, ht + 2.2, base), 1.3, 0.5, mat('rouge', 0.7), r2=0.05, seg=10)
+    for i in range(2):
+        o = box((x + 0.5 + i * 1.0, ht + 0.3, base), (0.5, 0.06, 1.3), mat('jaune', 0.7))
+        o.rotation_euler = (math.radians(15), 0, 0)
+    tube([(x - wd / 2 + 0.4, ht + 1.8, base - 1.0), (x + wd / 2 - 0.4, ht + 1.8, base - 1.0)], 0.02, mat('blanc', 0.5), seg=4)
+    for i, c in enumerate(['bleu', 'jaune', 'fleur', 'blanc', 'menthe']):
+        box((x - wd / 2 + 1.0 + i * (wd - 2) / 4, ht + 1.55, base - 1.0), (0.4, 0.5, 0.02), mat(c, 0.9))
+    for i in range(3):
+        touffe((x + wd / 2 - 0.8 - i * 0.7, ht + 0.4, base - 1.5), 0.3, ['vert', 'fleur'], n=3)
+
+
+def tour_ronde(x, ht, base, sz):
+    """Immeuble d'angle arrondi : tourelle ronde plus haute, toit conique."""
+    z = base - sz * 1.0
+    cyl((x, (ht + 3) / 2, z), 2.0, ht + 3, mat('creme', 0.9), seg=16)
+    cyl((x, ht + 3 + 1.3, z), 2.2, 2.6, mat('#4a5568', 0.8), r2=0.1, seg=16)
+    for fy in range(int((ht - 3) / 2.7)):
+        for a in (-0.5, 0.0, 0.5):
+            px, pz = x + math.sin(a) * 2.02, z - sz * math.cos(a) * 2.02
+            box((px, 4.6 + fy * 2.7, pz), (0.7, 1.2, 0.05), mat('fenetre_off', 0.3), rot=a * sz)
+
+
+def chateau_eau(x, ht, base):
+    """Château d'eau en bois sur le toit, peint aux couleurs du quartier avec un gros « DOGE »."""
+    for dx in (-1.2, 1.2):
+        for dz in (-1.2, 1.2):
+            cyl((x + dx, ht + 1.2, base + dz), 0.08, 2.4, mat('noir', 0.6), seg=6)
+    cyl((x, ht + 4.0, base), 2.0, 3.2, mat('jaune', 0.8), seg=18)
+    cyl((x, ht + 6.2, base), 2.1, 1.3, mat('rouge', 0.7), r2=0.1, seg=18)
+    texte('DOGE', (x, ht + 4.0, base - 2.05), 0.9, 'marine', face='nord')
+
+
+def enseigne_geante():
+    """Enseigne géante sur les toits de l'est (face au terrain) : PIZZA et sa part, visible de tous les quarts."""
+    x = 31.5
+    for dz in (-3.0, 3.0):
+        cyl((x + 1.0, 12.0, dz), 0.12, 8.0, mat('noir', 0.6), seg=8)
+    box((x, 14.5, 0), (0.2, 3.0, 9.0), mat('rouge', 0.6))
+    texte('PIZZA', (x - 0.12, 14.5, 1.2), 2.0, 'blanc', face='ouest')
+    cyl((x - 0.2, 14.5, -3.0), 1.4, 0.2, mat('jaune', 0.7), axis='x', seg=3)      # part pointe en bas
+    for (dy, dz) in ((0.2, -2.9), (-0.4, -3.4), (-0.3, -2.5)):
+        cyl((x - 0.32, 14.5 + dy, dz), 0.2, 0.05, mat('rouge', 0.6), axis='x', seg=10)
+
+
+def sol_patine():
+    """Usure : rustines sur le terrain, marelle et dessins à la craie sur le trottoir sud."""
+    for (x, z, w, d) in ((-3.2, 2.6, 1.1, 0.7), (5.4, -3.0, 0.8, 0.9), (1.5, 1.4, 0.6, 0.5), (-6.4, -1.3, 0.9, 0.6)):
+        box((x, 0.0135, z), (w, 0.002, d), mat('#478f7c', 0.85))
+    craie = mat('#f4f1ea', 0.9)
+    for i, (dx, dz) in enumerate(((0, 0), (0, 0.6), (-0.3, 1.2), (0.3, 1.2), (0, 1.8), (-0.3, 2.4), (0.3, 2.4))):
+        x, z = -4.0 + dz, 7.6 + dx
+        for (cx, cz, sx, sz_) in ((x - 0.28, z, 0.04, 0.56), (x + 0.28, z, 0.04, 0.56), (x, z - 0.28, 0.56, 0.04), (x, z + 0.28, 0.56, 0.04)):
+            box((cx, 0.004, cz), (sx, 0.002, sz_), craie)
+    anneau((2.5, 0, 7.4), 0.5, 0.44, 0.004, craie, seg=24)
+    anneau((2.5, 0, 7.4), 0.12, 0.0, 0.004, mat('jaune', 0.9), seg=12)
 
 
 def canette_geante(x, ht, base):
@@ -735,7 +827,9 @@ def personne(c, sud, assis=False, pancarte=False):
     col = R.choice(['rouge', 'bleu', 'jaune', 'menthe', 'violet', 'orange', 'fleur', '#ffffff'])
     bas = R.choice(['marine', '#5b6b8a', '#3a3436', 'bois'])
     peau = R.choice(['#f1c7a0', '#c98e62', '#8a5a3c', '#e0ac7e'])
-    t = R.uniform(0.9, 1.08)
+    gabarit = R.choice(['moyen', 'moyen', 'grand', 'rond', 'enfant'])
+    t = {'grand': 1.15, 'enfant': 0.72}.get(gabarit, R.uniform(0.92, 1.05))
+    lb = 0.62 if gabarit == 'rond' else (0.38 if gabarit == 'grand' else 0.46)
     f = -1 if sud else 1                       # côté du terrain
     if not assis:
         for dx in (-0.09, 0.09):
@@ -744,7 +838,7 @@ def personne(c, sud, assis=False, pancarte=False):
         y += 0.52 * t
     else:
         box((x, y + 0.08, z + f * 0.18), (0.34, 0.14, 0.4), mat(bas, 0.8), bevel=0.05)
-    box((x, y + 0.27 * t, z), (0.46 * t, 0.56 * t, 0.3), mat(col, 0.8), bevel=0.13, seg=2)
+    box((x, y + 0.27 * t, z), (lb * t, 0.56 * t, 0.3 + (0.1 if gabarit == 'rond' else 0)), mat(col, 0.8), bevel=0.13, seg=2)
     if R.random() < 0.5:                       # motif sur le t-shirt
         box((x, y + 0.3 * t, z + f * 0.152), (0.2, 0.12, 0.01), mat(R.choice(['blanc', 'jaune', 'noir']), 0.7))
     hy = y + 0.86 * t
