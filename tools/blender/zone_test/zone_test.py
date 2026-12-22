@@ -34,7 +34,7 @@ DEJAVU = '/usr/share/fonts/truetype/dejavu/'
 
 # Pièces de la zone : chaque objet appartient à une pièce (exportée séparément, même atlas).
 PIECES = {}
-POIDS_TEXELS = dict(facade=1.0, sol=0.55, distributeur=1.9, papy=2.3, gamin=2.3)
+POIDS_TEXELS = dict(facade=1.0, sol=1.0, distributeur=1.9, papy=3.0, gamin=3.0)
 
 
 def piece(o, nom):
@@ -256,8 +256,7 @@ def m_bois_peint(coul, sous='#c9a77a'):
         g = nb.n('ShaderNodeTexWave', {'Vector': nb.etire(v, (1, 1, 0.08)), 'Scale': 6.0, 'Distortion': 6.0,
                                        'Detail': 3.0}, wave_type='BANDS', bands_direction='X').outputs['Fac']
         c = nb.mix(nb.m('MULTIPLY', g, 0.12), coul, '#000000', 'MULTIPLY')
-        pel = nb.lisse(nb.bruit(v, 7.0, 5.0, 0.65), 0.66, 0.68)
-        return nb.mix(nb.m('MULTIPLY', pel, 0.9), c, sous)
+        return c                     # plus d'écaillage : à 10 m, il se lisait comme des taches de cuisson
     return f
 
 
@@ -612,12 +611,12 @@ def mats_facade():
     return dict(
         enduit=M('enduit', '#e9c08e', var=0.0, ao=0.55, bord=0.18, sale=1.1, motif=m_enduit),
         pierre=M('pierre', '#efe0c6', var=0.09, vs=3.0, ao=0.5, bord=0.3, sale=0.9),
-        devanture=M('devanture', '#1f5a57', var=0.03, ao=0.45, bord=0.32, eclat='#d9c49a', sale=0.6,
+        devanture=M('devanture', '#1f5a57', var=0.0, ao=0.45, bord=0.32, sale=0.6,
                     motif=m_bois_peint('#1f5a57')),
         or_=M('or', '#f2c25c', var=0.05, ao=0.3, bord=0.6, grad=0.5),
         creme=M('creme_devanture', '#f1e4c6', var=0.04, ao=0.4, bord=0.25),
-        volet=M('volet', '#5b8fb4', var=0.04, ao=0.5, bord=0.3, eclat='#d8d0bf', motif=m_bois_peint('#5b8fb4', '#cfc6b0')),
-        volet2=M('volet2', '#6f9e8c', var=0.04, ao=0.5, bord=0.3, eclat='#d8d0bf', motif=m_bois_peint('#6f9e8c', '#cfc6b0')),
+        volet=M('volet', '#5b8fb4', var=0.0, ao=0.5, bord=0.3, motif=m_bois_peint('#5b8fb4', '#cfc6b0')),
+        volet2=M('volet2', '#6f9e8c', var=0.0, ao=0.5, bord=0.3, motif=m_bois_peint('#6f9e8c', '#cfc6b0')),
         menuiserie=M('menuiserie', '#f3eee4', var=0.03, ao=0.5, bord=0.2),
         verre=M('verre', '#3d4a63', var=0.0, ao=0.2, bord=0.0, motif=m_verre()),
         verre_chaud=M('verre_chaud', '#ffcf86', var=0.05, ao=0.0, bord=0.0, emit=2.2, ecol='#ffb45c',
@@ -1664,8 +1663,9 @@ def construire():
             figer(o)
     lumiere()
     so = bpy.data.objects['soleil']
-    so.data.energy *= 1.2
+    so.data.energy *= 1.15
     so.data.angle = math.radians(1.0)
+    so.rotation_euler = (math.radians(70), 0, math.radians(-52))   # soleil à 52° de la façade, 20° de haut : modelé et ombres portées
     chaud = (1.0, 0.7, 0.42)
     lampe('vitrine', 'AREA', (-1.3, 0.5, 2.76), 260, chaud, taille=(3.6, 0.7))
     lampe('vitrine_debord', 'AREA', (-1.3, -0.35, 1.7), 120, chaud, rot=(-math.pi / 2, 0, 0), taille=(3.6, 1.8))
@@ -1717,7 +1717,7 @@ def deplier():
     bpy.context.view_layer.objects.active = mesh[0]
     bpy.ops.object.mode_set(mode='EDIT')
     bpy.ops.mesh.select_all(action='SELECT')
-    bpy.ops.uv.smart_project(angle_limit=math.radians(55), island_margin=0.0, area_weight=0.0, scale_to_bounds=False)
+    bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.0, area_weight=0.0, scale_to_bounds=False)
     bpy.ops.uv.select_all(action='SELECT')
     bpy.ops.uv.average_islands_scale()
     bpy.ops.object.mode_set(mode='OBJECT')
@@ -1731,7 +1731,7 @@ def deplier():
     bpy.ops.mesh.select_all(action='SELECT')
     bpy.ops.uv.select_all(action='SELECT')
     bpy.ops.uv.pack_islands(rotate=True, rotate_method='ANY', scale=True, margin_method='FRACTION',
-                            margin=9.0 / TEX, shape_method='CONCAVE')
+                            margin=4.0 / TEX, shape_method='CONCAVE')
     bpy.ops.object.mode_set(mode='OBJECT')
 
 
@@ -1775,8 +1775,10 @@ def cuire():
         o.select_set(True)
     bpy.context.view_layer.objects.active = mesh[0]
     rb = sc.render.bake
-    rb.margin = 4                  # cuisson pièce par pièce : une marge plus large déborde sur les îlots déjà cuits
+    rb.margin = 2                  # cuisson pièce par pièce : une marge plus large déborde sur les îlots déjà cuits
     rb.use_clear = True
+    sc.cycles.sample_clamp_indirect = 0.6   # pas de points clairs (lucioles) sur les boiseries sombres
+    sc.cycles.sample_clamp_direct = 6.0
     rb.target = 'IMAGE_TEXTURES'
     import time
     for k, typ, passes, spp in (('alb', 'DIFFUSE', {'COLOR'}, 8), ('emi', 'EMIT', set(), 1),
@@ -1795,7 +1797,7 @@ def cuire():
     Lf = flou_masque(L[..., :3], masque, 1.7)
     occl = 1.0 - flou_masque(O[..., :1], masque, 1.5)              # 0 à l'air libre, 1 au fond d'un creux
     froid = np.array([0.72, 0.78, 1.0], dtype=np.float32)
-    Lf = Lf + 0.2 * froid                                          # plancher froid : ombres bleutées, pas brunes
+    Lf = Lf + 0.12 * froid                                          # plancher froid : ombres bleutées, pas brunes
     C = A[..., :3] * Lf * (1.0 - occl * (0.45 + 0.3 * (1.0 - froid))) + E[..., :3]
     out = np.concatenate([C, np.ones_like(C[..., :1])], axis=2)
     fin = bpy.data.images.new('zone_atlas', TEX, TEX, float_buffer=True)

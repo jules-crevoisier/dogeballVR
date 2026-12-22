@@ -557,6 +557,10 @@ def budget(objs, maxi=BUDGET_TRIS):
         for o in gros:
             _modif(o, 'DECIMATE', ratio=ratio, use_collapse_triangulate=True)
             _figer(o)
+    for o in objs:                                     # ombrage lisse : plus de facettes à la cuisson
+        _lisse(o.data)
+        _modif(o, 'WEIGHTED_NORMAL', weight=50, keep_sharp=False)
+        _figer(o)
     return sum(tris(o) for o in objs)
 
 
@@ -802,6 +806,8 @@ def gamin():
         if t == 'peau' and 0.7 < c.z < 0.865 and abs(c.x) < 0.13:
             return 'maillot'
         if t == 'maillot' and c.z > 0.865 and abs(c.x) < 0.11:
+            return 'peau'
+        if t == 'maillot' and abs(c.x) > 0.2:          # bras sous la manche ample : peau, pas de violet qui dépasse
             return 'peau'
         return t
 
