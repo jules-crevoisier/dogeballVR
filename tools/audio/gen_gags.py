@@ -8,6 +8,7 @@ gag_ploc     : tache de peinture qui claque sur un mur
 gag_trombone : trombone triste « wah wah wah waaah » (perte de la pile de canards)
 gag_gonfle   : baudruche qui se gonfle en couinant (tête de la victime au K.O.)
 gag_pfff     : baudruche qui se dégonfle en pétaradant (fin du gag)
+gag_canette  : canette qui tombe d'un distributeur et rebondit sur l'asphalte (carte Le Quartier)
 Couinement, « bonk » et « ploc » existent en 3 variantes (suffixes _2 et _3) pour ne pas lasser.
 """
 import numpy as np
@@ -115,6 +116,22 @@ def pfff():
     ecrire("gag_pfff", fondu(sature_doux(x, 1.4)), 0.6)
 
 
+def canette():
+    """Canette alu : clac métallique creux, deux petits rebonds, roulement qui grésille."""
+    d = 0.7
+    n = int(d * SR)
+    x = np.zeros(n)
+    for t0, a, f in ((0.0, 1.0, 2350), (0.16, 0.55, 2600), (0.27, 0.3, 2800)):
+        c = cloche(f, 0.12, inharm=(1, 1.47, 2.09, 2.71), amps=(1, .7, .5, .3), decr=6.0)
+        place(x, c, t0, a)
+        place(x, passe_haut(bruit(0.015, int(f)), 3000) * env_ad(int(0.015 * SR), 0.0005, 0.01), t0, 0.5 * a)
+    k = np.arange(n) / SR
+    roul = passe_bande(bruit(d, 71), 1800, 6000) * np.clip((k - 0.3) * 4, 0, 1) * np.exp(-3.2 * np.clip(k - 0.3, 0, None))
+    roul *= 0.6 + 0.4 * np.sin(2 * np.pi * 23 * k)
+    x += 0.18 * roul
+    ecrire("gag_canette", fondu(x), 0.6)
+
+
 if __name__ == "__main__":
     pouet()
     pouet("gag_pouet_2", f0=1350, monte=500, d=0.26, graine=32)
@@ -129,4 +146,5 @@ if __name__ == "__main__":
     trombone()
     gonfle()
     pfff()
+    canette()
     print("sons des gags écrits")

@@ -253,7 +253,8 @@ public partial class BroadcastPanel : Control
         {
             if(Count==0)
             {
-                for(int i=0;i<Courts.Count;i++)
+                // Quatre cases de terrain sur la régie ; Le Quartier se choisit au casque ou avec --quartier.
+                for(int i=0;i<Mathf.Min(Courts.Count,4);i++)
                     PickButton(OptionRect(i),Options[i],Courts.Titles[i],Courts.From(court)==(CourtId)i);
                 bool free=Game.Match!.Practice;
                 PickButton(OptionRect(8),Key.B,Modes[4],Game.Match.Binome);

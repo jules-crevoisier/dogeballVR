@@ -506,7 +506,7 @@ public partial class RoomHost : Node
         if (peers.Count==0 && Game.Arena is { Station:true } court)
         {
             CourtId selected=choice switch {
-                Key.H=>CourtId.Halle, Key.T=>CourtId.Tribunes, Key.E=>CourtId.Ecluse, Key.F=>CourtId.Forges,
+                Key.H=>CourtId.Halle, Key.T=>CourtId.Tribunes, Key.E=>CourtId.Ecluse, Key.F=>CourtId.Forges, Key.Q=>CourtId.Quartier,
                 _=>Courts.From(court)
             };
             bool leavePair=Game.Match.Binome && choice is Key.L or Key.M or Key.D or Key.V;

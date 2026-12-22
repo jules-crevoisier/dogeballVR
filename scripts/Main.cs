@@ -27,7 +27,7 @@ public partial class Main : Node3D
     static CourtId? court;
     internal static CourtId SelectedCourt
     {
-        get=>court ?? (Flags.Contains("forges") ? CourtId.Forges : Flags.Contains("ecluse") ? CourtId.Ecluse :
+        get=>court ?? (Flags.Contains("quartier") ? CourtId.Quartier : Flags.Contains("forges") ? CourtId.Forges : Flags.Contains("ecluse") ? CourtId.Ecluse :
              Flags.Contains("tribune") || OS.HasFeature("regie") && !Flags.Contains("halle") ? CourtId.Tribunes : CourtId.Halle);
         set=>court=value;
     }

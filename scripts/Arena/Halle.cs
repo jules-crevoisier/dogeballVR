@@ -163,6 +163,7 @@ public static class Halle
 
     public static void Build(Arena arena)
     {
+        if (arena.Layout.Name == Quartier.MapName) { Quartier.Build(arena); return; }
         string court=arena.Layout.Name switch
         {
             "Écluse"=>"ecluse", "Forges"=>"forges",

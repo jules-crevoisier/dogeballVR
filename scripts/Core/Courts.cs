@@ -6,22 +6,22 @@ using System.Globalization;
 namespace EvaArene;
 
 // Identifiants sur le réseau. Le serveur ne fournit jamais de chemin de fichier.
-internal enum CourtId : byte { Halle, Tribunes, Ecluse, Forges }
+internal enum CourtId : byte { Halle, Tribunes, Ecluse, Forges, Quartier }
 
 internal static class Courts
 {
-    internal const int Count=4;
-    internal static readonly string[] Titles={"Halle 10","Les Tribunes","Écluse","Forges"};
-    internal static readonly string[] Keys={"H","T","E","F"};
-    internal static readonly string[] Descriptions={"Un seul niveau","Deux niveaux","Canaux et vannes","Atelier de forge"};
-    static readonly string[] Files={"halle10","tribune","ecluse","forges"};
+    internal const int Count=5;
+    internal static readonly string[] Titles={"Halle 10","Les Tribunes","Écluse","Forges",Quartier.MapName};
+    internal static readonly string[] Keys={"H","T","E","F","Q"};
+    internal static readonly string[] Descriptions={"Un seul niveau","Deux niveaux","Canaux et vannes","Atelier de forge","Terrain de rue au coucher du soleil"};
+    static readonly string[] Files={"halle10","tribune","ecluse","forges","quartier"};
     static readonly Texture2D?[] Plans=new Texture2D?[Count];
     internal static string Title(CourtId id)=>Titles[(int)id];
     internal static string File(CourtId id)=>Files[(int)id];
     internal static string Path(CourtId id)=>"res://maps/"+File(id)+".json";
     internal static CourtId From(Arena arena) => arena.Gallery ? CourtId.Tribunes : arena.Layout.Name switch
     {
-        "Écluse"=>CourtId.Ecluse, "Forges"=>CourtId.Forges, _=>CourtId.Halle
+        "Écluse"=>CourtId.Ecluse, "Forges"=>CourtId.Forges, Quartier.MapName=>CourtId.Quartier, _=>CourtId.Halle
     };
     internal static CourtId Read(BinaryReader reader)
     {

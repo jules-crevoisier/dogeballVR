@@ -56,7 +56,7 @@ Avec le ballon en main, appuie sur **A** à droite pour une passe guidée vers u
 
 En libre, les bots espacent leurs attaques. Les joueurs reviennent sur place après un K.O. Les réceptions de chaque équipe apparaissent sur le panneau de la salle. En match, la régie peut repasser une action filmée à demi-vitesse pendant une interruption. Le casque reste en temps réel.
 
-Pour ouvrir la salle directement sur Écluse, ajoute `--ecluse --entrainement` aux arguments de jeu du serveur. Ajoute `--duo` pour jouer ensemble contre les bots ou `--binome` pour les échanges à deux sans bots. Les autres terrains sont `--halle`, `--tribune` et `--forges`.
+Pour ouvrir la salle directement sur Écluse, ajoute `--ecluse --entrainement` aux arguments de jeu du serveur. Ajoute `--duo` pour jouer ensemble contre les bots ou `--binome` pour les échanges à deux sans bots. Les autres terrains sont `--halle`, `--tribune`, `--forges` et `--quartier` (Le Quartier : terrain de rue au coucher du soleil, même plan que Halle 10, aussi au choix dans le menu du casque).
 
 ### Rejoindre la salle
 

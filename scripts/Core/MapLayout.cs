@@ -16,7 +16,7 @@ public sealed class MapLayout
     // Trajet du premier joueur orange en mode 2 m. Les trois autres
     // utilisent les symétries de leur place, sans modifier la salle physique.
     public List<float[]> Stations = new();
-    public bool IsStation => Name is "Halle 10" or "Écluse" or "Forges" || Balconies.Count!=0;
+    public bool IsStation => Name is "Halle 10" or "Écluse" or "Forges" or Quartier.MapName || Balconies.Count!=0;
     public List<BlockT> Blocks = new();
     public List<BalconyT> Balconies = new();
     public List<TerraceT> Terraces = new();
