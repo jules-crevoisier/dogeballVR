@@ -32,6 +32,7 @@ public partial class Gags : Node3D
 
     readonly Dictionary<Player, Stack> stacks = new();
     readonly List<Node3D> wallPaints = new();
+    readonly HashSet<AvatarBody> inflating = new();
     readonly RandomNumberGenerator rng = new() { Seed = 777 };
     Node3D paintRoot = null!;
     static ArrayMesh? duckMesh;
@@ -71,6 +72,27 @@ public partial class Gags : Node3D
     }
 
     static Tuning.GagsT G => Tuning.C.Gags;
+
+    /// <summary>Taille des canards : plus gros en vue TV/PC, où on les regarde de loin.</summary>
+    static float DuckScale => Main.VrActive ? G.TrophyScale : G.TrophyScaleTv;
+
+    /// <summary>Hauteur (m, au-dessus des yeux) du sommet de la pile de canards visible d'un joueur, 0 s'il n'en a pas :
+    /// les étiquettes de nom se posent au-dessus pour ne pas les cacher.</summary>
+    public static float StackTop(Player p)
+    {
+        var g = Current;
+        if (g == null || !g.stacks.TryGetValue(p, out var s) || !s.Root.Visible || s.Pop.Count == 0) return 0f;
+        return G.TrophyHeadOffset + (s.Pop.Count - 1) * G.TrophySpacing + 0.14f * DuckScale;
+    }
+
+    /// <summary>Lance une action après un délai (horloge du jeu).</summary>
+    void Later(float seconds, System.Action action)
+    {
+        if (seconds <= 0f) { action(); return; }
+        var n = new FxNode { Duration = seconds };
+        n.Finished += _ => action();
+        AddChild(n);
+    }
 
     /// <summary>Joueur supplémentaire traité comme « porteur du casque » (tests).</summary>
     public static Player? ExtraViewer;
@@ -157,13 +179,14 @@ public partial class Gags : Node3D
                 }
                 nd.GlobalPosition = pos;
                 nd.Rotation += spin * dt;
-                nd.Scale = Vector3.One * G.TrophyScale * (k < 0.82f ? 1f : Mathf.Lerp(1f, 0.01f, (k - 0.82f) / 0.18f));
+                nd.Scale = Vector3.One * DuckScale * (k < 0.82f ? 1f : Mathf.Lerp(1f, 0.01f, (k - 0.82f) / 0.18f));
             };
         }
         s.Pop.Clear();
         mm.VisibleInstanceCount = 0;
         AudioDirector.Current?.Play3D("gag_boing", head + Vector3.Up * 0.2f, 0f, rng.RandfRange(0.95f, 1.08f));
-        if (s.Count >= 3) AudioDirector.Current?.Play3D("gag_trombone", head, 1f, 1f, 0.5f);
+        // trombone après le gonflement et le dégonflement de la tête : les sons du K.O. se suivent au lieu de s'empiler
+        if (s.Count >= 3) Later(G.TromboneDelay, () => AudioDirector.Current?.Play3D("gag_trombone", head, 1f, 1f, 0.5f));
         s.Count = 0;
     }
 
@@ -199,12 +222,12 @@ public partial class Gags : Node3D
             float yaw = Mathf.Atan2(-gaze.X, -gaze.Z);
             s.Root.GlobalPosition = s.P.HeadPos + Vector3.Up * G.TrophyHeadOffset;
             s.Root.Rotation = Vector3.Zero;
-            s.Root.Scale = Vector3.One * G.TrophyScale;
+            s.Root.Scale = Vector3.One * DuckScale;
             var mm = s.Mm.Multimesh;
             mm.VisibleInstanceCount = s.Pop.Count;
             for (int i = 0; i < s.Pop.Count; i++)
             {
-                float h = i * G.TrophySpacing / G.TrophyScale;
+                float h = i * G.TrophySpacing / DuckScale;
                 // inclinaison qui croît avec la hauteur : la pile se courbe comme une tour molle
                 var off = new Vector3(s.Tilt.X, 0f, s.Tilt.Y) * (h + 0.02f * i * i);
                 var basis = Basis.FromEuler(new Vector3(s.Tilt.Y * 0.6f, yaw + (i % 2 == 0 ? 0.12f : -0.12f), -s.Tilt.X * 0.6f)).Scaled(Vector3.One * s.Pop[i]);
@@ -280,9 +303,10 @@ public partial class Gags : Node3D
 
     void OnHit(Player victim, Player? by, Ball ball, Vector3 at)
     {
+        // La touche qui met K.O. n'a ni « bonk » ni mot : le K.O. a déjà ses sons et sa tête-baudruche.
+        if (!G.HitWordsOnKo && IsInstanceValid(victim) && victim.Hearts <= 0) return;
         AudioDirector.Current?.Play3D(Variant("gag_bonk"), at, -9f, rng.RandfRange(0.95f, 1.08f), 0.08f);
         if (IsViewer(victim) || G.HitWords.Length == 0) return;  // pas de texte collé au casque de la victime
-        if (!G.HitWordsOnKo && IsInstanceValid(victim) && victim.Hearts <= 0) return;  // le K.O. a sa tête-baudruche
         // distance mesurée au milieu de la montée du mot, pas au point d'impact
         var mid = at + Vector3.Up * 0.5f;
         foreach (var p in Player.All) if (IsViewer(p) && p.HeadPos.DistanceTo(mid) < G.HitWordMinDistance) return;
@@ -393,9 +417,12 @@ public partial class Gags : Node3D
     void HeadBalloon(Player v)
     {
         var body = v.GetNodeOrNull<AvatarBody>("Avatar");
+        if (body != null && !inflating.Add(body)) return;   // déjà en train de gonfler
         BalloonCount++;
-        AudioDirector.Current?.Play3D("gag_gonfle", v.HeadPos, -3f, rng.RandfRange(0.95f, 1.08f), 0.1f);
+        var where = v.HeadPos;
+        Later(G.BalloonSoundDelay, () => AudioDirector.Current?.Play3D("gag_gonfle", where, -3f, rng.RandfRange(0.95f, 1.08f), 0.1f));
         if (body == null) return;
+        body.HoldSolid = true;   // opaque pendant le gonflement : la TV lit la tête, pas une bulle de verre
         var n = new FxNode { Duration = Mathf.Max(G.BalloonSeconds, 0.3f) };
         AddChild(n);
         bool pfff = false;
@@ -413,8 +440,13 @@ public partial class Gags : Node3D
                 e = Mathf.Lerp(big, 1f, u) + 0.12f * Mathf.Sin(u * 40f) * (1f - u);   // se vide en frétillant
             }
             body.HeadInflate = k >= 0.999f ? 1f : Mathf.Max(e, 0.6f);
+            body.HoldSolid = k < G.BalloonSolidPart;
         };
-        n.TreeExiting += () => { if (IsInstanceValid(body)) body.HeadInflate = 1f; };
+        n.TreeExiting += () =>
+        {
+            inflating.Remove(body);
+            if (IsInstanceValid(body)) { body.HeadInflate = 1f; body.HoldSolid = false; }
+        };
     }
 
     void ClearWallPaint()

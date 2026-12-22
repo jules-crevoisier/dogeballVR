@@ -301,7 +301,7 @@ public partial class BroadcastPanel : Control
         int used=0;
         foreach(var p in Game.Players)
         {
-            var point=p.HeadPos+Vector3.Up*.316f;
+            var point=p.HeadPos+Vector3.Up*Mathf.Max(.316f,Gags.StackTop(p)+.07f);   // au-dessus des canards-trophées
             if(p.IsGhost || camera.IsPositionBehind(point))continue;
             if (!Sight.Clear(camera,camera.GlobalPosition,p.HeadPos) && !Sight.Clear(camera,camera.GlobalPosition,p.Torso)) continue;
             var screen=(camera.UnprojectPosition(point)-(Size-new Vector2(1280,720)*ratio)*.5f)/ratio;

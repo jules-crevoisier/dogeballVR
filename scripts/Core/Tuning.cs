@@ -242,6 +242,8 @@ public sealed class Tuning
         /// <summary>Canards visibles au plus sur une tête (un seul appel de dessin par pile), écart vertical entre deux canards (m), hauteur du premier au-dessus des yeux (m), taille (1 = 15 cm).</summary>
         public int TrophyMax = 6;
         public float TrophySpacing = 0.16f, TrophyHeadOffset = 0.14f, TrophyScale = 1.5f;
+        /// <summary>Taille des canards hors casque (vue TV/PC), où ils se voient de plus loin.</summary>
+        public float TrophyScaleTv = 2.1f;
         /// <summary>Balancement de la pile : raideur, amortissement, poussée de la vitesse de la tête, inclinaison max (rad).</summary>
         public float SwayStiffness = 60f, SwayDamping = 7f, SwayPush = 0.6f, SwayMax = 0.5f;
         /// <summary>Mots affichés à la touche (tirés au hasard), durée (s), taille du texte (m par pixel).</summary>
@@ -256,6 +258,10 @@ public sealed class Tuning
         /// <summary>Au K.O., la tête de la victime gonfle comme une baudruche puis se dégonfle en pétaradant : marche, taille max (× la tête), durée (s).</summary>
         public bool HeadBalloon = true;
         public float BalloonScale = 2.4f, BalloonSeconds = 1.4f;
+        /// <summary>Part de la durée de la baudruche pendant laquelle la victime reste opaque avant de passer en fantôme.</summary>
+        public float BalloonSolidPart = 0.6f;
+        /// <summary>Sons du K.O. échelonnés (s) : gonflement, trombone triste.</summary>
+        public float BalloonSoundDelay = 0.1f, TromboneDelay = 1.3f;
         /// <summary>Taches sur les couverts fixes : vitesse minimale de la balle (m/s), nombre gardé à la fois, taille (m) à 6 et à 18 m/s.</summary>
         public float WallPaintMinSpeed = 6f, WallPaintSizeMin = 0.35f, WallPaintSizeMax = 0.7f;
         public int WallPaintMax = 12;

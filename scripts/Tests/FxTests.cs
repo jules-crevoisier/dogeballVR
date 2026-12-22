@@ -191,12 +191,21 @@ public sealed class FxGagsCanardsEtTaches : IAreneTest
         var a = t.AddPlayer(Team.Orange, new Vector3(-3, 0, 0));
         var b = t.AddPlayer(Team.Bleu, new Vector3(3, 0, 0), null, 1);
         var ball = Ball.Spawn(t.Root, new Vector3(0, 1.5f, 0));
+        var avB = AvatarBody.Create(b);
         yield return null;
         // Trois K.O. de a sur b : trois canards sur la tête de a, aucun sur b.
         for (int i = 0; i < 3; i++) GameEvents.RaiseKnockedOut(b, a);
         yield return null;
         t.Check(g.TrophiesOf(a) == 3, $"a devrait porter 3 canards, en porte {g.TrophiesOf(a)}");
         t.Check(g.TrophiesOf(b) == 0, "la victime ne gagne pas de canard");
+        // Tête-baudruche de la victime : elle gonfle et le corps reste opaque le temps du gag.
+        yield return 0.3f;
+        if (avB != null)
+        {
+            t.Check(avB.HeadInflate > 1.3f, $"la tête de la victime n'a pas gonflé ({avB.HeadInflate})");
+            t.Check(avB.HoldSolid, "la victime doit rester opaque pendant le gonflement");
+        }
+        t.Check(Gags.StackTop(a) > 0.3f, "les étiquettes de nom doivent passer au-dessus des canards");
         // Au-delà du plafond, le compte continue mais la pile reste bornée.
         for (int i = 0; i < Tuning.C.Gags.TrophyMax + 4; i++) GameEvents.RaiseKnockedOut(b, a);
         yield return null;
@@ -249,5 +258,6 @@ public sealed class FxGagsCanardsEtTaches : IAreneTest
         t.Check(g.TrophiesOf(b) == 0, "un nouveau match doit repartir sans canard");
         t.Check(Gags.BuildDuck().GetSurfaceCount() == 1, "le canard doit tenir en un seul appel de dessin");
         yield return 1.5f;
+        if (avB != null) t.Check(avB.HeadInflate == 1f && !avB.HoldSolid, "la tête doit revenir à la normale après le gag");
     }
 }

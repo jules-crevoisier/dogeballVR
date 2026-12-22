@@ -34,6 +34,8 @@ public partial class AvatarBody : Node3D
     /// <summary>Échelle de l'os de la tête (1 = normale). Écrite par les gags (tête-baudruche au K.O.), jamais par les règles.</summary>
     public float HeadInflate { get; set; } = 1f;
     float headScaleApplied = 1f;
+    /// <summary>Garde le corps opaque même si le joueur est déjà fantôme (gag du K.O. lisible), écrit par les gags.</summary>
+    public bool HoldSolid { get; set; }
 
     Node3D? model;
     bool athlete, interceptor;
@@ -282,7 +284,7 @@ public partial class AvatarBody : Node3D
         if (Subject == null || Skel == null) return;
         var p = Subject;
         ApplyLayers();
-        SetGhost(p.IsGhost);
+        SetGhost(p.IsGhost && !HoldSolid);
 
         // Échelle : la tête (os) à hauteur des yeux moins l'écart yeux-os, pour la taille debout mesurée.
         // Réserve de flexion au genou, même debout. La position des yeux reste exacte.
