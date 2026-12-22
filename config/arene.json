@@ -281,7 +281,7 @@
     "HeadBalloon": true,
     "BalloonScale": 2.4,
     "BalloonSeconds": 1.4,
-    "BalloonSolidPart": 0.45,
+    "BalloonSolidPart": 0.75,
     "BalloonSoundDelay": 0.1,
     "TromboneDelay": 1.3,
     "WallPaintMinSpeed": 6,

@@ -259,7 +259,7 @@ public sealed class Tuning
         public bool HeadBalloon = true;
         public float BalloonScale = 2.4f, BalloonSeconds = 1.4f;
         /// <summary>Part de la durée de la baudruche pendant laquelle la victime reste opaque avant de passer en fantôme.</summary>
-        public float BalloonSolidPart = 0.45f;
+        public float BalloonSolidPart = 0.75f;
         /// <summary>Sons du K.O. échelonnés (s) : gonflement, trombone triste.</summary>
         public float BalloonSoundDelay = 0.1f, TromboneDelay = 1.3f;
         /// <summary>Taches sur les couverts fixes : vitesse minimale de la balle (m/s), nombre gardé à la fois, taille (m) à 6 et à 18 m/s.</summary>

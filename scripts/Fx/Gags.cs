@@ -446,7 +446,7 @@ public partial class Gags : Node3D
         {
             if (!IsInstanceValid(body)) return;
             float e;
-            if (k < 0.22f) { float u = k / 0.22f; e = Mathf.Lerp(1f, big, u * u * (3f - 2f * u)) + 0.25f * Mathf.Sin(u * 18f) * u; }
+            if (k < 0.22f) { float u = k / 0.22f; e = Mathf.Lerp(1f, big, u * u * (3f - 2f * u)) + Mathf.Sin(u * 18f) * u * (1f - u); }   // rebond nul aux deux bouts : pas de saut de taille
             else if (k < 0.62f) e = big * (1f + 0.04f * Mathf.Sin(k * 70f));            // tient, tremble
             else
             {
