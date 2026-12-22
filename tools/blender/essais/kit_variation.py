@@ -182,19 +182,19 @@ def construire(rng):
 
     # Grappe de set dressing (3 à 7 accessoires, une histoire) : « vestiaire de
     # fortune contre le muret bas », passage libre devant la porte.
-    banc = boite("SM_Prop_Bench_00", 1.6, 0.4, 0.45, loc=(2.2, -0.75, 0), materiau=bois)
-    sac = boite("SM_Prop_Bag_00", 0.55, 0.3, 0.3, loc=(2.5, -0.8, 0.45), materiau=tissu, origine_coin=False)
+    banc = boite("SM_Prop_Bench_00", 1.6, 0.4, 0.45, loc=(0.2, -0.75, 0), materiau=bois)
+    sac = boite("SM_Prop_Bag_00", 0.55, 0.3, 0.3, loc=(0.5, -0.8, 0.45), materiau=tissu, origine_coin=False)
     sac.rotation_euler.z = math.radians(rng.uniform(-25, 25))
-    bpy.ops.mesh.primitive_cylinder_add(vertices=8, radius=0.04, depth=0.25, location=(3.3, -0.6, 0.575))
+    bpy.ops.mesh.primitive_cylinder_add(vertices=8, radius=0.04, depth=0.25, location=(1.3, -0.6, 0.575))
     bouteille = bpy.context.active_object
     bouteille.name = "SM_Prop_Bottle_00"
     bouteille.data.materials.append(vert)
-    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=0.11, location=(1.7, -1.2, 0.11))
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=0.11, location=(2.1, -1.3, 0.11))
     ballon = bpy.context.active_object
     ballon.name = "SM_Prop_Ball_00"
     ballon.data.materials.append(orange)
     # Usure : une tache au sol sous le banc (decal simple).
-    boite("SM_Decal_Scuff_00", 1.2, 0.8, 0.005, loc=(2.4, -0.6, 0.001), materiau=mat("MAT_Decal_Scuff", (0.1, 0.12, 0.15), 0.9), origine_coin=False)
+    boite("SM_Decal_Scuff_00", 1.2, 0.8, 0.005, loc=(1.0, -0.6, 0.001), materiau=mat("MAT_Decal_Scuff", (0.1, 0.12, 0.15), 0.9), origine_coin=False)
     return murs
 
 

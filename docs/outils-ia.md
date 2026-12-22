@@ -45,7 +45,7 @@ celle-ci, lire `quartier.py`).
 | ZSeven-W/dsh-game-studio | Inutile | Jeux web Canvas/three.js, images via l'API OpenAI payante. |
 | ahujasid/mcp-for-blender | Sur le PC de jules seulement | Il faut un Blender avec interface (l'addon refuse `blender -b`). Dans le cloud, on écrit des scripts bpy. Marche à suivre plus bas. |
 | arjun988/blender-skills | Pris en partie | 5 compétences sur 95 ; son `.mcp.json` (Windows, `uvx`) n'est pas pris. Écartées entre autres : `lowpoly-style` (rendu PS1), `stylized-style` et `cartoon-style` (rendu NPR et toon, rejeté au profit du PBR stylisé cuit), `qa-review` (verdict sur captures du viewport par MCP : chez nous, rendus Cycles et revue indépendante). |
-| scenario-labs/skills | Plus tard | Passe par le compte Scenario en ligne (crédits). Le plugin Blender Scenario que jules a déjà sur son PC suffit pour le Blockout sans clé. |
+| scenario-labs/skills | Plus tard | Passe par le compte Scenario en ligne (crédits). Son Blockout est lui aussi payant ; sans frais, le plugin Blender Scenario que jules a déjà sur son PC ne sert qu'à faire exécuter du Python par Claude. |
 | ACE-Music/ACE-Step-1.5 | Plus tard | Musique générée, code et poids MIT, usage commercial permis ; mais GPU recommandé, Python < 3.13, torch CUDA. À mesurer sur CPU avant d'en faire quoi que ce soit. |
 | microsoft/playwright | Inutile | Déjà préinstallé dans les sessions ; rien pour un jeu Godot. |
 | op7418/guizang-game-skill | Inutile | Jeu web three.js, licence AGPL-3.0 (on ne copie rien). |
@@ -55,9 +55,12 @@ celle-ci, lire `quartier.py`).
 Pour piloter Blender en direct depuis Claude, avec l'interface ouverte :
 
 1. **Déjà sur son PC : le plugin Blender Scenario.** Son serveur MCP local marche sans clé
-   (`http://127.0.0.1:9876/mcp`). Dans Blender : cocher « Allow Online Access », puis dans les
-   préférences du plugin « Allow connected agents to run Python ». Côté Claude Code :
-   `claude mcp add --transport http scenario-blender http://127.0.0.1:9876/mcp`.
+   (adresse relevée le 22/10/2026 sur la version 0.12.0 : `http://127.0.0.1:9876/mcp`, à
+   confirmer dans le plugin installé). Dans Blender : cocher « Allow Online Access », puis
+   dans les préférences du plugin « Allow connected agents to run Python ». Côté Claude Code :
+   `claude mcp add --transport http scenario-blender http://127.0.0.1:9876/mcp`. Les outils
+   payants du plugin (estimation, génération, Blockout facturé) refusent sans clé : Claude
+   écrit le plan lui-même et le construit avec `execute_python`, ce qui a été essayé le 22/10.
 2. **Ou MCP for Blender** (ahujasid, GPL-3.0, version 2.7.0 au 21/12/2026). Installer `uv`
    avec `winget install --id=astral-sh.uv -e`, puis `uvx mcp-for-blender install-addon` et
    `claude mcp add blender uvx mcp-for-blender`. Ajouter `DISABLE_TELEMETRY=true` et

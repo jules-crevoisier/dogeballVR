@@ -1,6 +1,6 @@
 ---
 name: blender-texture-workflow
-description: Blender (dogeballVR, headless bpy, read .claude/docs/blender-dogeballvr.md). Production texture workflow for atlases, baking AO/curvature/normal/roughness maps, decals, and texture memory optimization. Use for game-ready texture pipelines in Blender.
+description: Production texture workflow for atlases, baking AO/curvature/normal/roughness maps, decals, and texture memory optimization. Use for game-ready texture pipelines in Blender. dogeballVR: Blender 4.2 headless bpy, read .claude/docs/blender-dogeballvr.md first.
 license: MIT
 metadata:
   author: https://github.com/arjun988

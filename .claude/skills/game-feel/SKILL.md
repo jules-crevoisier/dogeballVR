@@ -275,7 +275,12 @@ Godot examples tested headless on 4.7.2 and 4.8 on 2026-12-14. Unity code needs 
   (`scripts/Fx/FxDirector.cs`, `FxDirector.Moment.cs`). Read the "Hit-stop" column of the tier
   table as that local freeze.
 - **Data-driven.** Every amplitude, duration and tier value goes in `config/arene.json` through
-  `scripts/Core/Tuning.cs`, never as a literal in an effect.
+  `scripts/Core/Tuning.cs`, never as a literal in an effect. Existing debt: the rumble pairs
+  (amplitude, duration) in `scripts/Vr/Haptics.cs` are literals; move them into tiers in the
+  config before adding new ones.
+- **Accessibility toggles already exist**: `Tuning.C.Feel.ReduceFlashes` and
+  `Tuning.C.Vr.HapticScale`. Respect them in every new effect instead of creating new ones
+  (workflow step 4).
 - **Fun first, juice second.** Match gags (ducks stacked on the head, comic words, team splats,
   `scripts/Fx/Gags.cs`) are events of their own: give each one a tier like any hit.
 - **Verify.** Headless checks go in the `--arene-test` suite the CI runs

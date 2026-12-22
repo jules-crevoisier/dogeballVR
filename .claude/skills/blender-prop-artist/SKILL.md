@@ -1,6 +1,6 @@
 ---
 name: blender-prop-artist
-description: Blender (dogeballVR, headless bpy, read .claude/docs/blender-dogeballvr.md). Everyday and hero prop modeling for furniture, tools, household objects, kitbash parts, and readable game props. Use when hard-surface is too sci-fi/mechanical and the asset is a grounded prop.
+description: Blender everyday and hero prop modeling for furniture, tools, household objects, kitbash parts, and readable game props. Use when hard-surface is too sci-fi/mechanical and the asset is a grounded prop. dogeballVR: Blender 4.2 headless bpy, read .claude/docs/blender-dogeballvr.md first.
 license: MIT
 metadata:
   author: https://github.com/arjun988

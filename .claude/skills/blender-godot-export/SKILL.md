@@ -1,6 +1,6 @@
 ---
 name: blender-godot-export
-description: Blender (dogeballVR, headless bpy, read .claude/docs/blender-dogeballvr.md). Godot-specific Blender export favoring GLTF/GLB with correct scale, materials, animation clips, and collision shapes.
+description: Godot-specific Blender export favoring GLTF/GLB with correct scale, materials, animation clips, and collision shapes. dogeballVR: Blender 4.2 headless bpy, read .claude/docs/blender-dogeballvr.md first.
 license: MIT
 metadata:
   author: https://github.com/arjun988
@@ -97,3 +97,6 @@ Animation: include when needed
 - **Collisions.** Gameplay collisions come from the map JSON. Use name suffixes only for decor
   the ball must bounce on, and read guide § 6 first: the `COL_`/`UCX_` prefixes above do not
   work in Godot 4.3, `-col`, `_col`, `-colonly`, `-convcolonly` do.
+- **Names.** Do not rename to `SM_`/`AN_` conventions: keep the names the game code reads
+  (`Grillage`, `ProtectionsService` in `scripts/Arena/Quartier.cs`) and those of the existing
+  scripts (guide § 2).

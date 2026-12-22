@@ -17,9 +17,13 @@ et ce guide divergent, le guide l'emporte.
 - **Ni interface ni MCP dans le cloud.** Chaque étape « MCP Integration » des compétences
   devient du code `bpy`. Blender par MCP sur le PC de jules : `docs/outils-ia.md`.
 - **Regarder avant d'affirmer.** Rendu Cycles CPU (quelques secondes en 960×540, 24
-  échantillons) à hauteur d'yeux depuis chaque départ d'équipe (`starts` du JSON, 1,6 m) et
+  échantillons) à hauteur d'yeux depuis chaque départ d'équipe (points `marks` des `starts` du
+  JSON, 1,6 m) et
   depuis la caméra TV (`scripts/Showcase/TvCamera.cs` : en repère de jeu, position
   (±9,81 ; 4,24 ; ±0,12), visée (±3,11 ; 1,4 ; 0)). Comparer avec la version précédente.
+- **Repères.** Le jeu raisonne en x est, y haut, z sud ; Blender en Z haut. Conversion :
+  Blender = (x, −z, y), fonctions `G()` de `tools/blender/usine/concept_sechoir.py` et `gv()` de
+  `tools/blender/common.py`. L'export glTF (+Y haut) rend le repère de jeu.
 
 ## 2. Les chaînes de fabrication des cartes
 

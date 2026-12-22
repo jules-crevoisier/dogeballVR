@@ -1,6 +1,6 @@
 ---
 name: blender-set-dressing
-description: Blender (dogeballVR, headless bpy, read .claude/docs/blender-dogeballvr.md). Set dressing and environmental storytelling placement for interiors and exteriors using prop density, narrative clusters, and readability rules in Blender.
+description: Set dressing and environmental storytelling placement for interiors and exteriors using prop density, narrative clusters, and readability rules in Blender. dogeballVR: Blender 4.2 headless bpy, read .claude/docs/blender-dogeballvr.md first.
 license: MIT
 metadata:
   author: https://github.com/arjun988

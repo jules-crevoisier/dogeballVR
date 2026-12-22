@@ -1,6 +1,6 @@
 ---
 name: blender-environment-artist
-description: Blender (dogeballVR, headless bpy, read .claude/docs/blender-dogeballvr.md). AAA environment art for modular kits, buildings, terrain, vegetation, architecture, and scene composition. Use for game-optimized environments, storytelling through space, and modular asset pipelines in Blender.
+description: AAA environment art for modular kits, buildings, terrain, vegetation, architecture, and scene composition. Use for game-optimized environments, storytelling through space, and modular asset pipelines in Blender. dogeballVR: Blender 4.2 headless bpy, read .claude/docs/blender-dogeballvr.md first.
 license: MIT
 metadata:
   author: https://github.com/arjun988
@@ -171,4 +171,6 @@ Use geometry nodes for scatter; see geometry-nodes skill.
 - **Overrides.** "MUST: use instancing for all repeated geometry" and "MUST NOT: unique geometry
   for every wall segment" do not hold here: the decor is joined and baked, so instancing saves
   nothing at runtime, and visible sameness is the main defect to avoid (guide § 3).
+- **No LODs per module.** The decor is joined and baked per zone, so "LODs 50/25/10 % per
+  module" and "Skip LOD planning" do not apply; cut faces nobody sees instead (guide § 2).
 - **Scale.** Model around the blocks of `maps/<map>.json`, at the real 15 × 8 m quarter.

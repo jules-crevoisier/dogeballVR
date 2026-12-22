@@ -3,7 +3,10 @@
 #   GODOT=/chemin/Godot_v4.3-stable_linux.x86_64 tools/blender/essais/verifier.sh modele.glb [porte]
 # GODOT : Godot 4.3-stable non-mono (https://github.com/godotengine/godot-builds/releases/tag/4.3-stable).
 set -euo pipefail
-GLB="$(realpath "$1")"; shift || true
+if [ $# -lt 1 ] || [ ! -f "$1" ]; then
+  echo "usage : GODOT=<godot 4.3 non-mono> $0 modele.glb [porte]" >&2; exit 2
+fi
+GLB="$(realpath "$1")"; shift
 GODOT="${GODOT:-godot}"
 ICI="$(cd "$(dirname "$0")" && pwd)"
 PROJ="$(mktemp -d)"
@@ -12,5 +15,9 @@ printf 'config_version=5\n[application]\nconfig/name="verif-import"\n' > "$PROJ/
 cp "$GLB" "$PROJ/essai.glb"
 cp "$ICI/verif_import.gd" "$PROJ/"
 "$GODOT" --headless --import --path "$PROJ" >/dev/null 2>&1 || true
-"$GODOT" --headless --path "$PROJ" --script res://verif_import.gd -- "$@" 2>&1 \
-  | grep -E '^(StaticBody3D|couleur|rayon)'
+SORTIE="$("$GODOT" --headless --path "$PROJ" --script res://verif_import.gd -- "$@" 2>&1 || true)"
+if ! grep -E '^(StaticBody3D|couleur|rayon)' <<<"$SORTIE"; then
+  echo "ÉCHEC : Godot n'a pas chargé le glb. Sortie :" >&2
+  echo "$SORTIE" | tail -20 >&2
+  exit 1
+fi
