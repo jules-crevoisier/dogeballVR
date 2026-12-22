@@ -208,3 +208,91 @@ def gamin():
 def voisine():
     """Une voisine qui fait signe au match."""
     return habitant('character-female-b', 'gamin', 'idle', 0.5, 1.45, os_tournes={'arm-right': (0, 0, -45)})
+
+
+# ---------------------------------------------------------------- Quaternius « Ultimate Animated Character Pack » (CC0)
+
+QUATERNIUS = os.path.join(ICI, 'cc0', 'quaternius-uacp')
+
+
+def _charger_blend(nom):
+    """Ajoute le personnage d'un .blend Quaternius (armature, corps, animations) ; rend (armature, maillages)."""
+    with bpy.data.libraries.load(os.path.join(QUATERNIUS, nom + '.blend')) as (src, dst):
+        dst.objects = list(src.objects)
+        dst.actions = list(src.actions)
+    for a in dst.actions:
+        a.name = a.name.split('.')[0] + '_' + nom      # même convention que Kenney : <action>_<perso>
+    for o in dst.objects:
+        bpy.context.scene.collection.objects.link(o)
+    arm = next(o for o in dst.objects if o.type == 'ARMATURE')
+    return arm, [o for o in dst.objects if o.type == 'MESH']
+
+
+def quaternius(nom, piece, action, image, hauteur, couleurs, matiere=None, os_tournes=None):
+    """Habitant Quaternius : pose tirée d'une animation (Victory, Idle...), figée ; matières par nom de
+    créneau (Skin, Shirt, Pants, Hair, Hat...) remplacées par les couleurs données ; debout à l'origine."""
+    matiere = matiere or _matiere_simple
+    couleurs = dict({'Face': '#2b2330'}, **couleurs)   # yeux et sourcils prévus clairs sur peau noire : on les fonce
+    arm, ms = _charger_blend(nom)
+    act = next(a for a in bpy.data.actions if a.name == action + '_' + nom)
+    arm.animation_data_create()
+    arm.animation_data.action = act
+    debut, fin = act.frame_range
+    bpy.context.scene.frame_set(int(round(debut + (fin - debut) * image)))
+    for nb, (rx, ry, rz) in (os_tournes or {}).items():
+        pb = arm.pose.bones[nb]
+        pb.rotation_mode = 'XYZ'
+        pb.rotation_euler = [math.radians(a) for a in (rx, ry, rz)]
+    if os_tournes:
+        arm.animation_data.action = None
+    bpy.context.view_layer.update()
+    objs = _figer(arm, ms)
+    for o in objs:                                     # ~6k → ~3k triangles : budget Quest
+        md = o.modifiers.new('dec', 'DECIMATE')
+        md.ratio = 0.5
+        dg = bpy.context.evaluated_depsgraph_get()
+        me = bpy.data.meshes.new_from_object(o.evaluated_get(dg))
+        o.modifiers.clear()
+        o.data = me
+    pts = [v.co for o in objs for v in o.data.vertices]
+    zmin, zmax = min(p.z for p in pts), max(p.z for p in pts)
+    k = hauteur / (zmax - zmin)
+    S = Matrix.Scale(k, 4) @ Matrix.Translation((0, 0, -zmin))
+    for o in objs:
+        o.data.transform(S)
+        o['piece'] = piece
+        me = o.data
+        for i, m in enumerate(me.materials):
+            cle = m.name.split('.')[0] if m else ''
+            if cle in couleurs:
+                me.materials[i] = matiere('q_%s_%s' % (nom, cle), couleurs[cle], var=0.0, ao=0.4, bord=0.1)
+            elif m and not m.use_nodes:                # matière d'origine sans nœuds : refaite à sa couleur
+                c = '#%02x%02x%02x' % tuple(int(round(max(0.0, x) ** (1 / 2.2) * 255)) for x in m.diffuse_color[:3])
+                me.materials[i] = matiere('q_%s_%s' % (nom, cle), c, var=0.0, ao=0.4, bord=0.1)
+        for p in me.polygons:
+            p.use_smooth = True
+        if not me.uv_layers:
+            me.uv_layers.new(name='UV')
+    return objs
+
+
+PEAU = ('#e9b48f', '#c98d66', '#8d5a3c')
+
+
+def papy_q(matiere=None):
+    """Papy chic (canotier, bretelles) : bras levés de victoire, le match lui plaît."""
+    return quaternius('OldClassy_Male', 'papy', 'Victory', 0.45, 1.68,
+                      {'Skin': PEAU[0], 'Hair': '#ece8e0', 'Shirt': '#f1ead8', 'Pants': '#6d5a8c',
+                       'Detail': '#c94f3d', 'Hat': '#e8c77a'}, matiere)
+
+
+def gamin_q(matiere=None):
+    """Gamin en maillot violet qui saute de joie."""
+    return quaternius('Casual_Male', 'gamin', 'Victory', 0.45, 1.28,
+                      {'Skin': PEAU[2], 'Hair': '#2a1d18', 'Shirt': '#a37cf2', 'Pants': '#3f5fa8'}, matiere)
+
+
+def voisine_q(matiere=None):
+    """Voisine qui attend son pain, les mains sur les hanches."""
+    return quaternius('Casual2_Female', 'gamin', 'Idle', 0.3, 1.64,
+                      {'Skin': PEAU[1], 'Hair': '#5a2e22', 'Shirt': '#3fa58f', 'Pants': '#f0e2c4'}, matiere)
