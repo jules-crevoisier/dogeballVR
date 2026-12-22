@@ -32,7 +32,7 @@ FX, FZ = 10.8, 5.6
 SOLEIL = Vector((-0.903, -0.329, 0.276)).normalized()
 
 PAL.update(dict(court='#4f9e8a', abord='#4d5b72', ligne='#f4f1ea', orange='#f2612d', bleu='#2e86de',
-                beton='#c4bcb0', beton_f='#a39b8f', benne='#3fae5a', benne_f='#2f8a46', poteau='#2b3036',
+                beton='#dcc4b4', beton_f='#a39b8f', benne='#3fae5a', benne_f='#2f8a46', poteau='#2b3036',
                 enduit='#e7c9a4', enduit2='#d9a987', brique2='#b8644a', ocre='#d89a4e', creme='#f1e3c8',
                 vitrine='#ffd59a', fenetre='#ffd9a0', fenetre_off='#4c5566', corniche='#efe2cf', metro='#e3e7ec',
                 vert='#4f8f45', vert_f='#3c7335', vert_c='#77ad4e', fleur='#ff6f91', jaune='#f4c430', rose='#ff5fa2',
@@ -111,8 +111,8 @@ def sol():
     nz = nt.nodes.new('ShaderNodeTexNoise')
     nz.inputs['Scale'].default_value = 25
     ramp = nt.nodes.new('ShaderNodeValToRGB')
-    ramp.color_ramp.elements[0].color = srgb('#6b6f7a')
-    ramp.color_ramp.elements[1].color = srgb('#7d818b')
+    ramp.color_ramp.elements[0].color = srgb('#7b6f7c')
+    ramp.color_ramp.elements[1].color = srgb('#8c808c')
     nt.links.new(nz.outputs['Fac'], ramp.inputs['Fac'])
     nt.links.new(ramp.outputs['Color'], b.inputs['Base Color'])
     # abords proches : un cadre autour de l'aire peinte (rien sous la peinture)
@@ -360,7 +360,7 @@ def immeuble(x0, wd, ht, base, sz, col, k, mur=False, trottoir=True, vedette=Fal
     box((cxb, 1.6, front - sz * 0.02), (wd - 0.4, 3.2, 0.05), mat('#3a3436', 0.8))
     # vitrine : lueur chaude douce (pas d'aplat blanc), montants, porte, et des formes d'étagères derrière la vitre
     vw = wd - 1.4
-    box((cxb, 1.35, front - sz * 0.05), (vw, 2.1, 0.03), mat('#b9845a', 0.3, emit=0.18))
+    box((cxb, 1.35, front - sz * 0.05), (vw, 2.1, 0.03), mat('#ffd27a', 0.3, emit=0.6) if vedette else mat('#b9845a', 0.3, emit=0.18))
     for i in range(int(vw / 1.3) + 1):
         box((cxb - vw / 2 + i * vw / max(int(vw / 1.3), 1), 1.35, front - sz * 0.08), (0.07, 2.1, 0.03), mat('#3a3436', 0.7))
     box((cxb + vw / 2 - 0.55, 1.2, front - sz * 0.075), (0.85, 1.8, 0.02), mat('#5b4a3e', 0.7))
@@ -372,8 +372,8 @@ def immeuble(x0, wd, ht, base, sz, col, k, mur=False, trottoir=True, vedette=Fal
     for i in range(nb):
         o = box((x0 + 0.65 + i * 0.5, 2.75, front - sz * 0.55), (0.5, 0.04, 1.1), mat(c1 if i % 2 else c2, 0.8))
         o.rotation_euler = (math.radians(18) * sz, 0, 0)
-    box((cxb, 3.35, front - sz * 0.06), (min(wd - 1.0, 5.0), 0.6, 0.06), mat(c1, 0.6))
-    texte(nom, (cxb, 3.35, front - sz * 0.1), 0.44, 'noir' if c1 == '#f4c430' else 'blanc', face=face)
+    box((cxb, 3.7, front - sz * 0.06), (min(wd - 1.0, 5.0), 0.6, 0.06), mat(c1, 0.6))
+    texte(nom, (cxb, 3.7, front - sz * 0.1), 0.44, 'noir' if c1 == '#f4c430' else 'blanc', face=face)
     if vedette:
         grossir(lambda: objet_enseigne(nom, cxb + min(wd - 1.0, 5.0) / 2 + 0.9, front, sz), 2.3,
                 (cxb + min(wd - 1.0, 5.0) / 2 + 0.9, 2.55, front))      # pivot choisi : l'objet finit vers 4,5 m, au-dessus de l'auvent
@@ -616,6 +616,10 @@ def ville():
             ht = R.uniform(11, 18)
             col = R.choice(['brique2', 'enduit', '#8fd3bd', 'ocre', 'creme', '#e0b040', '#eea3b5', '#9fb3c4'])
             immeuble(x, wd, ht, base, sz, col, k, mur=(sz > 0 and k == 5), vedette=(abs(x + wd / 2) < 13))
+            if sz < 0 and x <= 2.0 < x + wd:
+                canette_geante(x + wd / 2, ht, base)
+            if R.random() < 0.7:            # second plan de toits : cheminées et antennes au-dessus de la rue
+                toits_loin(x + wd / 2, base + sz * 7.0, wd, ht + R.uniform(2, 7))
             if sz > 0 and k == 5:
                 fresque(x + wd / 2, 7.4, base - sz * 2.0, sz, wd - 1.2, 5.0)
             x += wd
@@ -633,15 +637,59 @@ def ville():
     chat(-4.6, 2.05, -9.6, '#f2a65a')
 
 
+def canette_geante(x, ht, base):
+    """Canette gonflable géante sur le toit d'en face, penchée, qui fait un clin d'œil à l'ours de la fresque."""
+    from mathutils import Matrix
+    avant = set(bpy.context.scene.objects)
+    y0 = ht + 0.3
+    box((x, ht + 0.15, base), (3.6, 0.3, 3.0), mat('noir', 0.7))
+    cyl((x, y0 + 2.6, base), 1.4, 5.2, mat('rouge', 0.5), seg=20)
+    cyl((x, y0 + 2.6, base), 1.42, 1.1, mat('blanc', 0.5), seg=20)
+    cyl((x, y0 + 5.25, base), 1.2, 0.12, mat('alu', 0.3, 0.8), seg=20)
+    cyl((x, y0 + 0.02, base), 1.2, 0.08, mat('alu', 0.3, 0.8), seg=20)
+    zf = base + 1.42
+    for ex, ferme in ((-0.5, False), (0.5, True)):
+        if ferme:
+            box((x + ex, y0 + 3.9, zf), (0.55, 0.12, 0.05), mat('noir', 0.5))
+        else:
+            cyl((x + ex, y0 + 3.9, zf), 0.3, 0.05, mat('blanc', 0.5), axis='z', seg=16)
+            cyl((x + ex + 0.05, y0 + 3.9, zf + 0.03), 0.14, 0.05, mat('noir', 0.5), axis='z', seg=12)
+    for dx, r in ((-0.35, 20), (0.0, 0), (0.35, -20)):
+        o = box((x + dx, y0 + 3.3 + abs(dx) * 0.4, zf), (0.4, 0.1, 0.05), mat('noir', 0.5))
+        o.rotation_euler = (0, math.radians(r), 0)
+    texte('POP!', (x, y0 + 2.6, zf + 0.04), 0.7, 'rouge', face='sud')
+    for sx in (-1, 1):                      # haubans
+        tube([(x + sx * 1.3, y0 + 4.5, base), (x + sx * 1.7, ht + 0.3, base + 1.0)], 0.02, mat('noir', 0.5), seg=4)
+    bpy.context.view_layer.update()
+    p = Vector(G(x, y0, base))
+    m = Matrix.Translation(p) @ Matrix.Rotation(math.radians(-10), 4, 'Y') @ Matrix.Translation(-p)
+    for o in set(bpy.context.scene.objects) - avant:
+        o.matrix_world = m @ o.matrix_world
+
+
+def toits_loin(x, z, wd, h):
+    """Second plan de toits derrière la rue : volume simple, cheminées, antenne ou château d'eau (silhouette)."""
+    col = R.choice(['#b87a6a', '#9a7a8a', '#c29a6a', '#8a8aa0'])
+    box((x, h / 2, z), (wd * R.uniform(0.7, 1.0), h, 5.0), mat(col, 0.9))
+    for i in range(R.randint(1, 3)):
+        box((x + R.uniform(-wd / 3, wd / 3), h + 0.6, z + R.uniform(-1.5, 1.5)), (0.5, 1.2, 0.5), mat('brique2', 0.9))
+    if R.random() < 0.35:
+        cyl((x, h + 1.8, z), 1.0, 1.6, mat('bois', 0.8), seg=10)
+        cyl((x, h + 2.85, z), 1.05, 0.5, mat('noir', 0.7), r2=0.1, seg=10)
+    elif R.random() < 0.5:
+        cyl((x, h + 1.5, z), 0.03, 3.0, mat('noir', 0.5), seg=4)
+        box((x, h + 2.6, z), (1.2, 0.04, 0.04), mat('noir', 0.5))
+
+
 def facades_est(sens=1, hmin=8.5, hmax=12.5, k=2, recul=0.0):
     """Ferme l'horizon à l'est (sens 1, dos au soleil couchant : immeubles que le soleil dore) ou à l'ouest (sens -1 :
     rue basse en contre-jour, assez loin pour que son ombre n'atteigne pas le terrain). Construits comme une rue normale
     puis tournés d'un quart de tour autour de la verticale."""
     from mathutils import Matrix
     avant = set(bpy.context.scene.objects)
-    x = -12.4
-    while x < 12.4:
-        wd = min(R.uniform(6.0, 8.5), 12.4 - x + 0.01)
+    x = -16.4
+    while x < 16.4:
+        wd = min(R.uniform(6.0, 8.5), 16.4 - x + 0.01)
         if wd < 3.0:
             break
         immeuble(x, wd, R.uniform(hmin, hmax), 14.6, 1,
@@ -665,6 +713,10 @@ def spectateurs():
     mamie(-1.6, 6.9)
     porte_enfant(0.6, -7.0)
     sur_chaise(8.0, 6.9)
+    main_mousse(-4.2, 6.9)
+    glaciere(6.0, 7.0)
+    megaphone(-8.6, -6.9)
+    gamin_caisse(9.0, -6.9)
     for (x, k) in ((-4.8, 0), (-3.4, 1), (-1.9, 2), (-0.2, 1)):
         personne((x, 0.37 + k * 0.4, -6.2 - k * 0.45), False, assis=True)
 
@@ -684,8 +736,8 @@ def personne(c, sud, assis=False, pancarte=False):
     sphere((x, y + 0.78 * t, z), 0.19 * t, mat(peau, 0.8))
     zf = z + (-1 if sud else 1) * 0.16 * t
     for ex in (-0.07, 0.07):
-        sphere((x + ex * t, y + 0.82 * t, zf), 0.055 * t, mat('blanc', 0.5))
-        sphere((x + ex * t, y + 0.82 * t, zf + (-1 if sud else 1) * 0.035 * t), 0.028 * t, mat('noir', 0.5))
+        cyl((x + ex * t, y + 0.82 * t, zf), 0.055 * t, 0.01, mat('blanc', 0.5), axis='z', seg=8)
+        cyl((x + ex * t, y + 0.82 * t, zf + (-1 if sud else 1) * 0.008), 0.028 * t, 0.01, mat('noir', 0.5), axis='z', seg=6)
     if pancarte:                               # pancarte d'encouragement au-dessus de la tête
         zc = z - 0.05 if sud else z + 0.05
         cyl((x + 0.25, y + 1.05 * t, zc), 0.02, 0.9, mat('bois', 0.8), seg=6)
@@ -698,6 +750,40 @@ def personne(c, sud, assis=False, pancarte=False):
         for dx in (-1, 1):
             o = box((x + dx * 0.27 * t, y + 0.75 * t, z), (0.09, 0.5 * t, 0.09), mat(col, 0.8))
             o.rotation_euler = (0, math.radians(dx * 20), 0)
+
+
+def main_mousse(x, z):
+    """Supporter avec une main géante en mousse « N°1 »."""
+    personne((x, 0.0, z), True)
+    o = box((x + 0.3, 1.75, z - 0.12), (0.1, 0.5, 0.1), mat('orange', 0.8))
+    o.rotation_euler = (0, math.radians(-15), 0)
+    box((x + 0.38, 2.15, z - 0.14), (0.34, 0.36, 0.12), mat('jaune', 0.7), bevel=0.05)
+    box((x + 0.42, 2.52, z - 0.14), (0.1, 0.42, 0.1), mat('jaune', 0.7), bevel=0.04)
+    texte('N°1', (x + 0.38, 2.12, z - 0.21), 0.12, 'noir', face='nord')
+
+
+def glaciere(x, z):
+    """Deux copains assis sur une glacière, une canette à la main."""
+    box((x, 0.2, z), (0.7, 0.4, 0.42), mat('bleu', 0.6), bevel=0.04)
+    box((x, 0.42, z), (0.72, 0.06, 0.44), mat('blanc', 0.6))
+    for dx in (-0.2, 0.2):
+        personne((x + dx, 0.45, z), True, assis=True)
+    cyl((x + 0.42, 0.98, z - 0.12), 0.035, 0.12, mat('rouge', 0.4, 0.4), seg=8)
+
+
+def megaphone(x, z):
+    """Le chauffeur de salle du quartier, au mégaphone."""
+    personne((x, 0.0, z), False)
+    o = cyl((x + 0.25, 1.62, z + 0.25), 0.06, 0.45, mat('blanc', 0.5), r2=0.17, axis='z', seg=12)
+    cyl((x + 0.25, 1.62, z + 0.48), 0.12, 0.02, mat('rouge', 0.5), axis='z', seg=12)
+
+
+def gamin_caisse(x, z):
+    """Un gamin debout sur une caisse pour voir par-dessus les grands."""
+    box((x, 0.25, z), (0.5, 0.5, 0.45), mat('bois', 0.8), bevel=0.02)
+    for i in range(3):
+        box((x, 0.1 + i * 0.16, z + 0.226), (0.5, 0.05, 0.01), mat('#8a5a3c', 0.8))
+    personne((x, 0.5, z), False)
 
 
 def mamie(x, z):
@@ -773,10 +859,10 @@ def silhouettes():
     nn.links.new(e2.outputs['Emission'], nn.nodes['Material Output'].inputs['Surface'])
     for i in range(14):                         # nuages roses étirés, plus nombreux côté soleil
         a = rr.uniform(-1.2, 1.2) + (math.pi if i % 3 else 0)
-        d, hy = rr.uniform(150, 190), rr.uniform(28, 70)
+        d, hy = rr.uniform(150, 190), rr.uniform(45, 110)
         for j in range(3):
-            objs.append(sphere((math.cos(a) * d + rr.uniform(-6, 6), hy + rr.uniform(-2, 2), math.sin(a) * d + j * 8),
-                               rr.uniform(6, 10), nu, scale=(2.6, 0.35, 1.0), rot=(0, 0, -a)))
+            objs.append(sphere((math.cos(a) * d + rr.uniform(-10, 10), hy + rr.uniform(-3, 3), math.sin(a) * d + j * 14),
+                               rr.uniform(12, 18), nu, scale=(2.4, 0.28, 2.4)))
     return objs
 
 
@@ -844,15 +930,15 @@ def lumiere():
     sc = bpy.context.scene
     monde()
     sun = bpy.data.lights.new('soleil', 'SUN')
-    sun.energy = 7.0
+    sun.energy = 7.8
     sun.color = (1.0, 0.6, 0.32)
     sun.angle = math.radians(2.0)
     so = bpy.data.objects.new('soleil', sun)
     sc.collection.objects.link(so)
     so.rotation_euler = (math.radians(74), 0, math.radians(-70))
     fill = bpy.data.lights.new('ciel', 'SUN')
-    fill.energy = 0.85
-    fill.color = (0.55, 0.66, 1.0)
+    fill.energy = 1.4
+    fill.color = (1.0, 0.72, 0.82)
     fo = bpy.data.objects.new('ciel', fill)
     sc.collection.objects.link(fo)
     fo.rotation_euler = (math.radians(25), 0, math.radians(120))
