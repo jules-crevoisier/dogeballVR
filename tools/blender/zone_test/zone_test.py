@@ -630,10 +630,10 @@ def mats_facade():
         feuille2=M('feuille2', '#6aa64a', var=0.18, vs=8.0, ao=0.8, bord=0.0),
         fleur=M('fleur', '#ff4f5e', var=0.1, ao=0.5, bord=0.0),
         fleur2=M('fleur2', '#ff8fb0', var=0.1, ao=0.5, bord=0.0),
-        interieur=M('interieur', '#f4ead6', var=0.0, ao=0.6, bord=0.0, motif=m_carreaux, emit=0.35, ecol='#ffb870'),
+        interieur=M('interieur', '#a8927a', var=0.0, ao=0.6, bord=0.0, motif=m_carreaux, emit=0.22, ecol='#ffb870'),
         etagere=M('etagere', '#b9834f', var=0.0, ao=0.5, bord=0.3, motif=m_bois()),
         osier=M('osier', '#c08a4a', var=0.0, ao=0.6, bord=0.2, motif=m_bois('#d6a462', '#8f5a2a', 40.0, 'Z')),
-        pain=M('pain', '#c97a2a', var=0.0, ao=0.55, bord=0.35, motif=m_pain()),
+        pain=M('pain', '#d98a2a', var=0.0, ao=0.55, bord=0.45, motif=m_pain('#c4741e', '#f6c260')),
         pain_f=M('pain_fonce', '#9c5524', var=0.0, ao=0.55, bord=0.35, motif=m_pain('#8a4a1c', '#c47b34')),
         croissant=M('croissant', '#d98c32', var=0.0, ao=0.75, bord=0.45, motif=m_pain('#b8641e', '#f2b65a')),
         tarte=M('tarte', '#e04a4a', var=0.1, ao=0.4, bord=0.3),
@@ -920,7 +920,9 @@ def devanture(mt):
     balayage('poignee', [(px1 - 0.27, 0.02, 1.05), (px1 - 0.3, 0.0, 1.1), (px1 - 0.3, 0.0, 1.4), (px1 - 0.27, 0.02, 1.45)],
              0.014, mt['laiton'], seg=6, n=12)
     # panneau « OUVERT » accroché derrière la vitre de la porte
-    biseau(boite('ouvert', px0 + 0.36, px1 - 0.36, 0.085, 0.095, 1.62, 1.82, mt['blanc']), 0.006)
+    biseau(boite('ouvert', px0 + 0.3, px1 - 0.3, 0.085, 0.095, 1.6, 1.84, mt['blanc']), 0.006)
+    texte3d('ouvert_t', 'OUVERT', ((px0 + px1) / 2, 0.083, 1.72), 0.11, mt['devanture'], ext=0.003, bev=0.0,
+            police='DejaVuSans-Bold.ttf')
     biseau(boite('seuil', px0 - 0.04, px1 + 0.04, -0.2, 0.1, -0.02, 0.06, mt['pierre']), 0.015, 2)
     # intérieur de la vitrine : niche éclairée, étagères, pains et viennoiseries
     yb = 1.05
@@ -938,7 +940,7 @@ def devanture(mt):
         for q, x in enumerate(np.linspace(vx0 + 0.35, vx1 - 0.35, 6)):
             if (k + q) % 3 == 2:
                 continue
-            o = boule(f'boule{k}{q}', (x + R.uniform(-0.05, 0.05), yb - 0.2, z + 0.08), 0.15,
+            o = boule(f'boule{k}{q}', (x + R.uniform(-0.05, 0.05), yb - 0.2, z + 0.1), 0.2,
                       mt['pain'] if (k + q) % 2 else mt['pain_f'], sc=(1.0, 0.95, 0.55), u=10, v=6, bosses=0.05, graine=q)
     # paniers de baguettes debout, inclinées
     for k, x in enumerate((vx0 + 0.45, vx1 - 0.55)):
@@ -960,7 +962,7 @@ def devanture(mt):
         cylindre(f'tarte{q}', (x, 0.35, vz0 + 0.1), 0.13, 0.05, mt['pain'], seg=12)
         cylindre(f'tarte_f{q}', (x, 0.35, vz0 + 0.13), 0.11, 0.015, mt['tarte'], seg=12)
     # gros croissant sculpté, enseigne vedette sur la corniche de la devanture
-    croissant('croissant_geant', (-0.42, -0.2, 4.25), 1.15, mt['croissant'], rot=(math.radians(8), 0, 0))
+    croissant('croissant_geant', (-0.42, -0.2, 4.35), 1.5, mt['croissant'], rot=(math.radians(8), 0, 0))
     cylindre('croissant_tige1', (-0.75, -0.2, 3.92), 0.025, 0.2, mt['fer'], seg=6)
     cylindre('croissant_tige2', (-0.09, -0.2, 3.92), 0.025, 0.2, mt['fer'], seg=6)
 
@@ -1197,7 +1199,7 @@ def facade():
 
 EQUIPES = dict(orange=dict(corps='#f2612d', accent='#ffd23a', fonce='#b8401c'),
                bleu=dict(corps='#2e86de', accent='#4fd6b0', fonce='#1c5a9e'))
-CANETTES = ['#e8443a', '#f4c430', '#4fd6b0', '#7b4fd6', '#2e86de', '#ff8f3a', '#f4f1ea']
+CANETTES = ['#e8443a', '#f4c430', '#2e86de', '#3fae5a']
 
 
 def m_canette(coul):
@@ -1282,7 +1284,9 @@ def distributeur(equipe='orange', W=1.34, D=0.86, H=2.13, deux_faces=True):
                 coul = CANETTES[(k * 3 + q * 2 + (0 if s > 0 else 1)) % len(CANETTES)]
                 mc = M('canette' + coul, coul, var=0.0, ao=0.45, bord=0.5, motif=m_canette(coul))
                 x = -0.5 + q * 0.2 + (0.02 if k % 2 else 0)
-                av.append(cylindre('canette', (x, yf + 0.14, z + 0.018 + 0.085), 0.048, 0.17, mc, seg=12, p=P))
+                av.append(cylindre('canette', (x, yf + 0.14, z + 0.018 + 0.08), 0.048, 0.16, mc, seg=12, p=P))
+                av.append(cylindre('canette_col', (x, yf + 0.14, z + 0.018 + 0.168), 0.048, 0.016, chrome, seg=12,
+                                   r2=0.036, p=P))            # col rétréci et dessus métal
                 canettes_faites += 1
         av.append(cadre('dist_joint', -0.6, 0.2, 0.66, 1.74, 0.035, yf - 0.018, yf + 0.004, noir, p=P))
         # caisson lumineux SODA
@@ -1299,7 +1303,7 @@ def distributeur(equipe='orange', W=1.34, D=0.86, H=2.13, deux_faces=True):
                           police='DejaVuSansMono-Bold.ttf', p=P))
         for r in range(4):
             for c in range(2):
-                coul = CANETTES[(r * 2 + c) % 6]
+                coul = CANETTES[(r * 2 + c) % len(CANETTES)]
                 mb = M('bouton' + coul, coul, var=0.0, ao=0.2, bord=0.5, emit=0.8)
                 av.append(cylindre('dist_bouton', (0.375 + c * 0.13, yf - 0.035, 1.43 - r * 0.075), 0.026, 0.03, mb,
                                    seg=10, axe='y', p=P))
@@ -1657,6 +1661,9 @@ def construire():
         if o.type == 'MESH':
             figer(o)
     lumiere()
+    so = bpy.data.objects['soleil']
+    so.data.energy *= 1.2
+    so.data.angle = math.radians(1.0)
     chaud = (1.0, 0.7, 0.42)
     lampe('vitrine', 'AREA', (-1.3, 0.5, 2.76), 260, chaud, taille=(3.6, 0.7))
     lampe('vitrine_debord', 'AREA', (-1.3, -0.35, 1.7), 120, chaud, rot=(-math.pi / 2, 0, 0), taille=(3.6, 1.8))
@@ -1722,7 +1729,7 @@ def deplier():
     bpy.ops.mesh.select_all(action='SELECT')
     bpy.ops.uv.select_all(action='SELECT')
     bpy.ops.uv.pack_islands(rotate=True, rotate_method='ANY', scale=True, margin_method='FRACTION',
-                            margin=3.0 / TEX, shape_method='CONCAVE')
+                            margin=9.0 / TEX, shape_method='CONCAVE')
     bpy.ops.object.mode_set(mode='OBJECT')
 
 
@@ -1766,7 +1773,7 @@ def cuire():
         o.select_set(True)
     bpy.context.view_layer.objects.active = mesh[0]
     rb = sc.render.bake
-    rb.margin = 6
+    rb.margin = 4                  # cuisson pièce par pièce : une marge plus large déborde sur les îlots déjà cuits
     rb.use_clear = True
     rb.target = 'IMAGE_TEXTURES'
     import time
