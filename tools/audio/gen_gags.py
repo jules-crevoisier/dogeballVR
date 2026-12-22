@@ -6,38 +6,40 @@ gag_bonk     : « bonk » de dessin animé (touche)
 gag_boing    : ressort qui vibre (canards qui s'envolent)
 gag_ploc     : tache de peinture qui claque sur un mur
 gag_trombone : trombone triste « wah wah wah waaah » (perte de la pile de canards)
+gag_gonfle   : baudruche qui se gonfle en couinant (tête de la victime au K.O.)
+gag_pfff     : baudruche qui se dégonfle en pétaradant (fin du gag)
+Couinement, « bonk » et « ploc » existent en 3 variantes (suffixes _2 et _3) pour ne pas lasser.
 """
 import numpy as np
 from sfx_lib import *
 
 
-def pouet():
+def pouet(nom="gag_pouet", f0=1150, monte=650, d=0.32, graine=31):
     """Air qui passe dans un sifflet de canard : deux formants nasillards, hauteur qui monte puis retombe."""
-    d = 0.32
     n = int(d * SR)
     t = np.arange(n) / SR
     k = np.linspace(0, 1, n)
-    f = 1150 + 650 * np.sin(np.pi * k ** 0.7) - 250 * k
+    f = f0 + monte * np.sin(np.pi * k ** 0.7) - 250 * k
     ph = 2 * np.pi * np.cumsum(f) / SR
     # onde riche (anche) : carré adouci + bruit d'air
-    x = np.tanh(3.0 * np.sin(ph)) + 0.25 * np.sin(2 * ph) + 0.15 * passe_bande(bruit(d, 31), 2000, 6000)
+    x = np.tanh(3.0 * np.sin(ph)) + 0.25 * np.sin(2 * ph) + 0.15 * passe_bande(bruit(d, graine), 2000, 6000)
     x = passe_bande(x, 700, 5200)
     x *= 1 + 0.18 * np.sin(2 * np.pi * 28 * t)            # trémolo de la pression
     x *= env_ad(n, 0.015, 0.26, 2.0)
-    ecrire("gag_pouet", fondu(x), 0.7)
+    ecrire(nom, fondu(x), 0.7)
 
 
-def bonk():
+def bonk(nom="gag_bonk", haut=520, bas=180, bois=780, graine=5):
     """Bloc de bois creux + chute de hauteur : le coup de casserole des cartoons."""
     d = 0.45
     n = int(d * SR)
-    corps = balayage(520, 180, d) * env_ad(n, 0.001, 0.22, 4.0)
-    bloc = cloche(780, 0.18, inharm=(1, 2.31, 3.9), amps=(1, .5, .25), decr=3.0)
-    clic = passe_haut(bruit(0.02, 5), 2500) * env_ad(int(0.02 * SR), 0.0005, 0.01)
+    corps = balayage(haut, bas, d) * env_ad(n, 0.001, 0.22, 4.0)
+    bloc = cloche(bois, 0.18, inharm=(1, 2.31, 3.9), amps=(1, .5, .25), decr=3.0)
+    clic = passe_haut(bruit(0.02, graine), 2500) * env_ad(int(0.02 * SR), 0.0005, 0.01)
     x = corps * 0.9
     place(x, bloc, 0, 0.8)
     place(x, clic, 0, 0.6)
-    ecrire("gag_bonk", sature_doux(x, 1.6), 0.8)
+    ecrire(nom, sature_doux(x, 1.6), 0.8)
 
 
 def boing():
@@ -53,15 +55,15 @@ def boing():
     ecrire("gag_boing", fondu(x), 0.65)
 
 
-def ploc():
+def ploc(nom="gag_ploc", graine=17, coupure=1400, g0=900, g1=1700):
     """Peinture mouillée qui s'écrase : bruit étouffé + petite goutte aiguë."""
     d = 0.3
     n = int(d * SR)
-    splat = passe_bas(bruit(d, 17), 1400) * env_ad(n, 0.002, 0.09, 3.0)
-    goutte = balayage(900, 1700, 0.07) * env_ad(int(0.07 * SR), 0.002, 0.05)
+    splat = passe_bas(bruit(d, graine), coupure) * env_ad(n, 0.002, 0.09, 3.0)
+    goutte = balayage(g0, g1, 0.07) * env_ad(int(0.07 * SR), 0.002, 0.05)
     x = splat * 1.0
     place(x, goutte, 0.05, 0.35)
-    ecrire("gag_ploc", sature_doux(x, 1.3), 0.6)
+    ecrire(nom, sature_doux(x, 1.3), 0.6)
 
 
 def trombone():
@@ -83,10 +85,48 @@ def trombone():
     ecrire("gag_trombone", fondu(reverbe(x, 0.8, melange=0.15)), 0.6)
 
 
+def gonfle():
+    """Baudruche qu'on gonfle : couinement de caoutchouc qui monte par à-coups, souffle derrière."""
+    d = 0.42
+    n = int(d * SR)
+    t = np.arange(n) / SR
+    k = np.linspace(0, 1, n)
+    f = 380 + 900 * k ** 1.4 + 60 * np.sin(2 * np.pi * 9 * t)
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    x = np.tanh(2.2 * np.sin(ph)) * (0.6 + 0.4 * (np.sin(2 * np.pi * 9 * t) > 0))
+    x = passe_bande(x, 300, 4200) + 0.2 * passe_bande(bruit(d, 43), 800, 3000)
+    x *= env_ad(n, 0.02, 0.36, 1.5)
+    ecrire("gag_gonfle", fondu(x), 0.6)
+
+
+def pfff():
+    """Baudruche qui se vide : pétarade grave et irrégulière, hauteur qui tombe."""
+    d = 0.75
+    n = int(d * SR)
+    t = np.arange(n) / SR
+    k = np.linspace(0, 1, n)
+    f = 260 * (1 - 0.55 * k) + 35 * np.sin(2 * np.pi * 7 * t)
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    lent = passe_bas(bruit(d, 59), 30)
+    lent = 0.5 + 0.5 * lent / (np.abs(lent).max() + 1e-9)
+    x = np.sign(np.sin(ph)) * (0.55 + 0.45 * lent)
+    x = passe_bande(x, 120, 2600) + 0.25 * passe_bande(bruit(d, 61), 1500, 5000) * (1 - k)
+    x *= env_ad(n, 0.01, 0.68, 1.3)
+    ecrire("gag_pfff", fondu(sature_doux(x, 1.4)), 0.6)
+
+
 if __name__ == "__main__":
     pouet()
+    pouet("gag_pouet_2", f0=1350, monte=500, d=0.26, graine=32)
+    pouet("gag_pouet_3", f0=980, monte=820, d=0.38, graine=33)
     bonk()
+    bonk("gag_bonk_2", haut=620, bas=240, bois=930, graine=6)
+    bonk("gag_bonk_3", haut=430, bas=140, bois=660, graine=7)
     boing()
     ploc()
+    ploc("gag_ploc_2", graine=18, coupure=1100, g0=800, g1=1400)
+    ploc("gag_ploc_3", graine=19, coupure=1800, g0=1100, g1=2100)
     trombone()
+    gonfle()
+    pfff()
     print("sons des gags écrits")

@@ -8,7 +8,8 @@ namespace EvaArene;
 /// <list type="bullet">
 /// <item>Canards-trophées : chaque K.O. pose un canard en caoutchouc sur la tête de l'auteur ; la pile se balance quand il
 /// bouge. Quand un porteur est mis K.O., ses canards s'envolent (« boing », trombone triste à partir de 3).</item>
-/// <item>Onomatopées : un mot de bande dessinée (« PAF ! », « BONK ! »…) jaillit au point de touche.</item>
+/// <item>Tête-baudruche : au K.O., la tête de la victime gonfle en couinant puis se dégonfle en pétaradant (vu par les autres et la TV).</item>
+/// <item>Onomatopées : un mot de bande dessinée (« PAF ! », « BONK ! »…) jaillit au point d'une touche qui ne met pas K.O.</item>
 /// <item>Taches sur les murs : une balle rapide qui frappe un décor y laisse la peinture de l'équipe du lanceur.</item>
 /// </list>
 /// Réglages : <see cref="Tuning.GagsT"/> (config/arene.json, section « Gags »). Jamais rien sur la tête du joueur qui regarde.
@@ -21,7 +22,10 @@ public partial class Gags : Node3D
     {
         public Player P = null!;
         public Node3D Root = null!;
-        public readonly List<MeshInstance3D> Ducks = new();
+        /// <summary>Tous les canards de la pile en un seul appel de dessin.</summary>
+        public MultiMeshInstance3D Mm = null!;
+        /// <summary>Échelle d'apparition de chaque canard visible (0 → 1,35 → 1).</summary>
+        public readonly List<float> Pop = new();
         public int Count;
         public Vector2 Tilt, TiltVel;
     }
@@ -38,6 +42,9 @@ public partial class Gags : Node3D
     public int WallPaintCount => wallPaints.Count;
     public int HitWordCount { get; private set; }
     public int FlyAwayCount { get; private set; }
+    public int BalloonCount { get; private set; }
+    /// <summary>Canards affichés sur la tête d'un joueur (bornés par TrophyMax).</summary>
+    public int DucksShownOf(Player p) => stacks.TryGetValue(p, out var s) ? s.Pop.Count : 0;
 
     public override void _EnterTree()
     {
@@ -70,36 +77,32 @@ public partial class Gags : Node3D
 
     /// <summary>Le joueur voit le monde par ses propres yeux sur cette machine (casque local ou vue casque simulée) :
     /// rien ne s'affiche sur sa propre tête. Les casques distants (IsHuman sur le PC arbitre) gardent leurs gags pour la TV.</summary>
-    public static bool IsViewer(Player p) => p == HeadsetCam.Viewer || p.Driver is VrDriver || p == ExtraViewer;
+    public static bool IsViewer(Player p) => p == HeadsetCam.Viewer || p.Driver is VrDriver || p.Driver is PcDriver || p == ExtraViewer;
 
     // ---------- Canards-trophées ----------
 
     void OnKnockedOut(Player victim, Player? by)
     {
         if (stacks.TryGetValue(victim, out var vs) && vs.Count > 0) FlyAway(vs);
-        if (G.WhiteFlag && !IsViewer(victim)) WhiteFlag(victim);
+        if (G.HeadBalloon && IsInstanceValid(victim) && !IsViewer(victim)) HeadBalloon(victim);
         if (by == null || by == victim || !IsInstanceValid(by)) return;
         var s = StackOf(by);
         s.Count++;
-        if (s.Ducks.Count < G.TrophyMax)
+        if (s.Pop.Count < G.TrophyMax)
         {
-            var d = NewDuck();
-            s.Root.AddChild(d);
-            s.Ducks.Add(d);
-            d.Scale = Vector3.One * 0.01f;
-            var born = GameClock.Now;
+            int idx = s.Pop.Count;
+            s.Pop.Add(0.01f);
             // apparition élastique : 0 → 1,35 → 1
             var pop = new FxNode { Duration = 0.35f };
             AddChild(pop);
             pop.Tick = (_, k) =>
             {
-                if (!IsInstanceValid(d)) return;
-                float e = k < 0.55f ? Mathf.Lerp(0.01f, 1.35f, k / 0.55f) : Mathf.Lerp(1.35f, 1f, (k - 0.55f) / 0.45f);
-                d.Scale = Vector3.One * e;
+                if (idx >= s.Pop.Count) return;   // pile envolée entre-temps
+                s.Pop[idx] = k < 0.55f ? Mathf.Lerp(0.01f, 1.35f, k / 0.55f) : Mathf.Lerp(1.35f, 1f, (k - 0.55f) / 0.45f);
             };
         }
         s.TiltVel += new Vector2(rng.RandfRange(-1f, 1f), rng.RandfRange(-1f, 1f)) * 3f;
-        AudioDirector.Current?.Play3D("gag_pouet", by.HeadPos + Vector3.Up * 0.2f, -2f, rng.RandfRange(0.92f, 1.12f));
+        AudioDirector.Current?.Play3D(Variant("gag_pouet"), by.HeadPos + Vector3.Up * 0.2f, -2f, rng.RandfRange(0.95f, 1.08f));
         if (IsViewer(by)) HandReward(by);
     }
 
@@ -108,25 +111,30 @@ public partial class Gags : Node3D
         if (stacks.TryGetValue(p, out var s)) return s;
         s = new Stack { P = p, Root = new Node3D { Name = "Canards_" + p.Name } };
         AddChild(s.Root);
+        duckMesh ??= BuildDuck();
+        var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = duckMesh, InstanceCount = Mathf.Max(G.TrophyMax, 1), VisibleInstanceCount = 0 };
+        s.Mm = new MultiMeshInstance3D { Name = "Pile", Multimesh = mm, MaterialOverride = DuckMat(), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        s.Root.AddChild(s.Mm);
         stacks[p] = s;
         return s;
     }
 
-    /// <summary>Les canards de la pile s'envolent en tournant, puis disparaissent ; la pile repart de zéro.</summary>
+    /// <summary>Les canards de la pile s'envolent en tournant, puis disparaissent ; la pile repart de zéro.
+    /// Pour le joueur qui regarde par ses propres yeux : le son seul (rien ne lui tombe devant le visage).</summary>
     void FlyAway(Stack s)
     {
         FlyAwayCount++;
         var head = s.P.HeadPos;
-        foreach (var d in s.Ducks)
+        bool show = !IsViewer(s.P);
+        var mm = s.Mm.Multimesh;
+        for (int i = 0; show && i < s.Pop.Count; i++)
         {
-            if (!IsInstanceValid(d)) continue;
-            var from = d.GlobalTransform;
-            s.Root.RemoveChild(d);
+            var from = s.Root.GlobalTransform * mm.GetInstanceTransform(i);
+            var d = NewDuck();
             var n = new FxNode { Duration = 1.9f };
             AddChild(n);
             n.GlobalTransform = from;
             n.AddChild(d);
-            d.Transform = Transform3D.Identity;
             var v = new Vector3(rng.RandfRange(-1.6f, 1.6f), rng.RandfRange(2.2f, 3.6f), rng.RandfRange(-1.6f, 1.6f));
             var spin = new Vector3(rng.RandfRange(-9f, 9f), rng.RandfRange(-6f, 6f), rng.RandfRange(-9f, 9f));
             var pos = from.Origin;
@@ -145,14 +153,15 @@ public partial class Gags : Node3D
                     pos.Y = floor;
                     v = new Vector3(v.X * 0.6f, -v.Y * 0.45f, v.Z * 0.6f);
                     spin *= 0.5f;
-                    if (!landed) { landed = true; AudioDirector.Current?.Play3D("gag_pouet", pos, -9f, rng.RandfRange(1.15f, 1.4f), 0.05f); }
+                    if (!landed) { landed = true; AudioDirector.Current?.Play3D(Variant("gag_pouet"), pos, -9f, rng.RandfRange(1.15f, 1.4f), 0.05f); }
                 }
                 nd.GlobalPosition = pos;
                 nd.Rotation += spin * dt;
                 nd.Scale = Vector3.One * G.TrophyScale * (k < 0.82f ? 1f : Mathf.Lerp(1f, 0.01f, (k - 0.82f) / 0.18f));
             };
         }
-        s.Ducks.Clear();
+        s.Pop.Clear();
+        mm.VisibleInstanceCount = 0;
         AudioDirector.Current?.Play3D("gag_boing", head + Vector3.Up * 0.2f, 0f, rng.RandfRange(0.95f, 1.08f));
         if (s.Count >= 3) AudioDirector.Current?.Play3D("gag_trombone", head, 1f, 1f, 0.5f);
         s.Count = 0;
@@ -165,8 +174,8 @@ public partial class Gags : Node3D
         if (n > 1) return;
         foreach (var s in stacks.Values)
         {
-            foreach (var d in s.Ducks) if (IsInstanceValid(d)) d.QueueFree();
-            s.Ducks.Clear();
+            s.Pop.Clear();
+            s.Mm.Multimesh.VisibleInstanceCount = 0;
             s.Count = 0;
         }
     }
@@ -178,7 +187,7 @@ public partial class Gags : Node3D
         {
             if (!IsInstanceValid(s.P)) { s.Root.Visible = false; continue; }
             // Positionnée même masquée : à l'envol, les canards partent bien de la tête.
-            s.Root.Visible = s.Ducks.Count > 0 && !IsViewer(s.P) && !s.P.IsGhost;
+            s.Root.Visible = s.Pop.Count > 0 && !IsViewer(s.P) && !s.P.IsGhost;
             // Ressort amorti : la pile penche à l'opposé du mouvement de la tête, puis revient en oscillant.
             var hv = s.P.HeadVelocity;
             var push = new Vector2(-hv.X, -hv.Z) * G.SwayPush;
@@ -191,23 +200,36 @@ public partial class Gags : Node3D
             s.Root.GlobalPosition = s.P.HeadPos + Vector3.Up * G.TrophyHeadOffset;
             s.Root.Rotation = Vector3.Zero;
             s.Root.Scale = Vector3.One * G.TrophyScale;
-            for (int i = 0; i < s.Ducks.Count; i++)
+            var mm = s.Mm.Multimesh;
+            mm.VisibleInstanceCount = s.Pop.Count;
+            for (int i = 0; i < s.Pop.Count; i++)
             {
-                var d = s.Ducks[i];
                 float h = i * G.TrophySpacing / G.TrophyScale;
                 // inclinaison qui croît avec la hauteur : la pile se courbe comme une tour molle
                 var off = new Vector3(s.Tilt.X, 0f, s.Tilt.Y) * (h + 0.02f * i * i);
-                d.Position = new Vector3(off.X, h, off.Z);
-                d.Rotation = new Vector3(s.Tilt.Y * 0.6f, yaw + (i % 2 == 0 ? 0.12f : -0.12f), -s.Tilt.X * 0.6f);
+                var basis = Basis.FromEuler(new Vector3(s.Tilt.Y * 0.6f, yaw + (i % 2 == 0 ? 0.12f : -0.12f), -s.Tilt.X * 0.6f)).Scaled(Vector3.One * s.Pop[i]);
+                mm.SetInstanceTransform(i, new Transform3D(basis, new Vector3(off.X, h, off.Z)));
             }
         }
+    }
+
+    static StandardMaterial3D DuckMat()
+    {
+        if (duckMat == null) { duckMat = FxKit.Flat(Colors.White); duckMat.VertexColorIsSrgb = true; }
+        return duckMat;
     }
 
     static MeshInstance3D NewDuck()
     {
         duckMesh ??= BuildDuck();
-        if (duckMat == null) { duckMat = FxKit.Flat(Colors.White); duckMat.VertexColorIsSrgb = true; }
-        return new MeshInstance3D { Name = "Canard", Mesh = duckMesh, MaterialOverride = duckMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        return new MeshInstance3D { Name = "Canard", Mesh = duckMesh, MaterialOverride = DuckMat(), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+    }
+
+    /// <summary>Un des trois enregistrements d'un son de gag (« gag_x », « gag_x_2 », « gag_x_3 »), pour ne pas lasser.</summary>
+    string Variant(string name)
+    {
+        int v = rng.RandiRange(1, 3);
+        return v == 1 ? name : name + "_" + v;
     }
 
     /// <summary>Canard en caoutchouc d'environ 15 cm (bec vers -Z), éclairage simulé dans les couleurs de sommet (un seul appel de dessin).</summary>
@@ -258,13 +280,20 @@ public partial class Gags : Node3D
 
     void OnHit(Player victim, Player? by, Ball ball, Vector3 at)
     {
-        AudioDirector.Current?.Play3D("gag_bonk", at, -9f, rng.RandfRange(0.9f, 1.15f), 0.08f);
+        AudioDirector.Current?.Play3D(Variant("gag_bonk"), at, -9f, rng.RandfRange(0.95f, 1.08f), 0.08f);
         if (IsViewer(victim) || G.HitWords.Length == 0) return;  // pas de texte collé au casque de la victime
-        foreach (var p in Player.All) if (IsViewer(p) && p.HeadPos.DistanceTo(at) < G.HitWordMinDistance) return;
+        if (!G.HitWordsOnKo && IsInstanceValid(victim) && victim.Hearts <= 0) return;  // le K.O. a sa tête-baudruche
+        // distance mesurée au milieu de la montée du mot, pas au point d'impact
+        var mid = at + Vector3.Up * 0.5f;
+        foreach (var p in Player.All) if (IsViewer(p) && p.HeadPos.DistanceTo(mid) < G.HitWordMinDistance) return;
         HitWordCount++;
         var word = G.HitWords[rng.RandiRange(0, G.HitWords.Length - 1)];
         var col = FxKit.TeamColor(by?.Team).Lightened(0.25f);
-        var l = FxKit.MakeLabel(word, col, 128, G.HitWordPixel, 32);
+        // En vue TV/PC, le mot grandit avec la distance à la caméra pour rester lisible ; en casque, taille fixe.
+        float far = 1f;
+        var cam = Main.VrActive || !IsInsideTree() ? null : GetViewport()?.GetCamera3D();
+        if (cam != null) far = Mathf.Clamp(cam.GlobalPosition.DistanceTo(at) / G.HitWordTvRefDistance, 1f, G.HitWordTvMaxScale);
+        var l = FxKit.MakeLabel(word, col, 128, G.HitWordPixel * far, 32);
         l.Billboard = BaseMaterial3D.BillboardModeEnum.Enabled;
         l.NoDepthTest = !Main.VrActive;   // en casque, le mot reste derrière les murs (pas de position trahie, stéréo juste)
         l.RenderPriority = 10;
@@ -308,7 +337,7 @@ public partial class Gags : Node3D
         var pop = new FxNode { Duration = 0.18f };
         AddChild(pop);
         pop.Tick = (_, t) => { if (IsInstanceValid(mi)) mi.Scale = Vector3.One * Mathf.Lerp(1.25f, 1f, t); };
-        AudioDirector.Current?.Play3D("gag_ploc", at, -4f, rng.RandfRange(0.9f, 1.2f), 0.06f);
+        AudioDirector.Current?.Play3D(Variant("gag_ploc"), at, -4f, rng.RandfRange(0.9f, 1.2f), 0.06f);
     }
 
     readonly Dictionary<int, StandardMaterial3D> paintMats = new();
@@ -351,61 +380,41 @@ public partial class Gags : Node3D
         float yaw = Mathf.Atan2(-fwd.X, -fwd.Z) + Mathf.Pi;   // bec tourné vers le joueur
         n.Tick = (nd, k) =>
         {
-            float s = k < 0.25f ? Mathf.Lerp(0.2f, 1.6f, k / 0.25f) : k < 0.6f ? 1.4f : Mathf.Lerp(1.4f, 0.01f, (k - 0.6f) / 0.4f);
+            // reste petit (≤ 1,1 × 15 cm) : la main peut être devant le visage
+            float s = k < 0.25f ? Mathf.Lerp(0.2f, 1.1f, k / 0.25f) : k < 0.6f ? 1f : Mathf.Lerp(1f, 0.01f, (k - 0.6f) / 0.4f);
             nd.Scale = Vector3.One * s;
             nd.GlobalPosition = start + Vector3.Up * (k < 0.6f ? 0.08f * k : 0.05f + 1.2f * (k - 0.6f) * (k - 0.6f) * 6f);
             nd.Rotation = new Vector3(0, yaw + 0.4f * Mathf.Sin(k * 14f), 0);
         };
     }
 
-    /// <summary>La victime agite un petit drapeau blanc au-dessus de la tête (« j'abandonne ») pendant 1,6 s.</summary>
-    void WhiteFlag(Player v)
+    /// <summary>Tête-baudruche : la tête de la victime gonfle en couinant (rebond élastique), tremble, puis se dégonfle
+    /// en pétaradant. Os de la tête seulement (<see cref="AvatarBody.HeadInflate"/>) : jamais pour le joueur qui regarde.</summary>
+    void HeadBalloon(Player v)
     {
-        flagMesh ??= BuildFlag();
-        flagMat ??= FxKit.Flat(Colors.White);
-        flagMat.VertexColorIsSrgb = true;
-        var n = new FxNode { Duration = 1.6f };
+        var body = v.GetNodeOrNull<AvatarBody>("Avatar");
+        BalloonCount++;
+        AudioDirector.Current?.Play3D("gag_gonfle", v.HeadPos, -3f, rng.RandfRange(0.95f, 1.08f), 0.1f);
+        if (body == null) return;
+        var n = new FxNode { Duration = Mathf.Max(G.BalloonSeconds, 0.3f) };
         AddChild(n);
-        var mi = new MeshInstance3D { Name = "DrapeauBlanc", Mesh = flagMesh, MaterialOverride = flagMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-        n.AddChild(mi);
-        n.Tick = (nd, k) =>
+        bool pfff = false;
+        float big = Mathf.Max(G.BalloonScale, 1f);
+        n.Tick = (_, k) =>
         {
-            if (!IsInstanceValid(v)) return;
-            nd.GlobalPosition = v.HeadPos + new Vector3(0.12f, 0.18f, 0f);
-            float s = k < 0.12f ? k / 0.12f : k > 0.88f ? (1f - k) / 0.12f : 1f;
-            nd.Scale = Vector3.One * Mathf.Max(s, 0.01f);
-            nd.Rotation = new Vector3(0f, 0f, 0.45f * Mathf.Sin(k * 22f));
+            if (!IsInstanceValid(body)) return;
+            float e;
+            if (k < 0.22f) { float u = k / 0.22f; e = Mathf.Lerp(1f, big, u * u * (3f - 2f * u)) + 0.25f * Mathf.Sin(u * 18f) * u; }
+            else if (k < 0.62f) e = big * (1f + 0.04f * Mathf.Sin(k * 70f));            // tient, tremble
+            else
+            {
+                if (!pfff) { pfff = true; AudioDirector.Current?.Play3D("gag_pfff", v.HeadPos, -4f, rng.RandfRange(0.95f, 1.1f)); }
+                float u = (k - 0.62f) / 0.38f;
+                e = Mathf.Lerp(big, 1f, u) + 0.12f * Mathf.Sin(u * 40f) * (1f - u);   // se vide en frétillant
+            }
+            body.HeadInflate = k >= 0.999f ? 1f : Mathf.Max(e, 0.6f);
         };
-        FlagCount++;
-    }
-
-    static ArrayMesh? flagMesh;
-    static StandardMaterial3D? flagMat;
-    public int FlagCount { get; private set; }
-
-    /// <summary>Hampe brune (40 cm) et drapeau blanc ondulé (25 × 16 cm), éclairage simulé, un seul appel de dessin.</summary>
-    static ArrayMesh BuildFlag()
-    {
-        var st = new SurfaceTool();
-        st.Begin(Mesh.PrimitiveType.Triangles);
-        var brun = new Color("7a5230");
-        var blanc = new Color("f6f4ee");
-        void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color col)
-        {
-            foreach (var p in new[] { a, b, c, a, c, d }) { st.SetColor(col); st.SetNormal(Vector3.Back); st.AddVertex(p); }
-        }
-        const float w = 0.012f;
-        Quad(new(-w, 0, 0), new(w, 0, 0), new(w, 0.42f, 0), new(-w, 0.42f, 0), brun);
-        Quad(new(0, 0, -w), new(0, 0, w), new(0, 0.42f, w), new(0, 0.42f, -w), brun.Darkened(0.2f));
-        const int seg = 6;
-        for (int i = 0; i < seg; i++)
-        {
-            float x0 = 0.25f * i / seg, x1 = 0.25f * (i + 1) / seg;
-            float z0 = 0.025f * Mathf.Sin(i * 1.3f), z1 = 0.025f * Mathf.Sin((i + 1) * 1.3f);
-            var col = blanc.Darkened(0.12f * (0.5f + 0.5f * Mathf.Sin(i * 1.3f + 0.6f)));
-            Quad(new(x0 + w, 0.24f, z0), new(x1 + w, 0.24f, z1), new(x1 + w, 0.40f, z1), new(x0 + w, 0.40f, z0), col);
-        }
-        return st.Commit();
+        n.TreeExiting += () => { if (IsInstanceValid(body)) body.HeadInflate = 1f; };
     }
 
     void ClearWallPaint()

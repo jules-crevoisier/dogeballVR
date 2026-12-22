@@ -248,7 +248,7 @@ def texte(t, c, taille, col, face='est'):
     o.data.materials.append(mat(col, 0.7))
     o.location = G(*c)
     # texte debout, lisible depuis l'intérieur : pignon ouest -> regarde vers +x (est)
-    o.rotation_euler = (math.pi / 2, 0, math.pi / 2 if face == 'est' else -math.pi / 2)
+    o.rotation_euler = (math.pi / 2, 0, {'est': math.pi / 2, 'ouest': -math.pi / 2, 'nord': math.pi, 'sud': 0.0}[face])
     return o
 
 
@@ -428,4 +428,5 @@ def main():
     bpy.ops.render.render(write_still=True)
 
 
-main()
+if __name__ == '__main__':
+    main()

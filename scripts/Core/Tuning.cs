@@ -239,18 +239,23 @@ public sealed class Tuning
     public sealed class GagsT
     {
         public bool Enabled = true;
-        /// <summary>Canards visibles au plus sur une tête, écart vertical entre deux canards (m), hauteur du premier au-dessus des yeux (m), taille (1 = 15 cm).</summary>
-        public int TrophyMax = 8;
+        /// <summary>Canards visibles au plus sur une tête (un seul appel de dessin par pile), écart vertical entre deux canards (m), hauteur du premier au-dessus des yeux (m), taille (1 = 15 cm).</summary>
+        public int TrophyMax = 6;
         public float TrophySpacing = 0.16f, TrophyHeadOffset = 0.14f, TrophyScale = 1.5f;
         /// <summary>Balancement de la pile : raideur, amortissement, poussée de la vitesse de la tête, inclinaison max (rad).</summary>
         public float SwayStiffness = 60f, SwayDamping = 7f, SwayPush = 0.6f, SwayMax = 0.5f;
         /// <summary>Mots affichés à la touche (tirés au hasard), durée (s), taille du texte (m par pixel).</summary>
         public string[] HitWords = { "PAF !", "BONK !", "POUET !", "SPLAF !", "TCHAC !", "BIM !" };
         public float HitWordSeconds = 0.8f, HitWordPixel = 0.0035f;
-        /// <summary>Pas de mot à moins de cette distance (m) des yeux d'un porteur de casque.</summary>
-        public float HitWordMinDistance = 1.2f;
-        /// <summary>La victime d'un K.O. agite un drapeau blanc au-dessus de la tête.</summary>
-        public bool WhiteFlag = true;
+        /// <summary>Pas de mot à moins de cette distance (m) des yeux d'un porteur de casque (mesurée au milieu de la montée du mot).</summary>
+        public float HitWordMinDistance = 2f;
+        /// <summary>Vue TV/PC seulement : le mot grandit avec la distance à la caméra au-delà de HitWordTvRefDistance (m), jusqu'à HitWordTvMaxScale.</summary>
+        public float HitWordTvRefDistance = 5f, HitWordTvMaxScale = 2f;
+        /// <summary>Mot aussi sur la touche qui met K.O. (faux : le K.O. a déjà sa tête-baudruche, on évite d'empiler les gags).</summary>
+        public bool HitWordsOnKo = false;
+        /// <summary>Au K.O., la tête de la victime gonfle comme une baudruche puis se dégonfle en pétaradant : marche, taille max (× la tête), durée (s).</summary>
+        public bool HeadBalloon = true;
+        public float BalloonScale = 2.4f, BalloonSeconds = 1.4f;
         /// <summary>Taches sur les couverts fixes : vitesse minimale de la balle (m/s), nombre gardé à la fois, taille (m) à 6 et à 18 m/s.</summary>
         public float WallPaintMinSpeed = 6f, WallPaintSizeMin = 0.35f, WallPaintSizeMax = 0.7f;
         public int WallPaintMax = 12;

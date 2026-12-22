@@ -31,6 +31,9 @@ public partial class AvatarBody : Node3D
     public Player? Subject { get; private set; }
     public Skeleton3D? Skel { get; private set; }
     public bool Ghosted { get; private set; }
+    /// <summary>Échelle de l'os de la tête (1 = normale). Écrite par les gags (tête-baudruche au K.O.), jamais par les règles.</summary>
+    public float HeadInflate { get; set; } = 1f;
+    float headScaleApplied = 1f;
 
     Node3D? model;
     bool athlete, interceptor;
@@ -385,6 +388,7 @@ public partial class AvatarBody : Node3D
         var headWant = headB * restHead.Basis;
         SetRot(bNeck, neckB * restNeck.Basis);
         SetRot(bHead, headWant);
+        if (headScaleApplied != HeadInflate) { headScaleApplied = HeadInflate; Skel.SetBonePoseScale(bHead, Vector3.One * HeadInflate); }
 
         // --- Bras ---
         for (int i = 0; i < 2; i++) ArmIk(i, rb, dt);

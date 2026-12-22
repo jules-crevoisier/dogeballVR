@@ -200,17 +200,24 @@ public sealed class FxGagsCanardsEtTaches : IAreneTest
         // Au-delà du plafond, le compte continue mais la pile reste bornée.
         for (int i = 0; i < Tuning.C.Gags.TrophyMax + 4; i++) GameEvents.RaiseKnockedOut(b, a);
         yield return null;
+        t.Check(g.DucksShownOf(a) == Tuning.C.Gags.TrophyMax, $"pile non bornée : {g.DucksShownOf(a)} canards");
         var pile = g.GetNode<Node3D>("Canards_" + a.Name);
-        t.Check(pile.GetChildCount() == Tuning.C.Gags.TrophyMax, $"pile non bornée : {pile.GetChildCount()} canards");
+        t.Check(pile.GetChildCount() == 1, "la pile doit tenir en un seul MultiMesh (un appel de dessin)");
         // b met a K.O. : les canards de a s'envolent, b en gagne un.
         GameEvents.RaiseKnockedOut(a, b);
         yield return null;
         t.Check(g.TrophiesOf(a) == 0 && g.FlyAwayCount == 1, "les canards de a ne se sont pas envolés");
         t.Check(g.TrophiesOf(b) == 1, "b n'a pas gagné son canard");
-        t.Check(pile.GetChildCount() == 0, "pile de a pas vidée");
-        // Onomatopée à la touche (sauf pour le joueur qui porte le casque).
+        t.Check(g.DucksShownOf(a) == 0, "pile de a pas vidée");
+        t.Check(g.BalloonCount >= 1, "pas de tête-baudruche au K.O.");
+        // Onomatopée à la touche qui ne met pas K.O. (sauf pour le joueur qui porte le casque) ; rien sur la touche du K.O.
+        b.Hearts = 1;
         GameEvents.RaiseHit(b, a, ball, new Vector3(3, 1.2f, 0));
         t.Check(g.HitWordCount == 1, "pas d'onomatopée à la touche");
+        b.Hearts = 0;
+        GameEvents.RaiseHit(b, a, ball, new Vector3(3, 1.2f, 0));
+        t.Check(g.HitWordCount == 1, "onomatopée empilée sur le K.O.");
+        b.Hearts = 1;
         Gags.ExtraViewer = b;
         GameEvents.RaiseHit(b, a, ball, new Vector3(3, 1.2f, 0));
         t.Check(g.HitWordCount == 1, "onomatopée collée au casque de la victime qui porte le casque");
@@ -219,7 +226,13 @@ public sealed class FxGagsCanardsEtTaches : IAreneTest
         b.IsHuman = true;
         t.Check(!Gags.IsViewer(b), "un humain distant ne doit pas masquer ses gags à la TV");
         b.IsHuman = false;
-        t.Check(g.FlagCount >= 1, "pas de drapeau blanc au K.O.");
+        // Le joueur PC en vue subjective regarde par ses yeux : rien sur sa tête.
+        var pc = new PcDriver();
+        var oldDriver = b.Driver;
+        b.Driver = pc;
+        t.Check(Gags.IsViewer(b), "le joueur PC en vue subjective doit être traité comme celui qui regarde");
+        b.Driver = oldDriver;
+        pc.Free();
         // Taches : mur touché vite = tache ; sol ou balle lente = rien ; nombre borné ; vidées à la manche suivante.
         ball.LastThrower = a;
         GameEvents.RaiseBallBounced(ball, new Vector3(1, 1, 0), Vector3.Left, 12f);
