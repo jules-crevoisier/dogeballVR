@@ -21,8 +21,10 @@ et ce guide divergent, le guide l'emporte.
   JSON, 1,6 m) et
   depuis la caméra TV (`scripts/Showcase/TvCamera.cs`, repère de jeu) : plan d'ensemble en
   (±9,81 ; 4,24 ; ±0,12) visant (±3,11 ; 1,4 ; 0), plans larges `WideSpots`
-  ((−3,2 ; 5,4 ; 5), (3,2 ; 5,4 ; −5), (0 ; 6,2 ; 5,2), (−0,5 ; 5,6 ; −5,2)), plus les plans libres
-  que la caméra choisit en match. Une face retirée doit rester invisible depuis tous ces
+  ((−3,2 ; 5,4 ; 5), (3,2 ; 5,4 ; −5), (0 ; 6,2 ; 5,2), (−0,5 ; 5,6 ; −5,2)), et l'anneau du plan
+  d'ensemble (rayon 7 à 11 m autour du centre, hauteur `WideHeight − 0,8` à `WideHeight`, soit
+  4,7 à 5,5 m, `TvCamera.cs` → `TvShot.Overview`). Les plans d'action suivent les joueurs à
+  plus basse hauteur. Une face retirée doit rester invisible depuis tous ces
   points. Comparer avec la version précédente.
 - **Repères.** Le jeu raisonne en x est, y haut, z sud ; Blender en Z haut. Conversion :
   Blender = (x, −z, y), fonctions `G()` de `tools/blender/usine/concept_sechoir.py` et `gv()` de
@@ -100,8 +102,10 @@ depuis chaque départ et depuis la caméra TV (§ 1).
 Quest, renderer Mobile, 72 i/s, 13,9 ms par image (`project.yaml` → `performance`). Point de
 départ concret : Le Quartier fait environ 77 000 triangles (`Terrain`) + 117 000 (`Fond`), avec
 des textures de 4096² et 2048² ; il n'a pas encore été mesuré en vraie partie sur le casque.
-Les fourchettes de `blender-environment-artist/references/polycount-budgets.md` sont celles
-d'un jeu PC/console : ne pas les prendre pour un budget Quest. Compter les triangles dans le script et les afficher
+**Plafond provisoire** : ne pas dépasser Le Quartier (environ 194 000 triangles, une texture
+4096² et une 2048²) tant qu'une mesure en partie sur le casque n'a pas été faite. Les
+fourchettes de `blender-environment-artist/references/polycount-budgets.md` sont celles d'un
+jeu PC/console : ne pas les prendre pour un budget Quest. Compter les triangles dans le script et les afficher
 (`tools/blender/common.py` → `tri_count`, ou `compter_triangles` dans l'essai).
 
 ## 6. Import dans Godot 4.3 (vérifié le 22/12/2026, Godot 4.3-stable)

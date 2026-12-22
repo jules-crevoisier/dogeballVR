@@ -33,6 +33,11 @@ func _init() -> void:
 					teintes.append(m.resource_name)
 	print("StaticBody3D=%d formes=%s MeshInstance3D=%d" % [corps, formes, maillages])
 	print("couleur de sommet en albédo : ", teintes)
+	var temoin := scene_root.find_child("COL_Temoin_Unreal", true, false)
+	if temoin:
+		var corps_temoin := temoin.find_children("*", "StaticBody3D", true, false).size()
+		print("préfixe COL_ : ", temoin.get_class(), ", corps statiques = ", corps_temoin,
+			"" if temoin is MeshInstance3D and corps_temoin == 0 else "  <- inattendu")
 
 func _physics_process(_delta: float) -> bool:
 	if porte:

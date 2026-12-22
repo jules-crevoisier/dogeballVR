@@ -24,9 +24,9 @@ règles contre l'effet « carte IA », import Godot 4.3. Sources, commits et lic
 
 Essai réel : `tools/blender/essais/kit_variation.py` construit un petit coin de mur avec
 ses cassures (Blender 4.2.9 sans écran, rendu Cycles en quelques secondes), l'exporte en GLB,
-puis Godot 4.3-stable l'importe (`tools/blender/essais/verifier.sh`, sans .NET) : 9 `StaticBody3D` en `ConcavePolygonShape3D`, 14 maillages,
+puis Godot 4.3-stable l'importe (`tools/blender/essais/verifier.sh`, sans .NET) : 9 `StaticBody3D` en `ConcavePolygonShape3D`, 15 maillages (dont un témoin `COL_`),
 couleur de sommet reprise en albédo ; un rayon passe par la porte du mur percé et touche le linteau. Le
-même essai a montré que les préfixes `COL_`/`UCX_` conseillés par la source sont ignorés par
+même essai montre que le préfixe `COL_` conseillé par la source est ignoré par
 Godot 4.3 : le guide le corrige. C'est un essai d'import, pas la chaîne des cartes (pour
 celle-ci, lire `quartier.py`).
 

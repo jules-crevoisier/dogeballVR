@@ -177,6 +177,10 @@ def construire(rng):
         c.data.materials.clear()
         c.name = w.name + "-colonly"
         bpy.context.scene.collection.objects.link(c)
+    # Témoin : préfixe Unreal conseillé par la compétence d'origine, que Godot 4.3 ignore
+    # (il doit arriver comme simple maillage, sans StaticBody3D). Hors rendu.
+    temoin = boite("COL_Temoin_Unreal", 0.5, 0.5, 0.5, loc=(9.0, -5.0, 0), materiau=beton)
+    temoin.hide_render = True
     # Le sol garde son maillage ET une collision (-col).
     s.name = "SM_Env_Floor_10m-col"
 
