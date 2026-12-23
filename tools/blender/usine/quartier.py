@@ -25,6 +25,15 @@ TEX = int(os.environ.get('TEX', '4096'))
 FOND = int(os.environ.get('FOND', '2048'))
 SPP = int(os.environ.get('SPP', '24'))
 R = random.Random(22)
+POSE = random.Random(9)           # tirages des poses du public, à part : le reste de la carte ne bouge pas
+
+
+def terne(c, k=0.3):
+    """Couleur désaturée de k vers sa luminance : les accessoires d'équipe ne camouflent plus les joueurs."""
+    h = PAL.get(c, c).lstrip('#')
+    r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4))
+    y = 0.3 * r + 0.59 * g + 0.11 * b
+    return '#%02x%02x%02x' % tuple(round(v + (y - v) * k) for v in (r, g, b))
 # Zone « proche » (repère de jeu) : ce qui est dedans va dans le maillage terrain (texture fine).
 PROCHE_X, PROCHE_Z, PROCHE_H = 11.6, 7.8, 6.0
 # Grillage autour du terrain.
@@ -135,8 +144,9 @@ def sol():
         box((cx, 0.004, cz), (sx, 0.008, sz), mat('abord', 0.8))
     box((0, 0.01, 0), (15, 0.008, 8), mat('court', 0.75))
     for s, col in ((-1, 'orange'), (1, 'bleu')):
-        box((s * 6.15, 0.016, 0), (2.7, 0.008, 4.9), mat(col if col == 'orange' else '#1f63d6', 0.75))
-        anneau((s * 4.8, 0, 0), 1.8, 0.0, 0.0165, mat(col if col == 'orange' else '#1f63d6', 0.75), seg=48,
+        zc = terne(col if col == 'orange' else '#1f63d6')
+        box((s * 6.15, 0.016, 0), (2.7, 0.008, 4.9), mat(zc, 0.75))
+        anneau((s * 4.8, 0, 0), 1.8, 0.0, 0.0165, mat(zc, 0.75), seg=48,
                a0=(-math.pi / 2 if s < 0 else math.pi / 2), a1=(math.pi / 2 if s < 0 else 3 * math.pi / 2))
     w = mat('ligne', 0.6)
     L = 0.1
@@ -183,7 +193,7 @@ def distributeur(b, team):
     """Tour : distributeur de canettes, faces vitrées des deux côtés longs (±x), grand SODA lumineux."""
     (x0, z0), (x1, z1), h = b['min'], b['max'], b['height']
     cx, cz, w, d = (x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0
-    col = 'orange' if team == 'Orange' else 'bleu'
+    col = terne('orange' if team == 'Orange' else 'bleu')
     box((cx, h / 2, cz), (w, h, d), mat(col, 0.35), bevel=0.05)
     box((cx, h + 0.02, cz), (w - 0.06, 0.04, d - 0.06), mat('jaune' if team == 'Orange' else 'menthe', 0.6))
     for sx, face in ((-1, 'ouest'), (1, 'est')):
@@ -598,6 +608,17 @@ def tourner(faire, deg, pivot):
         o.matrix_world = m @ o.matrix_world
 
 
+def pencher(faire, deg, pivot):
+    """Construit avec faire() puis penche de deg degrés sur le côté, autour des pieds (repère de jeu) : public moins raide."""
+    avant = set(bpy.context.scene.objects)
+    faire()
+    bpy.context.view_layer.update()
+    p = Vector(G(*pivot))
+    m = Matrix.Translation(p) @ Matrix.Rotation(math.radians(deg), 4, 'Y') @ Matrix.Translation(-p)
+    for o in set(bpy.context.scene.objects) - avant:
+        o.matrix_world = m @ o.matrix_world
+
+
 REPERES = set()
 NUM_PERS = 0
 
@@ -932,13 +953,15 @@ def spectateurs():
     for (gx, gz, n) in groupes:
         for i in range(n):
             c = (gx + i * 0.75 + R.uniform(-0.1, 0.1), 0.0, gz + R.uniform(-0.2, 0.2))
-            grossir(lambda c=c, gz=gz, i=i: personne(c, gz > 0, pancarte=(i == 1)), G_, c)
+            a = POSE.uniform(-7, 7)
+            grossir(lambda c=c, gz=gz, i=i, a=a: pencher(lambda: personne(c, gz > 0, pancarte=(i == 1)), a, c), G_, c)
     for (f, x, z) in ((chien, -5.6, 6.6), (mamie, -1.4, 6.9), (porte_enfant, 0.8, -7.0), (sur_chaise, 8.0, 6.9),
                       (main_mousse, -4.6, 6.9), (megaphone, -8.6, -6.9)):
         grossir(lambda f=f, x=x, z=z: f(x, z), G_, (x, 0.0, z))
     for (x, k) in ((-4.6, 0), (-2.8, 1), (-0.8, 2)):
         c = (x, 0.37 + k * 0.4, -6.2 - k * 0.45)
-        grossir(lambda c=c: personne(c, False, assis=True), 1.2, c)
+        a = POSE.uniform(-6, 6)
+        grossir(lambda c=c, a=a: pencher(lambda: personne(c, False, assis=True), a, c), 1.2, c)
 
 
 def boule(c, r, m, scale=(1, 1, 1), u=10, v=7):
@@ -956,7 +979,7 @@ def personne(c, sud, assis=False, pancarte=False):
     """Habitant du quartier, style dessin animé : grosse tête, visage tourné vers le terrain, coiffure, mains.
     Bras levés et bouche ouverte quand il encourage."""
     x, y, z = c
-    col = R.choice(['jaune', 'menthe', 'fleur', '#ffffff', '#ffb36b', '#8fd3ff', 'rouge', 'bleu'])
+    col = R.choice(['#e8d9a8', '#9fcfbf', '#e8b6c4', '#f4f1ea', '#e6b48e', '#a9c8e0', '#c98a84', '#8fa6c8'])
     bas = R.choice(['#5b6b8a', '#8a9bc0', 'marine', '#c9b28a'])
     peau = R.choice(['#f1c7a0', '#c98e62', '#8a5a3c', '#e0ac7e'])
     global NUM_PERS
@@ -966,7 +989,7 @@ def personne(c, sud, assis=False, pancarte=False):
     lb = 0.66 if gabarit == 'rond' else (0.34 if gabarit == 'grand' else 0.46)
     maillot = R.random() < 0.45               # maillot d'une équipe, numéro blanc
     if maillot:
-        col = R.choice(['orange', 'bleu'])
+        col = terne(R.choice(['orange', 'bleu']), 0.4)
     f = -1 if sud else 1                       # côté du terrain
     if not assis:
         for dx in (-0.09, 0.09):
@@ -983,7 +1006,11 @@ def personne(c, sud, assis=False, pancarte=False):
     hy = y + 0.72 * t                          # tête posée sur le buste (le biseau raccourcit la boîte)
     boule((x, hy, z), 0.27 * t, mat(peau, 0.8))
     zf = z + f * 0.25 * t
-    acclame = R.random() < 0.6
+    tirage = R.random()
+    # pose : deux bras levés, un bras qui salue, mains sur les hanches, bras le long du corps
+    pose = 'deux' if tirage < 0.3 else ('un' if tirage < 0.55 else ('hanches' if tirage < 0.78 else 'bas'))
+    cote = POSE.choice((-1, 1))                # bras levé pour « un »
+    acclame = pose in ('deux', 'un')
     rieur = R.random() < 0.35                  # yeux plissés de rire au lieu des yeux ronds
     for ex in (-0.09, 0.09):
         if rieur:
@@ -1015,10 +1042,18 @@ def personne(c, sud, assis=False, pancarte=False):
         cyl((x, hy + 0.22 * t, z), 0.27 * t, 0.3 * t, mat(R.choice(['rouge', 'menthe', 'jaune']), 0.8), r2=0.08, seg=10)
         boule((x, hy + 0.4 * t, z), 0.07 * t, mat('blanc', 0.8), u=6, v=4)
     for dx in (-1, 1):                         # bras et mains
-        if acclame:
-            o = box((x + dx * 0.3 * t, y + 0.72 * t, z), (0.1, 0.46 * t, 0.1), mat(col, 0.8), bevel=0.04)
-            o.rotation_euler = (0, math.radians(dx * 18), 0)
-            boule((x + dx * 0.37 * t, y + 0.98 * t, z), 0.075 * t, mat(peau, 0.8), u=6, v=4)
+        leve = pose == 'deux' or (pose == 'un' and dx == cote)
+        if leve:
+            ouv = 18 if pose == 'deux' else 32     # le bras qui salue part plus de côté
+            o = box((x + dx * (0.3 + 0.002 * (ouv - 18)) * t, y + 0.72 * t, z), (0.1, 0.46 * t, 0.1), mat(col, 0.8), bevel=0.04)
+            o.rotation_euler = (0, math.radians(dx * ouv), 0)
+            boule((x + dx * (0.37 + 0.006 * (ouv - 18)) * t, y + 0.98 * t, z), 0.075 * t, mat(peau, 0.8), u=6, v=4)
+        elif pose == 'hanches':                # coude en dehors, poing sur la hanche
+            o = box((x + dx * 0.33 * t, y + 0.36 * t, z), (0.1, 0.24 * t, 0.1), mat(col, 0.8), bevel=0.04)
+            o.rotation_euler = (0, math.radians(-dx * 35), 0)
+            o = box((x + dx * 0.33 * t, y + 0.17 * t, z), (0.1, 0.22 * t, 0.1), mat(col, 0.8), bevel=0.04)
+            o.rotation_euler = (0, math.radians(dx * 40), 0)
+            boule((x + dx * (lb * 0.5 + 0.02) * t, y + 0.08 * t, z), 0.075 * t, mat(peau, 0.8), u=6, v=4)
         else:
             box((x + dx * 0.27 * t, y + 0.24 * t, z), (0.1, 0.42 * t, 0.1), mat(col, 0.8), bevel=0.04)
             boule((x + dx * 0.27 * t, y + 0.0, z), 0.075 * t, mat(peau, 0.8), u=6, v=4)
