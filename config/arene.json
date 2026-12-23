@@ -265,8 +265,8 @@
     "BallLift": 0.35,
     "BallRim": 1.8,
     "TeamRim": 0.8,
-    "TeamFresnel": 0.6,
-    "TeamFresnelPower": 3,
+    "TeamFresnel": 0.9,
+    "TeamFresnelPower": 2,
     "DecorDesat": 0.25,
     "DecorMauve": 0.2,
     "BlueShellColor": "#0a66e0",
@@ -276,8 +276,9 @@
     "CrowdHop": 0.05,
     "CrowdRate": 1.8,
     "CrowdCheerTime": 2.5,
-    "CrowdCheerBoost": 3.6,
+    "CrowdCheerBoost": 7,
     "CrowdDim": 0.85,
+    "CrowdConfetti": 40,
     "BallRimColor": "#d8ff3a"
   },
   "Gags": {

@@ -261,10 +261,53 @@ public partial class Crowd : Node
     public override void _EnterTree() => GameEvents.KnockedOut += OnKnockedOut;
     public override void _ExitTree() => GameEvents.KnockedOut -= OnKnockedOut;
 
-    void OnKnockedOut(Player victim, Player? by) => Exult();
+    void OnKnockedOut(Player victim, Player? by) => Exult(by?.Team ?? (victim.Team == Team.Orange ? Team.Bleu : Team.Orange));
 
-    /// <summary>Lance la liesse du public (appelé à chaque K.O.).</summary>
-    public void Exult() => cheer = 1f;
+    /// <summary>Groupes de spectateurs (repère de jeu, au-dessus des têtes) d'où partent les confettis.</summary>
+    static readonly Vector3[] Stands = { new(-7.1f, 2.6f, 6.9f), new(3.9f, 2.6f, 7.0f), new(-2.8f, 2.2f, -6.6f), new(5.8f, 2.6f, -7.0f) };
+
+    readonly List<CpuParticles3D> bursts = new();
+
+    /// <summary>Confettis lancés au dernier K.O. (tests).</summary>
+    public int ConfettiBursts { get; private set; }
+
+    /// <summary>Lance la liesse du public (appelé à chaque K.O.), confettis à la couleur de l'équipe qui marque.</summary>
+    public void Exult(Team scorer = Team.Orange)
+    {
+        cheer = 1f;
+        int n = Tuning.C.Feel.CrowdConfetti;
+        if (n <= 0) return;
+        if (bursts.Count == 0)
+            foreach (var p in Stands)
+            {
+                var b = new CpuParticles3D
+                {
+                    Emitting = false, OneShot = true, Amount = n, Lifetime = 1.8f, Explosiveness = 0.85f,
+                    Position = p, Direction = Vector3.Up, Spread = 35f, InitialVelocityMin = 3.5f, InitialVelocityMax = 5.5f,
+                    Gravity = new Vector3(0, -4f, 0), DampingMin = 1.5f, DampingMax = 2.5f,
+                    AngularVelocityMin = -360f, AngularVelocityMax = 360f, LocalCoords = false,
+                    Mesh = new QuadMesh { Size = new Vector2(0.11f, 0.07f) },
+                    MaterialOverride = new StandardMaterial3D
+                    {
+                        ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true,
+                        CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+                    },
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                };
+                AddChild(b);
+                bursts.Add(b);
+            }
+        var team = AvatarBody.TeamColor(scorer);
+        var ramp = new Gradient();
+        ramp.SetColor(0, team);
+        ramp.SetColor(1, team.Lerp(Colors.White, 0.55f));
+        foreach (var b in bursts)
+        {
+            b.ColorInitialRamp = ramp;
+            b.Restart();
+        }
+        ConfettiBursts = bursts.Count;
+    }
 
     public override void _Process(double delta)
     {

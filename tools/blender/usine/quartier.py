@@ -42,8 +42,8 @@ FX, FZ = 10.8, 5.6
 # Direction vers le soleil (repère Blender), la même que la lampe soleil ; Godot : Quartier.SunDirection = -celle-ci.
 SOLEIL = Vector((-0.903, -0.329, 0.276)).normalized()
 
-PAL.update(dict(court='#4f9e8a', abord='#4d5b72', ligne='#f4f1ea', orange='#f2612d', bleu='#2e86de',
-                beton='#dcc4b4', beton_f='#a39b8f', benne='#3fae5a', benne_f='#2f8a46', poteau='#2b3036',
+PAL.update(dict(court='#5c8f82', abord='#575a68', ligne='#f4f1ea', orange='#f2612d', bleu='#2e86de',
+                beton='#dcc4b4', beton_f='#a39b8f', benne='#557f62', benne_f='#44684f', poteau='#2b3036',
                 enduit='#e7c9a4', enduit2='#d9a987', brique2='#b8644a', ocre='#d89a4e', creme='#f1e3c8',
                 vitrine='#ffd59a', fenetre='#ffd9a0', fenetre_off='#4c5566', corniche='#efe2cf', metro='#e3e7ec',
                 vert='#4f8f45', vert_f='#3c7335', vert_c='#77ad4e', fleur='#ff6f91', jaune='#f4c430', rose='#ff5fa2',
@@ -195,7 +195,7 @@ def distributeur(b, team):
     """Tour : distributeur de canettes, faces vitrées des deux côtés longs (±x), grand SODA lumineux."""
     (x0, z0), (x1, z1), h = b['min'], b['max'], b['height']
     cx, cz, w, d = (x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0
-    col = terne('orange' if team == 'Orange' else 'bleu')
+    col = terne('orange' if team == 'Orange' else 'bleu', 0.45, 0.85)   # orange et bleu purs réservés aux robots
     # caisse crème, couleur d'équipe en bandeau seulement : le joueur de la même équipe ne s'y fond plus
     box((cx, h / 2, cz), (w, h, d), mat('#ece3cf', 0.35), bevel=0.05)
     box((cx, 0.15, cz), (w + 0.02, 0.26, d + 0.02), mat(col, 0.35), bevel=0.02)        # socle

@@ -240,9 +240,9 @@ public sealed class Tuning
         /// <summary>Liseré de contre-jour des robots (StandardMaterial3D.Rim, teinté par la couleur d'équipe).</summary>
         public float TeamRim = 0.8f;
         /// <summary>Force du liseré émissif (fresnel additif) des coques de robot, 0 pour l'enlever.</summary>
-        public float TeamFresnel = 0.6f;
+        public float TeamFresnel = 0.9f;
         /// <summary>Finesse du liseré émissif : plus grand, plus fin.</summary>
-        public float TeamFresnelPower = 3f;
+        public float TeamFresnelPower = 2f;
         /// <summary>Façades et fond cuits du Quartier : part de désaturation (le jeu passe devant le décor).</summary>
         public float DecorDesat = 0.25f;
         /// <summary>Façades et fond cuits du Quartier : part de mélange vers le mauve du crépuscule.</summary>
@@ -261,10 +261,12 @@ public sealed class Tuning
         public float CrowdRate = 1.8f;
         /// <summary>Durée de la liesse du public après un K.O., en secondes.</summary>
         public float CrowdCheerTime = 2.5f;
-        /// <summary>Multiplicateur de la hauteur des sauts du public au plus fort de la liesse (5 cm -> 18 cm).</summary>
-        public float CrowdCheerBoost = 3.6f;
+        /// <summary>Multiplicateur de la hauteur des sauts du public au plus fort de la liesse (5 cm -> 35 cm).</summary>
+        public float CrowdCheerBoost = 7f;
         /// <summary>Luminosité du public cuit (1 = telle que cuite) : il passe derrière les joueurs.</summary>
         public float CrowdDim = 0.85f;
+        /// <summary>Confettis lancés par le public à chaque K.O., par groupe de spectateurs (0 pour aucun).</summary>
+        public int CrowdConfetti = 40;
         public string BallRimColor = "#d8ff3a";
     }
 

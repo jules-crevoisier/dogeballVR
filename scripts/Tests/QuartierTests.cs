@@ -56,6 +56,7 @@ public sealed class QuartierCarteEtCanettes : IAreneTest
         {
             pub.Exult();
             t.Check(pub.Cheer >= 0.99f, "pas de liesse après un K.O.");
+            t.Check(pub.ConfettiBursts > 0 || Tuning.C.Feel.CrowdConfetti <= 0, "pas de confettis après un K.O.");
             yield return Tuning.C.Feel.CrowdCheerTime + 0.3f;
             t.Check(pub.Cheer == 0f, $"le public doit se calmer ({pub.Cheer})");
         }
