@@ -32,6 +32,10 @@ RAPIDE = 'rapide' in sys.argv
 R = random.Random(7)
 DEJAVU = '/usr/share/fonts/truetype/dejavu/'
 
+# Variante de commerce : la carte (usine/quartier.py) construit plusieurs façades de ce modèle en changeant VAR.
+VAR = dict(nom='BOULANGERIE', suffixe='', enduit=('#ecc493', '#e2b07f'), devanture='#1f5a57',
+           toile=('#c33b35', '#f4e7cf'), pain=('#c4741e', '#f6c260'), geant=True)
+
 # Pièces de la zone : chaque objet appartient à une pièce (exportée séparément, même atlas).
 PIECES = {}
 POIDS_TEXELS = dict(facade=1.0, sol=1.0, distributeur=1.9, papy=3.0, gamin=3.0)
@@ -188,7 +192,7 @@ def m_enduit(nb, v):
     coulures sous les appuis."""
     z = nb.xyz(v)['Z']
     t = nb.bruit(v, 0.6, 3.0)
-    base = nb.mix(nb.lisse(t, 0.35, 0.65), '#ecc493', '#e2b07f')
+    base = nb.mix(nb.lisse(t, 0.35, 0.65), *VAR['enduit'])
     grain = nb.bruit(v, 60.0, 2.0)
     base = nb.mix(nb.m('MULTIPLY', nb.m('SUBTRACT', grain, 0.5), 0.12), base, (1, 1, 1, 1), 'LINEAR_LIGHT')
     bc, bf = nb.brique(nb.etire(v, (1, 1, 1)), '#b8644a', '#9c4c38', '#d8b89a', 4.0, 0.25, 0.075, 0.012)
@@ -609,10 +613,10 @@ FENETRES = [
 
 def mats_facade():
     return dict(
-        enduit=M('enduit', '#e9c08e', var=0.0, ao=0.55, bord=0.18, sale=1.1, motif=m_enduit),
+        enduit=M('enduit' + VAR['suffixe'], VAR['enduit'][0], var=0.0, ao=0.55, bord=0.18, sale=1.1, motif=m_enduit),
         pierre=M('pierre', '#efe0c6', var=0.09, vs=3.0, ao=0.5, bord=0.3, sale=0.9),
-        devanture=M('devanture', '#1f5a57', var=0.0, ao=0.45, bord=0.32, sale=0.6,
-                    motif=m_bois_peint('#1f5a57')),
+        devanture=M('devanture' + VAR['suffixe'], VAR['devanture'], var=0.0, ao=0.45, bord=0.32, sale=0.6,
+                    motif=m_bois_peint(VAR['devanture'])),
         or_=M('or', '#f2c25c', var=0.05, ao=0.3, bord=0.6, grad=0.5),
         creme=M('creme_devanture', '#f1e4c6', var=0.04, ao=0.4, bord=0.25),
         volet=M('volet', '#5b8fb4', var=0.0, ao=0.5, bord=0.3, motif=m_bois_peint('#5b8fb4', '#cfc6b0')),
@@ -634,7 +638,7 @@ def mats_facade():
         interieur=M('interieur', '#a8927a', var=0.0, ao=0.6, bord=0.0, motif=m_carreaux, emit=0.22, ecol='#ffb870'),
         etagere=M('etagere', '#b9834f', var=0.0, ao=0.5, bord=0.3, motif=m_bois()),
         osier=M('osier', '#c08a4a', var=0.0, ao=0.6, bord=0.2, motif=m_bois('#d6a462', '#8f5a2a', 40.0, 'Z')),
-        pain=M('pain', '#d98a2a', var=0.0, ao=0.55, bord=0.45, motif=m_pain('#c4741e', '#f6c260')),
+        pain=M('pain' + VAR['suffixe'], VAR['pain'][0], var=0.0, ao=0.55, bord=0.45, motif=m_pain(*VAR['pain'])),
         pain_f=M('pain_fonce', '#9c5524', var=0.0, ao=0.55, bord=0.35, motif=m_pain('#8a4a1c', '#c47b34')),
         croissant=M('croissant', '#d98c32', var=0.0, ao=0.75, bord=0.45, motif=m_pain('#b8641e', '#f2b65a')),
         tarte=M('tarte', '#e04a4a', var=0.1, ao=0.4, bord=0.3),
@@ -900,7 +904,7 @@ def devanture(mt):
     moulure('corniche_dev', [(0.0, 3.62), (-0.24, 3.62), (-0.27, 3.66), (-0.31, 3.68), (-0.33, 3.74), (-0.36, 3.77),
                              (-0.36, 3.84), (0.0, 3.84)], -3.92, 3.12, cr)
     moulure('baguette_dev', [(0.0, 2.84), (-0.23, 2.84), (-0.25, 2.87), (-0.23, 2.9), (0.0, 2.9)], -3.86, 3.06, cr)
-    texte3d('enseigne', 'BOULANGERIE', (-0.42, -0.2, 3.25), 0.46,
+    texte3d('enseigne', VAR['nom'], (-0.42, -0.2, 3.25), 0.46 * min(1.0, 11.0 / max(len(VAR['nom']), 1)) ** 0.3,
             M('or_enseigne', '#ffd98a', var=0.0, ao=0.0, bord=0.3, emit=0.9, ecol='#ffcf70'), ext=0.03, bev=0.008, esp=1.06)
     # vitrine : châssis, petits bois, imposte
     cadre('vit_cad', vx0, vx1, vz0 + 0.04, vz1, 0.04, -0.09, -0.02, cr)
@@ -963,9 +967,10 @@ def devanture(mt):
         cylindre(f'tarte{q}', (x, 0.35, vz0 + 0.1), 0.13, 0.05, mt['pain'], seg=12)
         cylindre(f'tarte_f{q}', (x, 0.35, vz0 + 0.13), 0.11, 0.015, mt['tarte'], seg=12)
     # gros croissant sculpté, enseigne vedette sur la corniche de la devanture
-    croissant('croissant_geant', (-0.42, -0.2, 4.35), 1.5, mt['croissant'], rot=(math.radians(8), 0, 0))
-    cylindre('croissant_tige1', (-0.75, -0.2, 3.92), 0.025, 0.2, mt['fer'], seg=6)
-    cylindre('croissant_tige2', (-0.09, -0.2, 3.92), 0.025, 0.2, mt['fer'], seg=6)
+    if VAR['geant']:
+        croissant('croissant_geant', (-0.42, -0.2, 4.35), 1.5, mt['croissant'], rot=(math.radians(8), 0, 0))
+        cylindre('croissant_tige1', (-0.75, -0.2, 3.92), 0.025, 0.2, mt['fer'], seg=6)
+        cylindre('croissant_tige2', (-0.09, -0.2, 3.92), 0.025, 0.2, mt['fer'], seg=6)
 
 
 def store(mt):
@@ -973,7 +978,7 @@ def store(mt):
     x0, x1 = VITRINE[0] - 0.08, VITRINE[1] + 0.08
     zh, zb, prof = 2.82, 2.36, 1.25
     nbras = 4
-    toile = M('toile', '#c8423a', var=0.0, ao=0.45, bord=0.0, motif=m_rayures('#c33b35', '#f4e7cf', 0.25))
+    toile = M('toile' + VAR['suffixe'], VAR['toile'][0], var=0.0, ao=0.45, bord=0.0, motif=m_rayures(*VAR['toile'], 0.25))
 
     def f(u, v):
         x = x0 + (x1 - x0) * u
@@ -1179,7 +1184,7 @@ def accessoires(mt):
     cylindre('lant_pied', (lx, -0.34, lz - 0.12), 0.06, 0.06, mt['fer'], seg=8, r2=0.075)
 
 
-def facade():
+def facade(avec_trottoir=True, avec_ardoise=True):
     mt = mats_facade()
     trous = [VITRINE, PORTE] + [f[:4] for f in FENETRES]
     mur_perce('mur', -4.0, 4.0, 0.0, 9.62, trous, MUR_EP, mt['enduit'])
@@ -1188,9 +1193,11 @@ def facade():
     devanture(mt)
     store(mt)
     corniche_toit(mt)
-    ardoise(mt)
+    if avec_ardoise:
+        ardoise(mt)
     accessoires(mt)
-    trottoir(mt)
+    if avec_trottoir:
+        trottoir(mt)
     return mt
 
 

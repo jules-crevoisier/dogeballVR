@@ -17,7 +17,8 @@ Le jeu affiche ces textures sans calcul de lumière. Les collisions viennent du 
 import bpy, bmesh, sys, os, json, math, random, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from concept_sechoir import ROOT, PAL, srgb, mat, G, box, cyl, sphere, tube, texte, scene
-from mathutils import Vector
+from mathutils import Vector, Matrix
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'zone_test'))
 
 OUT = os.path.join(ROOT, 'assets', 'models', 'quartier')
 TEX = int(os.environ.get('TEX', '4096'))
@@ -424,7 +425,7 @@ def immeuble(x0, wd, ht, base, sz, col, k, mur=False, trottoir=True, vedette=Fal
             elif fy < 2 and R.random() < 0.12:
                 linge(x, y + 0.5, front - sz * 0.12)
     box((cxb, ht - 0.25, front - sz * 0.12), (wd - 0.15, 0.3, 0.25), mat('corniche', 0.8))
-    if not mur and k % 4 == 1 and etages >= 3:           # escalier de secours en zigzag
+    if False:                                           # escalier de secours retiré : vu d en bas, des plaques sombres flottantes
         ex = x0 + wd - 1.4
         for fy in range(etages):
             y = 4.6 + fy * 2.7 - 0.72
@@ -448,6 +449,57 @@ def immeuble(x0, wd, ht, base, sz, col, k, mur=False, trottoir=True, vedette=Fal
         rx = x0 + R.uniform(1.2, wd - 1.2)
         cyl((rx, ht + 1.0, base), 0.8, 1.4, mat('bois', 0.8), seg=14)
         cyl((rx, ht + 1.85, base), 0.85, 0.3, mat('noir', 0.7), r2=0.1, seg=14)
+
+
+# ---------------------------------------------------------------- façades modelées (méthode de la zone test)
+# Les immeubles face au terrain reprennent la façade de tools/blender/zone_test (modelée en code, matières peintes),
+# en quatre commerces. Ils sont cuits à part dans leur propre atlas (quartier_facades) : ce sont eux qu'on voit.
+
+FACADES_TEX = int(os.environ.get('FACADES_TEX', '4096'))
+FACADE_L = 8.3                                      # largeur d'une façade modelée (mur de 8 m + débords)
+COMMERCES = [
+    dict(nom='BOULANGERIE', suffixe='', enduit=('#ecc493', '#e2b07f'), devanture='#1f5a57',
+         toile=('#c33b35', '#f4e7cf'), pain=('#c4741e', '#f6c260'), geant=True, corps='#e9c08e'),
+    dict(nom='FROMAGERIE', suffixe='_fro', enduit=('#f3e2b0', '#e8d197'), devanture='#2a4f8a',
+         toile=('#2e6cc4', '#f4efe0'), pain=('#e8b830', '#fde38a'), geant=False, corps='#efdcaa'),
+    dict(nom='PÂTISSERIE', suffixe='_pat', enduit=('#f4d6d2', '#ecc3bf'), devanture='#b8405e',
+         toile=('#e0688a', '#fbeef0'), pain=('#c98a5a', '#f7d2a8'), geant=False, corps='#f0cdc8'),
+    dict(nom='ÉPICERIE', suffixe='_epi', enduit=('#cfe0d2', '#bcd2c2'), devanture='#7a2a33',
+         toile=('#3f8f4a', '#eef3e4'), pain=('#d9732a', '#f2b24a'), geant=False, corps='#c6dcca'),
+]
+
+
+NB_FACADES = [0]
+
+
+def facade_zone(x0, base, sz, k):
+    """Façade modelée de la zone test, posée face au terrain ; corps d'immeuble en boîte derrière."""
+    import zone_test as Z
+    c = COMMERCES[NB_FACADES[0] % len(COMMERCES)]
+    NB_FACADES[0] += 1
+    print(f"[quartier] façade modelée {c['nom']} x={x0:.1f} côté {sz}")
+    Z.VAR.update({cle: v for cle, v in c.items() if cle in Z.VAR})
+    avant = set(bpy.data.objects)
+    Z.facade(avec_trottoir=False, avec_ardoise=(k % 2 == 0))
+    neufs = [o for o in bpy.data.objects if o not in avant]
+    front = base - sz * 2.0
+    cx = x0 + FACADE_L / 2
+    # repère zone : mur dans le plan y=0, face vers -y, sol à z=0 ; repère Blender de la carte : y = -z de jeu
+    T = Matrix.Translation((cx + 0.4 * (1 if sz < 0 else -1), -front, 0.15))
+    if sz > 0:                                     # côté sud : la façade regarde +y
+        T = T @ Matrix.Rotation(math.pi, 4, 'Z')
+    for o in neufs:
+        o.matrix_world = T @ o.matrix_world
+        o['facade_zone'] = True
+        if o.type == 'MESH' and len(o.data.polygons) > 300:      # budget Quest : formes courbes allégées
+            md = o.modifiers.new('allege', 'DECIMATE')
+            md.ratio = 0.5
+            dg = bpy.context.evaluated_depsgraph_get()
+            me = bpy.data.meshes.new_from_object(o.evaluated_get(dg), preserve_all_data_layers=True, depsgraph=dg)
+            o.modifiers.clear()
+            o.data = me
+    corps = box((cx, 5.2, base + sz * 0.25), (FACADE_L - 0.1, 10.4, 3.5), mat(c['corps'], 0.9))
+    corps['facade_zone'] = True
 
 
 def fresque(x, y, front, sz, w, h):
@@ -692,6 +744,11 @@ def ville():
                 continue
             if sz < 0 and k == 4:            # immeuble bas à toit-terrasse
                 ht = 6.2
+            if abs(x + FACADE_L / 2) < 23 and not (sz > 0 and k in (5, 7, 8)) and not (sz < 0 and k == 4):
+                facade_zone(x, base, sz, k)                     # face au terrain : façade modelée
+                x += FACADE_L
+                k += 1
+                continue
             immeuble(x, wd, ht, base, sz, col, k, mur=(sz > 0 and k == 5), vedette=(abs(x + wd / 2) < 13))
             if sz < 0 and k == 4:
                 terrasse(x + wd / 2, ht, base, wd)
@@ -1279,7 +1336,7 @@ def cuire(o, taille, nom):
     bpy.context.view_layer.objects.active = o
     bpy.ops.object.mode_set(mode='EDIT')
     bpy.ops.mesh.select_all(action='SELECT')
-    bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=3.0 / taille, area_weight=0.0, scale_to_bounds=True)
+    bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=3.0 / taille, area_weight=0.0, scale_to_bounds=True)
     # empaquetage serré des îlots (le placement de smart_project laisse de grands trous)
     bpy.ops.uv.select_all(action='SELECT')
     bpy.ops.uv.pack_islands(rotate=True, rotate_method='ANY', scale=True, margin_method='FRACTION', margin=2.5 / taille, shape_method='AABB')
@@ -1292,6 +1349,8 @@ def cuire(o, taille, nom):
         nt.nodes.active = n
     sc = bpy.context.scene
     sc.cycles.samples = SPP
+    sc.cycles.sample_clamp_indirect = 0.6           # pas de lucioles (méthode de la zone test)
+    sc.cycles.sample_clamp_direct = 6.0
     rb = sc.render.bake
     rb.margin = 4
     rb.use_pass_direct = rb.use_pass_indirect = rb.use_pass_diffuse = rb.use_pass_transmission = rb.use_pass_emit = True
@@ -1343,21 +1402,27 @@ def ciel():
 def main():
     os.makedirs(OUT, exist_ok=True)
     construire()
+    import zone_test as Z
+    Z.figer_generees()                              # coordonnées générées par objet, avant jonction
     en_maillages()
     sc = bpy.context.scene
     maillages = [o for o in sc.objects if o.type == 'MESH' and len(o.data.polygons)]
-    pres = [o for o in maillages if proche(o)]
-    loin = [o for o in maillages if o not in pres]
+    modelees = [o for o in maillages if o.get('facade_zone')]
+    pres = [o for o in maillages if proche(o) and o not in modelees]
+    loin = [o for o in maillages if o not in pres and o not in modelees]
     adoucir(loin)
     terrain = joindre(pres, 'Terrain')
     fond = joindre(loin, 'Fond')
-    masquees([terrain, fond])
-    for o in (terrain, fond):
-        print(f'[quartier] {o.name} : {len(o.data.polygons)} faces')
+    facades = joindre(modelees, 'Facades')
+    masquees([terrain, fond])                       # pas les façades : objets de vitrine à moins de 25 cm du verre
+    for o in (terrain, fond, facades):
+        print(f'[quartier] {o.name} : {len(o.data.polygons)} faces, '
+              f'{sum(len(p.vertices) - 2 for p in o.data.polygons)} triangles')
     cuire(terrain, TEX, 'quartier_terrain')
     cuire(fond, FOND, 'quartier_fond')
+    cuire(facades, FACADES_TEX, 'quartier_facades')
     bpy.ops.object.select_all(action='DESELECT')
-    for o in (terrain, fond):
+    for o in (terrain, fond, facades):
         o.select_set(True)
     bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, 'quartier.glb'), use_selection=True, export_format='GLB',
                               export_image_format='JPEG', export_jpeg_quality=90, export_apply=True,
