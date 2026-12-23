@@ -244,7 +244,9 @@ public partial class ShowcaseDirector : Node
     void HideHumanBody()
     {
         var cam = GetViewport().GetCamera3D();
-        if (cam == null || Game.Human == null || cam == Tv?.Camera) return;
+        if (cam == null || cam == Tv?.Camera) return;
+        Scoreboard.HideFrom(cam);                   // le joueur a son bandeau de score : pas de second tableau
+        if (Game.Human == null) return;
         AvatarBody.HideOwnBodyFrom(cam);
     }
 }

@@ -155,6 +155,14 @@ public sealed class FxMontreEtTableau : IAreneTest
         t.Near(sb.Position.Y, 4f, 0.01f, "hauteur du tableau");
         t.Near(sb.Position.Z, -7f, 0.01f, "profondeur du tableau");
         t.Check(sb.TimeLabel.Text.Length > 0, "chrono du tableau vide");
+        // Un seul tableau au casque : le tableau physique est réservé à la TV, le joueur garde son bandeau.
+        t.Check(sb.TimeLabel.Layers == Scoreboard.TvOnlyLayer, "tableau physique hors de la couche TV");
+        var cam = new Camera3D(); Scoreboard.HideFrom(cam);
+        t.Check((cam.CullMask & Scoreboard.TvOnlyLayer) == 0 && (cam.CullMask & 1u) != 0, "caméra du joueur voit encore le tableau");
+        cam.Free();
+        // Coque des robots aux couleurs d'équipe : au moins la moitié de la teinte d'équipe sur le blanc.
+        var coque = AvatarBody.RobotMaterial(new StandardMaterial3D { ResourceName = "Porcelaine", AlbedoColor = Colors.White }, Team.Bleu);
+        t.Check(coque.AlbedoColor.R < 0.65f, $"coque bleue trop blanche ({coque.AlbedoColor})");
     }
 }
 

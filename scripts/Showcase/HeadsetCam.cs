@@ -24,6 +24,7 @@ public partial class HeadsetCam : Node3D
         Camera = new Camera3D { Name = "Casque", Fov = Tuning.C.Tv.HeadFov, Near = 0.05f, Far = 80f, Current = true };
         AddChild(Camera);
         AvatarBody.HideOwnBodyFrom(Camera);
+        Scoreboard.HideFrom(Camera);
     }
 
     /// <summary>Joueur à suivre : le joueur 0 s'il est en jeu, sinon un allié en jeu, sinon lui quand même.</summary>

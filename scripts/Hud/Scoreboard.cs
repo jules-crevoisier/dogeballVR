@@ -13,6 +13,13 @@ public partial class Scoreboard : Node3D
     public readonly Label3D[] Names = new Label3D[2];
     double next;
 
+    /// <summary>Couche de rendu 19 : le tableau physique n'est dessiné que pour la TV et la régie. Au casque et sur PC,
+    /// le joueur a déjà le bandeau de score en haut de la vue : deux tableaux superposés mangeaient le décor.</summary>
+    public const uint TvOnlyLayer = 1u << 18;
+
+    /// <summary>Retire le tableau physique de ce que dessine cette caméra (casque, vue casque simulée, caméra PC).</summary>
+    public static void HideFrom(Camera3D cam) => cam.CullMask &= ~TvOnlyLayer;
+
     /// <summary>« m:ss » à partir de secondes restantes (arrondi au supérieur, jamais négatif).</summary>
     public static string Clock(float seconds)
     {
@@ -45,6 +52,8 @@ public partial class Scoreboard : Node3D
         RoundLabel=ArenaUi.Text(this,"Manche 1",new(0,.361f,.02f),.24f,ArenaUi.Slate);
         TimeLabel=ArenaUi.Text(this,"2:00",new(0,-.177f,.02f),.584f,ArenaUi.Carbon,true);
         InfoLabel=ArenaUi.Text(this,"",new(0,-.838f,.02f),.197f,ArenaUi.Slate,true);
+        foreach (var n in FindChildren("*","VisualInstance3D",true,false))
+            ((VisualInstance3D)n).Layers=TvOnlyLayer;
     }
 
     public override void _Process(double delta)
