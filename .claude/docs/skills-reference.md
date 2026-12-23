@@ -138,6 +138,20 @@ Coordinate multiple agents on a single feature area:
 | `/team-live-ops` | live-ops-designer + economy-designer + community-manager + analytics-engineer |
 | `/team-qa` | qa-lead + qa-tester + gameplay-programmer + producer |
 
+## Third-party skills (dogeballVR)
+
+Copied from outside the kit; sources and licences in `.claude/third-party/README.md`.
+Each ends with a `## dogeballVR` section that adapts it to this project.
+
+| Command | Purpose |
+|---------|---------|
+| `/blender-environment-artist` | Modular environment kits in Blender: grid, kit pieces, composition (read `.claude/docs/blender-dogeballvr.md` first) |
+| `/blender-set-dressing` | Story clusters and prop density, keeping the VR play area clear |
+| `/blender-prop-artist` | Props and kitbash libraries readable at Quest distances |
+| `/blender-texture-workflow` | UV atlas, margins, texel density and texture memory for the baked decor |
+| `/blender-godot-export` | GLB export for Godot 4.3: collision suffixes, vertex colour, headless import check |
+| `/game-feel` | Juice by event tier (haptics, local hit-stop, tweens), adapted to VR comfort |
+
 ## Overlap with Claude Code's bundled skills
 
 Claude Code ships its own skills, and one name collides with CCGS's.

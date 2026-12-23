@@ -31,7 +31,8 @@ fichiers du kit restent en anglais.
 dogeballVR differs from the kit layout above: C# in `scripts/<Domain>/`
 (Core, Gameplay, Match, Arena, Safety, Vr, Fx, Hud, Audio, Bots, Showcase, Tests),
 scenes in `scenes/`, the map as JSON in `maps/`, tuning in `config/arene.json`,
-assets in `assets/`, Blender scripts in `tools/blender/`. Kit design docs go in `design/`,
+assets in `assets/`, Blender scripts in `tools/blender/` (read `.claude/docs/blender-dogeballvr.md`
+before modelling a map: bake pipeline, rules against the "AI look", Godot 4.3 import). Kit design docs go in `design/`,
 production tracking in `production/`, ADRs in `docs/architecture/`.
 
 ## Engine Version Reference
