@@ -262,7 +262,9 @@
     "TeamShellTint": 0.75,
     "TeamShellTintSecond": 0.85,
     "TeamInsertGlow": 0.4,
-    "BallLift": 0.35
+    "BallLift": 0.35,
+    "BallRim": 1.4,
+    "BallRimColor": "#d8ff3a"
   },
   "Gags": {
     "Enabled": true,

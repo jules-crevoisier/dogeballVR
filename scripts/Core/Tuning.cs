@@ -235,6 +235,9 @@ public sealed class Tuning
         /// <summary>Lisibilité des équipes : part de couleur d'équipe dans la coque blanche des robots (capitaine, second),
         /// lueur des inserts colorés, éclaircissement de la balle (0 = couleurs du modèle, 1 = presque blanc).</summary>
         public float TeamShellTint = 0.75f, TeamShellTintSecond = 0.85f, TeamInsertGlow = 0.4f, BallLift = 0.35f;
+        /// <summary>Liseré lumineux de la balle (force, puis couleur réservée : absente du décor et des équipes).</summary>
+        public float BallRim = 1.4f;
+        public string BallRimColor = "#d8ff3a";
     }
 
     /// <summary>Gags (lot Fx, purement visuels et sonores, aucune règle) : canards-trophées empilés sur la tête à chaque K.O.,
