@@ -239,6 +239,14 @@ public sealed class Tuning
         public float BallRim = 1.8f;
         /// <summary>Liseré de contre-jour des robots (StandardMaterial3D.Rim, teinté par la couleur d'équipe).</summary>
         public float TeamRim = 0.8f;
+        /// <summary>Force du liseré émissif (fresnel additif) des coques de robot, 0 pour l'enlever.</summary>
+        public float TeamFresnel = 0.6f;
+        /// <summary>Finesse du liseré émissif : plus grand, plus fin.</summary>
+        public float TeamFresnelPower = 3f;
+        /// <summary>Façades et fond cuits du Quartier : part de désaturation (le jeu passe devant le décor).</summary>
+        public float DecorDesat = 0.25f;
+        /// <summary>Façades et fond cuits du Quartier : part de mélange vers le mauve du crépuscule.</summary>
+        public float DecorMauve = 0.2f;
         /// <summary>Bleu de la coque des robots bleus : plus profond que le bleu d'équipe de l'interface.</summary>
         public string BlueShellColor = "#0a66e0";
         /// <summary>Part minimale de bleu dans la coque des robots bleus (la coque orange garde TeamShellTint).</summary>
@@ -246,15 +254,17 @@ public sealed class Tuning
         /// <summary>Lueur propre de la coque bleue : reste bleue dans l'ombre au lieu de virer au lavande.</summary>
         public float BlueShellGlow = 0.22f;
         /// <summary>Balancement du public cuit du Quartier, en mètres au sommet de la tête.</summary>
-        public float CrowdSway = 0.07f;
+        public float CrowdSway = 0.09f;
         /// <summary>Hauteur des petits sauts du public qui sautille, en mètres.</summary>
-        public float CrowdHop = 0.06f;
+        public float CrowdHop = 0.05f;
         /// <summary>Cadence du public, en radians par seconde.</summary>
         public float CrowdRate = 1.8f;
         /// <summary>Durée de la liesse du public après un K.O., en secondes.</summary>
         public float CrowdCheerTime = 2.5f;
-        /// <summary>Multiplicateur du mouvement du public au plus fort de la liesse.</summary>
-        public float CrowdCheerBoost = 2.5f;
+        /// <summary>Multiplicateur de la hauteur des sauts du public au plus fort de la liesse (5 cm -> 18 cm).</summary>
+        public float CrowdCheerBoost = 3.6f;
+        /// <summary>Luminosité du public cuit (1 = telle que cuite) : il passe derrière les joueurs.</summary>
+        public float CrowdDim = 0.85f;
         public string BallRimColor = "#d8ff3a";
     }
 

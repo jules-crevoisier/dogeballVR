@@ -210,6 +210,15 @@ public partial class AvatarBody : Node3D
             mat.RimEnabled=true;
             mat.Rim=feel.TeamRim;
             mat.RimTint=1f;
+            // Liseré émissif en deuxième passe (fresnel additif) : lisible sur un décor saturé, même dans l'ombre.
+            if (feel.TeamFresnel>0f)
+            {
+                var lisere=new ShaderMaterial { Shader=GD.Load<Shader>("res://shaders/lisere_equipe.gdshader") };
+                lisere.SetShaderParameter("couleur",shell);
+                lisere.SetShaderParameter("force",feel.TeamFresnel);
+                lisere.SetShaderParameter("puissance",feel.TeamFresnelPower);
+                mat.NextPass=lisere;
+            }
         }
         else if (name.Contains("Aluminium") || (baseColor.R>.60f && baseColor.B>.68f))
         {

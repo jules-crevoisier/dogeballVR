@@ -46,7 +46,7 @@ public sealed class QuartierCarteEtCanettes : IAreneTest
                 }
             }
             t.Check(draws <= 4, $"décor trop coûteux pour le Quest : {draws} appels de dessin");
-            t.Check(crowd == 1, $"le public doit bouger dans une seule matière du terrain ({crowd})");
+            t.Check(crowd >= 1 && crowd <= 3, $"décor cuit : de 1 à 3 matières à shader attendues ({crowd})");
         }
 
         // Le public exulte après un K.O. puis se calme.

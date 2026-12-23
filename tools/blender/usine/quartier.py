@@ -145,7 +145,8 @@ def sol():
         box((cx, 0.004, cz), (sx, 0.008, sz), mat('abord', 0.8))
     box((0, 0.01, 0), (15, 0.008, 8), mat('court', 0.75))
     for s, col in ((-1, 'orange'), (1, 'bleu')):
-        zc = terne(col if col == 'orange' else '#1f63d6', 0.35, 0.82)
+        # raquettes plus sombres que les robots : ardoise côté bleu, terre cuite assombrie côté orange (revue v29)
+        zc = terne('orange', 0.35, 0.70) if col == 'orange' else '#2e4a66'
         box((s * 6.15, 0.016, 0), (2.7, 0.008, 4.9), mat(zc, 0.75))
         anneau((s * 4.8, 0, 0), 1.8, 0.0, 0.0165, mat(zc, 0.75), seg=48,
                a0=(-math.pi / 2 if s < 0 else math.pi / 2), a1=(math.pi / 2 if s < 0 else 3 * math.pi / 2))
@@ -1459,7 +1460,7 @@ def patiner(objs):
                 src = rgb.outputs[0]
             geo = nt.nodes.new('ShaderNodeNewGeometry')
             fac = []
-            for (echelle, lo, hi) in ((0.7, 0.86, 1.05), (11.0, 0.94, 1.03)):
+            for (echelle, lo, hi) in ((0.6, 0.8, 1.08), (11.0, 0.94, 1.03)):
                 nz = nt.nodes.new('ShaderNodeTexNoise')
                 nz.inputs['Scale'].default_value = echelle
                 nz.inputs['Detail'].default_value = 3.0
@@ -1495,6 +1496,21 @@ def patiner(objs):
             nt.links.new(vert.outputs[0], mix.inputs['Factor'])
             nt.links.new(haut.outputs['Result'], mix.inputs['B'])
             fac.append(mix.outputs['Result'])
+            # volume des accessoires : chaque objet d'origine plus sombre en bas, plus clair en haut (attribut « gen »
+            # figé avant jonction), sur ses faces verticales
+            gen = nt.nodes.new('ShaderNodeAttribute')
+            gen.attribute_name = 'gen'
+            sepg = nt.nodes.new('ShaderNodeSeparateXYZ')
+            nt.links.new(gen.outputs['Vector'], sepg.inputs['Vector'])
+            deg = nt.nodes.new('ShaderNodeMapRange')
+            deg.inputs['To Min'].default_value, deg.inputs['To Max'].default_value = 0.75, 1.1
+            nt.links.new(sepg.outputs['Z'], deg.inputs['Value'])
+            mixg = nt.nodes.new('ShaderNodeMix')
+            mixg.data_type = 'FLOAT'
+            mixg.inputs['A'].default_value = 1.0
+            nt.links.new(vert.outputs[0], mixg.inputs['Factor'])
+            nt.links.new(deg.outputs['Result'], mixg.inputs['B'])
+            fac.append(mixg.outputs['Result'])
             out = src
             for f in fac:
                 mul = nt.nodes.new('ShaderNodeVectorMath')

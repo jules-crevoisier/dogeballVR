@@ -35,9 +35,12 @@ public static class Quartier
             for (int i = 0; i < m.Mesh.GetSurfaceCount(); i++)
             {
                 var src = m.Mesh.SurfaceGetMaterial(i) as BaseMaterial3D;
-                bool crowd = m.Mesh is ArrayMesh am && (am.SurfaceGetFormat(i) & Mesh.ArrayFormat.FormatTexUV2) != 0
-                             && src?.AlbedoTexture != null;
-                m.SetSurfaceOverrideMaterial(i, crowd ? Crowd.Material(src!.AlbedoTexture) : Baked(src, m.Name == "Grillage"));
+                bool fence = m.Name == "Grillage";
+                bool crowd = m.Mesh is ArrayMesh am && (am.SurfaceGetFormat(i) & Mesh.ArrayFormat.FormatTexUV2) != 0;
+                // le terrain (avec le public) reste franc ; façades et fond reculent un peu derrière le jeu
+                m.SetSurfaceOverrideMaterial(i, !fence && src?.AlbedoTexture != null
+                    ? Crowd.Material(src.AlbedoTexture, crowd ? 0f : Tuning.C.Feel.DecorDesat, crowd ? 0f : Tuning.C.Feel.DecorMauve)
+                    : Baked(src, fence));
             }
         }
         arena.AddChild(new SodaMachines { Name = "Distributeurs" });
@@ -229,14 +232,15 @@ public partial class SodaMachines : Node3D
 /// </summary>
 public partial class Crowd : Node
 {
-    static ShaderMaterial? shared;
+    static readonly List<ShaderMaterial> shared = new();
     float cheer;
 
     /// <summary>Liesse en cours, de 0 (calme) à 1 (juste après un K.O.) : tests.</summary>
     public float Cheer => cheer;
 
-    /// <summary>Matière du décor cuit dont les sommets du public bougent (réglages Feel.Crowd*).</summary>
-    public static ShaderMaterial Material(Texture2D baked)
+    /// <summary>Matière du décor cuit dont les sommets du public bougent (réglages Feel.Crowd*) ; desat et mauve font
+    /// reculer façades et fond derrière le jeu (Feel.DecorDesat, DecorMauve).</summary>
+    public static ShaderMaterial Material(Texture2D baked, float desat = 0f, float mauve = 0f)
     {
         var f = Tuning.C.Feel;
         var mat = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/decor_cuit.gdshader") };
@@ -245,8 +249,12 @@ public partial class Crowd : Node
         mat.SetShaderParameter("saut", f.CrowdHop);
         mat.SetShaderParameter("cadence", f.CrowdRate);
         mat.SetShaderParameter("liesse_gain", f.CrowdCheerBoost);
+        mat.SetShaderParameter("public_sombre", f.CrowdDim);
         mat.SetShaderParameter("liesse", 0f);
-        shared = mat;
+        mat.SetShaderParameter("recul_gris", desat);
+        mat.SetShaderParameter("recul_part", mauve);
+        shared.RemoveAll(x => !IsInstanceValid(x));
+        shared.Add(mat);
         return mat;
     }
 
@@ -263,7 +271,8 @@ public partial class Crowd : Node
         if (cheer <= 0f) return;
         float t = Mathf.Max(Tuning.C.Feel.CrowdCheerTime, 0.1f);
         cheer = Mathf.Max(0f, cheer - (float)delta / t);
-        shared?.SetShaderParameter("liesse", cheer * cheer * (3f - 2f * cheer));
+        float k = cheer * cheer * (3f - 2f * cheer);
+        foreach (var mat in shared) if (IsInstanceValid(mat)) mat.SetShaderParameter("liesse", k);
     }
 }
 
