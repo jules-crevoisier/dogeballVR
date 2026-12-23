@@ -986,6 +986,8 @@ def personne(c, sud, assis=False, pancarte=False):
     col = R.choice(['#e8d9a8', '#9fcfbf', '#e8b6c4', '#f4f1ea', '#e6b48e', '#a9c8e0', '#c98a84', '#8fa6c8'])
     bas = R.choice(['#5b6b8a', '#8a9bc0', 'marine', '#c9b28a'])
     peau = R.choice(['#f1c7a0', '#c98e62', '#8a5a3c', '#e0ac7e'])
+    # le public reste en retrait des joueurs : teintes un peu ternies et assombries
+    col, bas, peau = terne(col, 0.2, 0.85), terne(bas, 0.2, 0.85), terne(peau, 0.15, 0.88)
     global NUM_PERS
     NUM_PERS += 1
     gabarit = ['grand', 'rond', 'moyen', 'enfant', 'rond', 'grand', 'moyen'][NUM_PERS % 7]
@@ -993,7 +995,7 @@ def personne(c, sud, assis=False, pancarte=False):
     lb = 0.66 if gabarit == 'rond' else (0.34 if gabarit == 'grand' else 0.46)
     maillot = R.random() < 0.45               # maillot d'une équipe, numéro blanc
     if maillot:
-        col = terne(R.choice(['orange', 'bleu']), 0.4)
+        col = terne(R.choice(['orange', 'bleu']), 0.4, 0.85)
     f = -1 if sud else 1                       # côté du terrain
     if not assis:
         for dx in (-0.09, 0.09):
