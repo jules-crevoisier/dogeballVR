@@ -67,5 +67,5 @@ void fragment() {
     if (family==0) EMISSION+=surface*(.09+.18*charge);
     EMISSION+=surface*lift*.3;
     // Contour lumineux d'une couleur que rien d'autre ne porte : la balle se repère à 15 m sur tout fond.
-    EMISSION+=halo*halo_power*smoothstep(.2,.9,rim);
+    EMISSION+=halo*halo_power*smoothstep(.1,.85,rim);
 }
