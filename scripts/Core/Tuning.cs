@@ -239,6 +239,8 @@ public sealed class Tuning
         public float BallRim = 1.8f;
         /// <summary>Liseré de contre-jour des robots (StandardMaterial3D.Rim, teinté par la couleur d'équipe).</summary>
         public float TeamRim = 0.8f;
+        /// <summary>Bleu de la coque des robots bleus : plus profond que le bleu d'équipe de l'interface.</summary>
+        public string BlueShellColor = "#1450d8";
         public string BallRimColor = "#d8ff3a";
     }
 

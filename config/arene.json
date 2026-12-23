@@ -265,6 +265,7 @@
     "BallLift": 0.35,
     "BallRim": 1.8,
     "TeamRim": 0.8,
+    "BlueShellColor": "#1450d8",
     "BallRimColor": "#d8ff3a"
   },
   "Gags": {

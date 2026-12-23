@@ -192,7 +192,9 @@ public partial class AvatarBody : Node3D
         {
             // La coque porte la couleur d'équipe en grands aplats : on reconnaît le camp à 15 m.
             var feel=Tuning.C.Feel;
-            mat.AlbedoColor=baseColor.Lerp(stripe,second ? feel.TeamShellTintSecond : feel.TeamShellTint);
+            // Le bleu d'équipe est clair : la coque prend un bleu plus profond et saturé, sinon le robot se perd au fond.
+            var shell=team==Team.Bleu ? new Color(feel.BlueShellColor) : stripe;
+            mat.AlbedoColor=baseColor.Lerp(shell,second ? feel.TeamShellTintSecond : feel.TeamShellTint);
             mat.Metallic=Mathf.Min(mat.Metallic,.1f);
             // Liseré de contre-jour teinté par la coque : le robot se détache du fond, même loin et pâle.
             mat.RimEnabled=true;
