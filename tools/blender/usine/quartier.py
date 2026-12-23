@@ -37,7 +37,7 @@ def terne(c, k=0.3, v_=1.0):
     return '#%02x%02x%02x' % tuple(round((v + (y - v) * k) * v_) for v in (r, g, b))
 # Zone « proche » (repère de jeu) : ce qui est dedans va dans le maillage terrain (texture fine).
 PROCHE_X, PROCHE_Z, PROCHE_H = 11.6, 7.8, 6.0
-SOLEIL_INCLINAISON = 72.0                 # degrés depuis la verticale : 18° au-dessus de l'horizon (74 jusqu'à la v34)
+SOLEIL_INCLINAISON = 75.0                 # degrés depuis la verticale : 15° au-dessus de l'horizon (74 jusqu'à la v34)
 FLAQUE_W = float(os.environ.get('FLAQUE_W', '220'))   # lampes chaudes devant les vitrines (0 = aucune)
 # Grillage autour du terrain.
 FX, FZ = 10.8, 5.6
@@ -148,7 +148,7 @@ def sol():
     box((0, 0.01, 0), (15, 0.008, 8), mat('court', 0.75))
     for s, col in ((-1, 'orange'), (1, 'bleu')):
         # raquettes plus sombres que les robots : ardoise côté bleu, terre cuite assombrie côté orange (revue v29)
-        zc = terne('orange', 0.35, 0.70) if col == 'orange' else '#2e4a66'
+        zc = '#85484a' if col == 'orange' else '#2e4a66'      # brique rosée désaturée : l'orange franc reste aux robots
         box((s * 6.15, 0.016, 0), (2.7, 0.008, 4.9), mat(zc, 0.75))
         anneau((s * 4.8, 0, 0), 1.8, 0.0, 0.0165, mat(zc, 0.75), seg=48,
                a0=(-math.pi / 2 if s < 0 else math.pi / 2), a1=(math.pi / 2 if s < 0 else 3 * math.pi / 2))
@@ -1322,7 +1322,7 @@ def lumiere():
     monde()
     sun = bpy.data.lights.new('soleil', 'SUN')
     # soleil rasant pêche rosé : longues ombres ; Quartier.SunDirection suit cette direction
-    sun.energy = 9.5
+    sun.energy = 10.9
     sun.color = srgb('#ffb88a')[:3]
     sun.angle = math.radians(1.5)
     so = bpy.data.objects.new('soleil', sun)
@@ -1330,7 +1330,7 @@ def lumiere():
     so.rotation_euler = (math.radians(SOLEIL_INCLINAISON), 0, math.radians(-70))
     # ciel du crépuscule : les ombres virent au violet au lieu du gris bleu
     fill = bpy.data.lights.new('ciel', 'SUN')
-    fill.energy = 1.3
+    fill.energy = 1.05
     fill.color = (0.66, 0.56, 0.92)
     fo = bpy.data.objects.new('ciel', fill)
     sc.collection.objects.link(fo)
