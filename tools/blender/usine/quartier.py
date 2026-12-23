@@ -28,12 +28,13 @@ R = random.Random(22)
 POSE = random.Random(9)           # tirages des poses du public, à part : le reste de la carte ne bouge pas
 
 
-def terne(c, k=0.3):
-    """Couleur désaturée de k vers sa luminance : les accessoires d'équipe ne camouflent plus les joueurs."""
+def terne(c, k=0.3, v_=1.0):
+    """Couleur désaturée de k vers sa luminance (puis assombrie par v_) : les accessoires d'équipe ne camouflent plus
+    les joueurs."""
     h = PAL.get(c, c).lstrip('#')
     r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4))
     y = 0.3 * r + 0.59 * g + 0.11 * b
-    return '#%02x%02x%02x' % tuple(round(v + (y - v) * k) for v in (r, g, b))
+    return '#%02x%02x%02x' % tuple(round((v + (y - v) * k) * v_) for v in (r, g, b))
 # Zone « proche » (repère de jeu) : ce qui est dedans va dans le maillage terrain (texture fine).
 PROCHE_X, PROCHE_Z, PROCHE_H = 11.6, 7.8, 6.0
 # Grillage autour du terrain.
@@ -144,7 +145,7 @@ def sol():
         box((cx, 0.004, cz), (sx, 0.008, sz), mat('abord', 0.8))
     box((0, 0.01, 0), (15, 0.008, 8), mat('court', 0.75))
     for s, col in ((-1, 'orange'), (1, 'bleu')):
-        zc = terne(col if col == 'orange' else '#1f63d6')
+        zc = terne(col if col == 'orange' else '#1f63d6', 0.35, 0.82)
         box((s * 6.15, 0.016, 0), (2.7, 0.008, 4.9), mat(zc, 0.75))
         anneau((s * 4.8, 0, 0), 1.8, 0.0, 0.0165, mat(zc, 0.75), seg=48,
                a0=(-math.pi / 2 if s < 0 else math.pi / 2), a1=(math.pi / 2 if s < 0 else 3 * math.pi / 2))
@@ -194,7 +195,10 @@ def distributeur(b, team):
     (x0, z0), (x1, z1), h = b['min'], b['max'], b['height']
     cx, cz, w, d = (x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0
     col = terne('orange' if team == 'Orange' else 'bleu')
-    box((cx, h / 2, cz), (w, h, d), mat(col, 0.35), bevel=0.05)
+    # caisse crème, couleur d'équipe en bandeau seulement : le joueur de la même équipe ne s'y fond plus
+    box((cx, h / 2, cz), (w, h, d), mat('#ece3cf', 0.35), bevel=0.05)
+    box((cx, 0.15, cz), (w + 0.02, 0.26, d + 0.02), mat(col, 0.35), bevel=0.02)        # socle
+    box((cx, h - 0.03, cz), (w + 0.02, 0.1, d + 0.02), mat(col, 0.35), bevel=0.02)       # corniche
     box((cx, h + 0.02, cz), (w - 0.06, 0.04, d - 0.06), mat('jaune' if team == 'Orange' else 'menthe', 0.6))
     for sx, face in ((-1, 'ouest'), (1, 'est')):
         fx = cx + sx * (w / 2 + 0.006)
