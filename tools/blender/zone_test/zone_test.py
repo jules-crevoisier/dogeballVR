@@ -944,37 +944,41 @@ def devanture(mt):
     boite('niche_plafond', vx0, vx1, 0.0, yb, vz1 - 0.02, vz1 + 0.05, mt['interieur'])
     for k, z in enumerate((1.5, 2.05)):
         biseau(boite(f'etag{k}', vx0 + 0.1, vx1 - 0.1, yb - 0.38, yb, z - 0.04, z, mt['etagere']), 0.01)
-        for q, x in enumerate(np.linspace(vx0 + 0.35, vx1 - 0.35, 6)):
-            if (k + q) % 3 == 2:
-                continue
-            o = boule(f'boule{k}{q}', (x + R.uniform(-0.05, 0.05), yb - 0.2, z + 0.1), 0.2,
-                      mt['pain'] if (k + q) % 2 else mt['pain_f'], sc=(1.0, 0.95, 0.55), u=10, v=6, bosses=0.05, graine=q)
-    # paniers de baguettes debout, inclinées
-    for k, x in enumerate((vx0 + 0.45, vx1 - 0.55)):
-        cylindre(f'panier{k}', (x, 0.45, vz0 + 0.17), 0.2, 0.26, mt['osier'], seg=10, r2=0.24)
+    if VAR['embleme'] not in ('baguette', 'croissant'):
+        produits(VAR['embleme'], mt, vx0, vx1, vz0, yb)
+    else:
+        for k, z in enumerate((1.5, 2.05)):
+            for q, x in enumerate(np.linspace(vx0 + 0.35, vx1 - 0.35, 6)):
+                if (k + q) % 3 == 2:
+                    continue
+                o = boule(f'boule{k}{q}', (x + R.uniform(-0.05, 0.05), yb - 0.2, z + 0.1), 0.2,
+                          mt['pain'] if (k + q) % 2 else mt['pain_f'], sc=(1.0, 0.95, 0.55), u=10, v=6, bosses=0.05, graine=q)
+        # paniers de baguettes debout, inclinées
+        for k, x in enumerate((vx0 + 0.45, vx1 - 0.55)):
+            cylindre(f'panier{k}', (x, 0.45, vz0 + 0.17), 0.2, 0.26, mt['osier'], seg=10, r2=0.24)
+            for q in range(5):
+                a = q * 1.26 + k
+                dx, dy = 0.1 * math.cos(a), 0.08 * math.sin(a)
+                base = Vector((x + dx * 0.6, 0.45 + dy * 0.6, vz0 + 0.1))
+                tete = base + Vector((dx * 2.2, dy * 2.0, 0.75 + 0.05 * (q % 2)))
+                balayage(f'baguette{k}{q}', [base, base.lerp(tete, 0.5) + Vector((0, 0, 0.01)), tete],
+                         [0.02, 0.04, 0.042, 0.04, 0.015], mt['pain'], seg=6, n=8)
+        # plateau de croissants et tartes au premier plan
+        biseau(boite('plateau', vx0 + 1.0, vx0 + 2.4, 0.08, 0.6, vz0 + 0.04, vz0 + 0.07, mt['laiton']), 0.008)
         for q in range(5):
-            a = q * 1.26 + k
-            dx, dy = 0.1 * math.cos(a), 0.08 * math.sin(a)
-            base = Vector((x + dx * 0.6, 0.45 + dy * 0.6, vz0 + 0.1))
-            tete = base + Vector((dx * 2.2, dy * 2.0, 0.75 + 0.05 * (q % 2)))
-            balayage(f'baguette{k}{q}', [base, base.lerp(tete, 0.5) + Vector((0, 0, 0.01)), tete],
-                     [0.02, 0.04, 0.042, 0.04, 0.015], mt['pain'], seg=6, n=8)
-    # plateau de croissants et tartes au premier plan
-    biseau(boite('plateau', vx0 + 1.0, vx0 + 2.4, 0.08, 0.6, vz0 + 0.04, vz0 + 0.07, mt['laiton']), 0.008)
-    for q in range(5):
-        croissant(f'pcroiss{q}', (vx0 + 1.15 + q * 0.27, 0.22 + 0.16 * (q % 2), vz0 + 0.1), 0.17, mt['croissant'],
-                  rot=(math.pi / 2 - 0.25, 0, R.uniform(-0.6, 0.6)), seg=6, n=13, nb_rouleaux=5)
-    for q in range(3):
-        x = vx1 - 1.35 + q * 0.33
-        cylindre(f'tarte{q}', (x, 0.35, vz0 + 0.1), 0.13, 0.05, mt['pain'], seg=12)
-        cylindre(f'tarte_f{q}', (x, 0.35, vz0 + 0.13), 0.11, 0.015, mt['tarte'], seg=12)
+            croissant(f'pcroiss{q}', (vx0 + 1.15 + q * 0.27, 0.22 + 0.16 * (q % 2), vz0 + 0.1), 0.17, mt['croissant'],
+                      rot=(math.pi / 2 - 0.25, 0, R.uniform(-0.6, 0.6)), seg=6, n=13, nb_rouleaux=5)
+        for q in range(3):
+            x = vx1 - 1.35 + q * 0.33
+            cylindre(f'tarte{q}', (x, 0.35, vz0 + 0.1), 0.13, 0.05, mt['pain'], seg=12)
+            cylindre(f'tarte_f{q}', (x, 0.35, vz0 + 0.13), 0.11, 0.015, mt['tarte'], seg=12)
     # enseigne vedette en volume sur la corniche de la devanture : une forme par commerce, lisible de loin
     if VAR['geant']:
         avant = set(bpy.data.objects)
         embleme(VAR['embleme'], mt)
         bpy.context.view_layer.update()
-        pivot = Vector((-0.42, 0.0, 3.9))                  # agrandi depuis les consoles : lisible à 15 m
-        m = Matrix.Translation(pivot) @ Matrix.Scale(1.35, 4) @ Matrix.Translation(-pivot)
+        pivot = Vector((-0.42, 0.25, 3.75))                # agrandi et avancé : lisible à 15 m, au-dessus du store
+        m = Matrix.Translation(pivot) @ Matrix.Scale(1.6, 4) @ Matrix.Translation(-pivot)
         for o in set(bpy.data.objects) - avant:
             o.matrix_world = m @ o.matrix_world
     # vitrine allumée : lumière chaude qui sort sur le trottoir (cuite dans la carte)
@@ -985,6 +989,58 @@ def devanture(mt):
         bpy.context.scene.collection.objects.link(o)
         o.location = ((vx0 + vx1) / 2, -0.35, vz1 - 0.3)
         o.rotation_euler = (math.radians(-55), 0, 0)      # vers la rue et vers le sol
+
+
+
+def produits(nom, mt, vx0, vx1, vz0, yb):
+    """Vitrine propre au commerce (hors boulangerie) : de grosses formes simples qui se lisent à travers la vitre."""
+    if nom == 'meule':
+        fro = M('fromage' + VAR['suffixe'], '#f4c53c', var=0.0, ao=0.5, bord=0.35)
+        bleu = M('bleu_fro', '#e9e4cf', var=0.0, ao=0.5, bord=0.3)
+        for k, z in enumerate((1.5, 2.05)):
+            for q, x in enumerate(np.linspace(vx0 + 0.4, vx1 - 0.4, 5)):
+                for e in range(1 + (q + k) % 2):                         # piles de 1 ou 2 meules
+                    cylindre(f'pmeule{k}{q}{e}', (x, yb - 0.2, z + 0.07 + e * 0.13), 0.17, 0.12,
+                             fro if (q + k) % 3 else bleu, seg=14)
+        for q, x in enumerate((vx0 + 0.55, vx0 + 1.6, vx1 - 0.7)):        # grosses meules au premier plan
+            cylindre(f'gmeule{q}', (x, 0.4, vz0 + 0.14), 0.32, 0.2, fro, seg=18)
+            cylindre(f'gmeule_h{q}', (x + 0.05, 0.38, vz0 + 0.32), 0.22, 0.16, fro if q != 1 else bleu, seg=16)
+    elif nom == 'gateau':
+        rose = M('rose_gat', '#f07aa0', var=0.0, ao=0.5, bord=0.3)
+        creme = M('creme_gat', '#fff1e6', var=0.0, ao=0.5, bord=0.3)
+        choco = M('choco', '#6b3a22', var=0.0, ao=0.5, bord=0.3)
+        cerise = M('cerise', '#d1182e', var=0.0, ao=0.3, bord=0.5)
+        for k, z in enumerate((1.5, 2.05)):
+            for q, x in enumerate(np.linspace(vx0 + 0.4, vx1 - 0.4, 6)):
+                c = (rose, choco, creme)[(q + k) % 3]
+                cylindre(f'pgat{k}{q}', (x, yb - 0.2, z + 0.08), 0.13, 0.14, c, seg=12)
+                cylindre(f'pgat_n{k}{q}', (x, yb - 0.2, z + 0.16), 0.135, 0.03, creme if c is not creme else rose, seg=12)
+                boule(f'pgat_c{k}{q}', (x, yb - 0.2, z + 0.21), 0.035, cerise, u=6, v=4)
+        for q, x in enumerate((vx0 + 0.7, vx1 - 0.8)):                   # présentoirs à étages au premier plan
+            cylindre(f'pied{q}', (x, 0.4, vz0 + 0.25), 0.03, 0.5, mt['laiton'], seg=8)
+            for e, (zz, r) in enumerate(((0.06, 0.32), (0.3, 0.24), (0.52, 0.16))):
+                cylindre(f'plat{q}{e}', (x, 0.4, vz0 + zz), r, 0.02, mt['laiton'], seg=14)
+                for a in range(4 if e < 2 else 1):
+                    ang = a * math.pi / 2 + 0.4
+                    d = (r - 0.09) if e < 2 else 0.0
+                    cylindre(f'ptgat{q}{e}{a}', (x + d * math.cos(ang), 0.4 + d * math.sin(ang), vz0 + zz + 0.06),
+                             0.07, 0.09, (rose, choco, creme, rose)[a], seg=10)
+        boule('macaron_tas', (vx0 + 1.75, 0.35, vz0 + 0.12), 0.25, rose, sc=(1.4, 1.0, 0.45), u=12, v=6)
+    elif nom == 'cagette':
+        bois = M('cagette', '#d9b07a', var=0.0, ao=0.6, bord=0.3)
+        fruits = [M('orange_f', '#f28a1c', var=0.0, ao=0.5, bord=0.4), M('pomme_f', '#d62b2b', var=0.0, ao=0.5, bord=0.4),
+                  M('poire_f', '#9cc63a', var=0.0, ao=0.5, bord=0.4)]
+        for k, z in enumerate((1.5, 2.05)):
+            for q, x in enumerate(np.linspace(vx0 + 0.35, vx1 - 0.35, 8)):
+                for e in range(2):
+                    boule(f'pfr{k}{q}{e}', (x, yb - 0.12 - e * 0.16, z + 0.09 + 0.02 * e), 0.085,
+                          fruits[(q // 3 + k) % 3], u=7, v=5)
+        for q, x in enumerate(np.linspace(vx0 + 0.5, vx1 - 0.5, 3)):      # étal de cagettes inclinées
+            boite(f'etal{q}', x - 0.42, x + 0.42, 0.1, 0.7, vz0 + 0.02, vz0 + 0.14, bois)
+            for r_ in range(2):
+                for c_ in range(4):
+                    boule(f'etf{q}{r_}{c_}', (x - 0.3 + c_ * 0.2, 0.25 + r_ * 0.25, vz0 + 0.24 + 0.08 * r_), 0.1,
+                          fruits[q % 3], u=8, v=5)
 
 
 def embleme(nom, mt, c=(-0.42, -0.42, 4.0)):
