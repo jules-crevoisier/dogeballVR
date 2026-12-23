@@ -31,16 +31,33 @@ public sealed class QuartierCarteEtCanettes : IAreneTest
         t.Check(model != null, "décor du Quartier absent");
         if (model != null)
         {
-            int draws = 0;
+            int draws = 0, crowd = 0;
             foreach (MeshInstance3D m in model.FindChildren("*", "MeshInstance3D", true, false))
             {
                 if (m.Name == "ProtectionsService") continue;
                 draws += m.Mesh.GetSurfaceCount();
                 for (int i = 0; i < m.Mesh.GetSurfaceCount(); i++)
-                    t.Check(m.GetSurfaceOverrideMaterial(i) is StandardMaterial3D { ShadingMode: BaseMaterial3D.ShadingModeEnum.Unshaded },
+                {
+                    var mat = m.GetSurfaceOverrideMaterial(i);
+                    // le public bouge dans un shader non éclairé (render_mode unshaded), le reste en StandardMaterial3D
+                    if (mat is ShaderMaterial sm && sm.Shader.Code.Contains("unshaded") && sm.GetShaderParameter("cuite").Obj is Texture2D) crowd++;
+                    else t.Check(mat is StandardMaterial3D { ShadingMode: BaseMaterial3D.ShadingModeEnum.Unshaded },
                         "le décor cuit doit être non éclairé : " + m.Name);
+                }
             }
             t.Check(draws <= 4, $"décor trop coûteux pour le Quest : {draws} appels de dessin");
+            t.Check(crowd == 1, $"le public doit bouger dans une seule matière du terrain ({crowd})");
+        }
+
+        // Le public exulte après un K.O. puis se calme.
+        var pub = arena.GetNodeOrNull<Crowd>("Public");
+        t.Check(pub != null, "public animé absent");
+        if (pub != null)
+        {
+            pub.Exult();
+            t.Check(pub.Cheer >= 0.99f, "pas de liesse après un K.O.");
+            yield return Tuning.C.Feel.CrowdCheerTime + 0.3f;
+            t.Check(pub.Cheer == 0f, $"le public doit se calmer ({pub.Cheer})");
         }
 
         // Une balle rapide sur un distributeur : une canette sort ; trop tôt sur le même, rien ; balle lente, rien.

@@ -20,7 +20,7 @@ from concept_sechoir import ROOT, PAL, srgb, mat, G, box, cyl, sphere, tube, tex
 from mathutils import Vector, Matrix
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'zone_test'))
 
-OUT = os.path.join(ROOT, 'assets', 'models', 'quartier')
+OUT = os.environ.get('OUT', os.path.join(ROOT, 'assets', 'models', 'quartier'))
 TEX = int(os.environ.get('TEX', '4096'))
 FOND = int(os.environ.get('FOND', '2048'))
 SPP = int(os.environ.get('SPP', '24'))
@@ -951,21 +951,80 @@ def facades_est(sens=1, hmin=8.5, hmax=12.5, k=2, recul=0.0):
 
 
 def spectateurs():
-    """Public du quartier derrière le grillage et sur les gradins : silhouettes simples, une ou deux couleurs chacune."""
+    """Public du quartier derrière le grillage et sur les gradins : silhouettes simples, une ou deux couleurs chacune.
+    Chaque silhouette est marquée pour le balancement joué dans Godot (voir bouger())."""
     G_ = 1.35                                  # moins de monde, mais plus grand et plus lisible depuis le terrain
     groupes = [(-7.4, 6.9, 2), (3.6, 7.0, 2), (5.8, -7.0, 1)]
     for (gx, gz, n) in groupes:
         for i in range(n):
             c = (gx + i * 0.75 + R.uniform(-0.1, 0.1), 0.0, gz + R.uniform(-0.2, 0.2))
             a = POSE.uniform(-7, 7)
-            grossir(lambda c=c, gz=gz, i=i, a=a: pencher(lambda: personne(c, gz > 0, pancarte=(i == 1)), a, c), G_, c)
-    for (f, x, z) in ((chien, -5.6, 6.6), (mamie, -1.4, 6.9), (porte_enfant, 0.8, -7.0), (sur_chaise, 8.0, 6.9),
-                      (main_mousse, -4.6, 6.9), (megaphone, -8.6, -6.9)):
-        grossir(lambda f=f, x=x, z=z: f(x, z), G_, (x, 0.0, z))
+            bouger(lambda c=c, gz=gz, i=i, a=a: grossir(lambda: pencher(lambda: personne(c, gz > 0, pancarte=(i == 1)), a, c), G_, c),
+                   c, 1.8 * G_, 1 if i == 1 else 0)
+    for (f, x, z, h, sorte) in ((chien, -5.6, 6.6, 0.8, 0), (mamie, -1.4, 6.9, 1.7, 0), (porte_enfant, 0.8, -7.0, 2.7, 0),
+                                (sur_chaise, 8.0, 6.9, 1.5, 0), (main_mousse, -4.6, 6.9, 2.6, 1), (megaphone, -8.6, -6.9, 1.8, 1)):
+        bouger(lambda f=f, x=x, z=z: grossir(lambda: f(x, z), G_, (x, 0.0, z)), (x, 0.0, z), h * G_, sorte)
     for (x, k) in ((-4.6, 0), (-2.8, 1), (-0.8, 2)):
         c = (x, 0.37 + k * 0.4, -6.2 - k * 0.45)
         a = POSE.uniform(-6, 6)
-        grossir(lambda c=c, a=a: pencher(lambda: personne(c, False, assis=True), a, c), 1.2, c)
+        bouger(lambda c=c, a=a: grossir(lambda: pencher(lambda: personne(c, False, assis=True), a, c), 1.2, c), c, 1.4, 0)
+
+
+BAL = random.Random(31)                        # phases du balancement, à part : poses et couleurs ne bougent pas
+
+
+def bouger(faire, pied, haut, sorte):
+    """Construit une silhouette du public et la marque pour Godot : hauteur des pieds et taille (repère de jeu),
+    sorte (0 se balance, 1 sautille) et phase propre. marquer_public() en tire l'attribut « bal » des sommets."""
+    avant = set(bpy.context.scene.objects)
+    faire()
+    phase = BAL.random()
+    for o in set(bpy.context.scene.objects) - avant:
+        o['bal'] = (pied[1], haut, float(sorte), phase)
+
+
+def marquer_public():
+    """Après application des transformations : attribut « bal » par sommet = (hauteur relative 0 aux pieds -> 1 en
+    haut, sorte + phase). Les autres objets n'en ont pas : la jonction les remplit de zéros (rien ne bouge)."""
+    import numpy as np
+    n = 0
+    for o in bpy.context.scene.objects:
+        if o.type != 'MESH' or 'bal' not in o or not len(o.data.vertices):
+            continue
+        pied, haut, sorte, phase = o['bal']
+        co = np.empty(len(o.data.vertices) * 3, dtype=np.float32)
+        o.data.vertices.foreach_get('co', co)
+        w = np.clip((co.reshape(-1, 3)[:, 2] - pied) / haut, 0.0, 1.0)
+        v = np.empty((len(w), 2), dtype=np.float32)
+        v[:, 0] = w
+        v[:, 1] = sorte + 0.01 + phase * 0.98    # toujours > 0 : marque aussi les sommets des pieds
+        a = o.data.attributes.get('bal') or o.data.attributes.new('bal', 'FLOAT2', 'POINT')
+        a.data.foreach_set('vector', v.ravel())
+        n += 1
+    print(f'[quartier] public : {n} objets marqués pour le balancement')
+
+
+def uv_balance(o):
+    """Range l'attribut « bal » dans une 2e carte UV (UV2 de Godot), derrière la carte cuite qui reste la 1re."""
+    import numpy as np
+    me = o.data
+    a = me.attributes.get('bal')
+    if a is None:
+        return
+    garde = next(l.name for l in me.uv_layers if l.active_render)
+    for nom in [l.name for l in me.uv_layers if l.name != garde]:
+        me.uv_layers.remove(me.uv_layers[nom])
+    v = np.empty(len(me.vertices) * 2, dtype=np.float32)
+    a.data.foreach_get('vector', v)
+    v = v.reshape(-1, 2)
+    li = np.empty(len(me.loops), dtype=np.int32)
+    me.loops.foreach_get('vertex_index', li)
+    v[:, 1] = 1.0 - v[:, 1]                     # l'export glTF retourne V (v -> 1 - v) : Godot relit la valeur d'origine
+    uv = me.uv_layers.new(name='Balance')
+    uv.data.foreach_set('uv', v[li].ravel())
+    me.uv_layers.active = me.uv_layers[garde]
+    me.uv_layers[garde].active_render = True
+    print(f'[quartier] {o.name} : UV2 de balancement ({int((v[:, 1] < 1).sum())} sommets du public)')
 
 
 def boule(c, r, m, scale=(1, 1, 1), u=10, v=7):
@@ -1376,6 +1435,77 @@ def joindre(objs, nom):
     return o
 
 
+def patiner(objs):
+    """Casse l'aspect plastique avant cuisson : marbrure lente et grain fin sur la couleur, crasse dans les creux
+    (occlusion), pied des murs plus sale. Tout finit dans la texture cuite : rien de plus à afficher sur le Quest.
+    Les matières qui émettent (enseignes, fenêtres, néons) restent franches."""
+    vues = set()
+    for o in objs:
+        for slot in o.material_slots:
+            m = slot.material
+            if m is None or m.name in vues or not m.use_nodes:
+                continue
+            vues.add(m.name)
+            nt = m.node_tree
+            b = nt.nodes.get('Principled BSDF')
+            if b is None or b.inputs['Emission Strength'].default_value > 0 or b.inputs['Metallic'].default_value > 0.6:
+                continue
+            entree = b.inputs['Base Color']
+            if entree.is_linked:
+                src = entree.links[0].from_socket
+            else:
+                rgb = nt.nodes.new('ShaderNodeRGB')
+                rgb.outputs[0].default_value = entree.default_value
+                src = rgb.outputs[0]
+            geo = nt.nodes.new('ShaderNodeNewGeometry')
+            fac = []
+            for (echelle, lo, hi) in ((0.7, 0.86, 1.05), (11.0, 0.94, 1.03)):
+                nz = nt.nodes.new('ShaderNodeTexNoise')
+                nz.inputs['Scale'].default_value = echelle
+                nz.inputs['Detail'].default_value = 3.0
+                nt.links.new(geo.outputs['Position'], nz.inputs['Vector'])
+                mr = nt.nodes.new('ShaderNodeMapRange')
+                mr.inputs['From Min'].default_value, mr.inputs['From Max'].default_value = 0.3, 0.7
+                mr.inputs['To Min'].default_value, mr.inputs['To Max'].default_value = lo, hi
+                nt.links.new(nz.outputs['Fac'], mr.inputs['Value'])
+                fac.append(mr.outputs['Result'])
+            ao = nt.nodes.new('ShaderNodeAmbientOcclusion')
+            ao.samples = 6
+            ao.inputs['Distance'].default_value = 0.35
+            mr = nt.nodes.new('ShaderNodeMapRange')
+            mr.inputs['To Min'].default_value = 0.72
+            nt.links.new(ao.outputs['AO'], mr.inputs['Value'])
+            fac.append(mr.outputs['Result'])
+            # pied des murs : 45 premiers cm plus sales, seulement sur les faces verticales
+            sep = nt.nodes.new('ShaderNodeSeparateXYZ')
+            nt.links.new(geo.outputs['Position'], sep.inputs['Vector'])
+            haut = nt.nodes.new('ShaderNodeMapRange')
+            haut.inputs['From Max'].default_value = 0.45
+            haut.inputs['To Min'].default_value = 0.84
+            nt.links.new(sep.outputs['Z'], haut.inputs['Value'])
+            sepn = nt.nodes.new('ShaderNodeSeparateXYZ')
+            nt.links.new(geo.outputs['Normal'], sepn.inputs['Vector'])
+            vert = nt.nodes.new('ShaderNodeMath')
+            vert.operation = 'LESS_THAN'
+            vert.inputs[1].default_value = 0.5
+            nt.links.new(sepn.outputs['Z'], vert.inputs[0])
+            mix = nt.nodes.new('ShaderNodeMix')
+            mix.data_type = 'FLOAT'
+            mix.inputs['A'].default_value = 1.0
+            nt.links.new(vert.outputs[0], mix.inputs['Factor'])
+            nt.links.new(haut.outputs['Result'], mix.inputs['B'])
+            fac.append(mix.outputs['Result'])
+            out = src
+            for f in fac:
+                mul = nt.nodes.new('ShaderNodeVectorMath')
+                mul.operation = 'MULTIPLY'
+                nt.links.new(out, mul.inputs[0])
+                nt.links.new(f, mul.inputs[1])
+                out = mul.outputs['Vector']
+            nt.links.new(out, entree)
+    print(f'[quartier] patine : {len(vues)} matières vues')
+
+
 def cuire(o, taille, nom):
     """UV automatiques, cuisson de la lumière diffuse + émission dans une image, puis une seule matière qui l'affiche."""
     bpy.ops.object.select_all(action='DESELECT')
@@ -1452,6 +1582,7 @@ def main():
     import zone_test as Z
     Z.figer_generees()                              # coordonnées générées par objet, avant jonction
     en_maillages()
+    marquer_public()                                # après application des transformations : sommets en repère monde
     sc = bpy.context.scene
     maillages = [o for o in sc.objects if o.type == 'MESH' and len(o.data.polygons)]
     modelees = [o for o in maillages if o.get('facade_zone')]
@@ -1465,7 +1596,9 @@ def main():
     for o in (terrain, fond, facades):
         print(f'[quartier] {o.name} : {len(o.data.polygons)} faces, '
               f'{sum(len(p.vertices) - 2 for p in o.data.polygons)} triangles')
+    patiner([terrain, fond])                        # pas les façades modelées : elles ont déjà leur patine
     cuire(terrain, TEX, 'quartier_terrain')
+    uv_balance(terrain)
     cuire(fond, FOND, 'quartier_fond')
     cuire(facades, FACADES_TEX, 'quartier_facades')
     bpy.ops.object.select_all(action='DESELECT')

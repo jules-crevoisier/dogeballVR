@@ -33,9 +33,15 @@ public static class Quartier
             m.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
             if (m.Name == "ProtectionsService") continue;
             for (int i = 0; i < m.Mesh.GetSurfaceCount(); i++)
-                m.SetSurfaceOverrideMaterial(i, Baked(m.Mesh.SurfaceGetMaterial(i) as BaseMaterial3D, m.Name == "Grillage"));
+            {
+                var src = m.Mesh.SurfaceGetMaterial(i) as BaseMaterial3D;
+                bool crowd = m.Mesh is ArrayMesh am && (am.SurfaceGetFormat(i) & Mesh.ArrayFormat.FormatTexUV2) != 0
+                             && src?.AlbedoTexture != null;
+                m.SetSurfaceOverrideMaterial(i, crowd ? Crowd.Material(src!.AlbedoTexture) : Baked(src, m.Name == "Grillage"));
+            }
         }
         arena.AddChild(new SodaMachines { Name = "Distributeurs" });
+        arena.AddChild(new Crowd { Name = "Public" });
     }
 
     /// <summary>Matière non éclairée qui affiche la texture cuite (ou le voile gris translucide du grillage).</summary>
@@ -216,3 +222,48 @@ public partial class SodaMachines : Node3D
         }
     }
 }
+
+/// <summary>
+/// Public cuit du Quartier : il se balance et sautille dans le shader du décor (UV2 posés par quartier.py),
+/// et exulte quelques secondes à chaque K.O. Une seule matière partagée, un paramètre mis à jour par image.
+/// </summary>
+public partial class Crowd : Node
+{
+    static ShaderMaterial? shared;
+    float cheer;
+
+    /// <summary>Liesse en cours, de 0 (calme) à 1 (juste après un K.O.) : tests.</summary>
+    public float Cheer => cheer;
+
+    /// <summary>Matière du décor cuit dont les sommets du public bougent (réglages Feel.Crowd*).</summary>
+    public static ShaderMaterial Material(Texture2D baked)
+    {
+        var f = Tuning.C.Feel;
+        var mat = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/decor_cuit.gdshader") };
+        mat.SetShaderParameter("cuite", baked);
+        mat.SetShaderParameter("balancement", f.CrowdSway);
+        mat.SetShaderParameter("saut", f.CrowdHop);
+        mat.SetShaderParameter("cadence", f.CrowdRate);
+        mat.SetShaderParameter("liesse_gain", f.CrowdCheerBoost);
+        mat.SetShaderParameter("liesse", 0f);
+        shared = mat;
+        return mat;
+    }
+
+    public override void _EnterTree() => GameEvents.KnockedOut += OnKnockedOut;
+    public override void _ExitTree() => GameEvents.KnockedOut -= OnKnockedOut;
+
+    void OnKnockedOut(Player victim, Player? by) => Exult();
+
+    /// <summary>Lance la liesse du public (appelé à chaque K.O.).</summary>
+    public void Exult() => cheer = 1f;
+
+    public override void _Process(double delta)
+    {
+        if (cheer <= 0f) return;
+        float t = Mathf.Max(Tuning.C.Feel.CrowdCheerTime, 0.1f);
+        cheer = Mathf.Max(0f, cheer - (float)delta / t);
+        shared?.SetShaderParameter("liesse", cheer * cheer * (3f - 2f * cheer));
+    }
+}
+
