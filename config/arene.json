@@ -258,7 +258,11 @@
     "ImpactStarSize": 0.9,
     "KoGhostSeconds": 1.0,
     "StunStarScale": 0.12,
-    "ConfettiCount": 48
+    "ConfettiCount": 48,
+    "TeamShellTint": 0.75,
+    "TeamShellTintSecond": 0.85,
+    "TeamInsertGlow": 0.4,
+    "BallLift": 0.35
   },
   "Gags": {
     "Enabled": true,

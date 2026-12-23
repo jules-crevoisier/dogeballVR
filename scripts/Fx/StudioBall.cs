@@ -41,6 +41,7 @@ internal partial class StudioBall : MeshInstance3D
             var mat=new ShaderMaterial { Shader=shader };
             mat.SetShaderParameter("family",(int)id);
             mat.SetShaderParameter("paint",src.AlbedoColor);
+            mat.SetShaderParameter("lift",Tuning.C.Feel.BallLift);
             mat.SetShaderParameter("finish",new Vector3(src.Metallic,src.Roughness,src.NormalEnabled ? src.NormalScale : 0f));
             if (src.AlbedoTexture!=null) mat.SetShaderParameter("rubber",src.AlbedoTexture);
             if (src.NormalTexture!=null) mat.SetShaderParameter("grain",src.NormalTexture);

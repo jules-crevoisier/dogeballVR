@@ -232,6 +232,9 @@ public sealed class Tuning
         /// <summary>Éclat d'impact : durée de l'anneau (s) et taille de l'étoile (m). Confettis du KO (< 64), durée du fantôme (s), échelle des étoiles d'étourdi.</summary>
         public float ImpactRingSeconds = 0.25f, ImpactStarSize = 0.9f, KoGhostSeconds = 1f, StunStarScale = 0.12f;
         public int ConfettiCount = 48;
+        /// <summary>Lisibilité des équipes : part de couleur d'équipe dans la coque blanche des robots (capitaine, second),
+        /// lueur des inserts colorés, éclaircissement de la balle (0 = couleurs du modèle, 1 = presque blanc).</summary>
+        public float TeamShellTint = 0.75f, TeamShellTintSecond = 0.85f, TeamInsertGlow = 0.4f, BallLift = 0.35f;
     }
 
     /// <summary>Gags (lot Fx, purement visuels et sonores, aucune règle) : canards-trophées empilés sur la tête à chaque K.O.,

@@ -186,11 +186,14 @@ public partial class AvatarBody : Node3D
             mat.AlbedoColor=stripe;
             mat.EmissionEnabled=true;
             mat.Emission=stripe;
-            mat.EmissionEnergyMultiplier=.24f;
+            mat.EmissionEnergyMultiplier=Tuning.C.Feel.TeamInsertGlow;
         }
         else if (name.Contains("Porcelaine") || (baseColor.R>.84f && baseColor.B>.78f))
         {
-            mat.AlbedoColor=baseColor.Lerp(stripe,second ? .23f : .07f);
+            // La coque porte la couleur d'équipe en grands aplats : on reconnaît le camp à 15 m.
+            var feel=Tuning.C.Feel;
+            mat.AlbedoColor=baseColor.Lerp(stripe,second ? feel.TeamShellTintSecond : feel.TeamShellTint);
+            mat.Metallic=Mathf.Min(mat.Metallic,.1f);
         }
         else if (name.Contains("Aluminium") || (baseColor.R>.60f && baseColor.B>.68f))
         {
