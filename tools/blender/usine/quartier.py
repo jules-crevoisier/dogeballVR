@@ -37,6 +37,8 @@ def terne(c, k=0.3, v_=1.0):
     return '#%02x%02x%02x' % tuple(round((v + (y - v) * k) * v_) for v in (r, g, b))
 # Zone « proche » (repère de jeu) : ce qui est dedans va dans le maillage terrain (texture fine).
 PROCHE_X, PROCHE_Z, PROCHE_H = 11.6, 7.8, 6.0
+SOLEIL_INCLINAISON = 72.0                 # degrés depuis la verticale : 18° au-dessus de l'horizon (74 jusqu'à la v34)
+FLAQUE_W = float(os.environ.get('FLAQUE_W', '220'))   # lampes chaudes devant les vitrines (0 = aucune)
 # Grillage autour du terrain.
 FX, FZ = 10.8, 5.6
 # Direction vers le soleil (repère Blender), la même que la lampe soleil ; Godot : Quartier.SunDirection = -celle-ci.
@@ -521,6 +523,16 @@ def facade_zone(x0, base, sz, k):
             o.data = me
     corps = box((cx, 5.2, base + sz * 0.25), (FACADE_L - 0.1, 10.4, 3.5), mat(c['corps'], 0.9))
     corps['facade_zone'] = True
+    if FLAQUE_W > 0:                               # flaque de lumière chaude sur le trottoir, devant la vitrine
+        lp = bpy.data.lights.new('flaque', 'AREA')
+        lp.shape = 'RECTANGLE'
+        lp.size, lp.size_y = FACADE_L * 0.7, 1.6
+        lp.energy = FLAQUE_W
+        lp.color = (1.0, 0.7, 0.4)
+        lo = bpy.data.objects.new('flaque', lp)
+        bpy.context.scene.collection.objects.link(lo)
+        devant = front - (1.0 if front > 0 else -1.0) * 1.3
+        lo.location = G(cx, 2.7, devant)           # lampe tournée vers le sol (axe -Z par défaut)
 
 
 def fresque(x, y, front, sz, w, h):
@@ -1309,15 +1321,17 @@ def lumiere():
     sc = bpy.context.scene
     monde()
     sun = bpy.data.lights.new('soleil', 'SUN')
-    sun.energy = 7.8
-    sun.color = (1.0, 0.6, 0.32)
-    sun.angle = math.radians(2.0)
+    # soleil rasant pêche rosé : longues ombres ; Quartier.SunDirection suit cette direction
+    sun.energy = 9.5
+    sun.color = srgb('#ffb88a')[:3]
+    sun.angle = math.radians(1.5)
     so = bpy.data.objects.new('soleil', sun)
     sc.collection.objects.link(so)
-    so.rotation_euler = (math.radians(74), 0, math.radians(-70))
+    so.rotation_euler = (math.radians(SOLEIL_INCLINAISON), 0, math.radians(-70))
+    # ciel du crépuscule : les ombres virent au violet au lieu du gris bleu
     fill = bpy.data.lights.new('ciel', 'SUN')
-    fill.energy = 1.8
-    fill.color = (0.78, 0.84, 1.0)
+    fill.energy = 1.3
+    fill.color = (0.66, 0.56, 0.92)
     fo = bpy.data.objects.new('ciel', fill)
     sc.collection.objects.link(fo)
     fo.rotation_euler = (math.radians(25), 0, math.radians(120))
@@ -1613,7 +1627,13 @@ def main():
         print(f'[quartier] {o.name} : {len(o.data.polygons)} faces, '
               f'{sum(len(p.vertices) - 2 for p in o.data.polygons)} triangles')
     patiner([terrain, fond])                        # pas les façades modelées : elles ont déjà leur patine
+    # le terrain cuit au soleil : les immeubles côté couchant (fond, façades) n'y portent pas d'ombre, sinon le soleil
+    # rasant noie tout le terrain ; grillage, couverts et public y gardent leurs longues ombres
+    for o in (fond, facades):
+        o.visible_shadow = False
     cuire(terrain, TEX, 'quartier_terrain')
+    for o in (fond, facades):
+        o.visible_shadow = True
     uv_balance(terrain)
     cuire(fond, FOND, 'quartier_fond')
     cuire(facades, FACADES_TEX, 'quartier_facades')

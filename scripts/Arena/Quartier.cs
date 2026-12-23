@@ -19,7 +19,7 @@ public static class Quartier
     public static bool Active => Arena.Current?.Layout.Name == MapName;
 
     /// <summary>Direction de la lumière du soleil couchant (repère de jeu), la même que dans le rendu Blender.</summary>
-    public static readonly Vector3 SunDirection = new Vector3(0.903f, -0.276f, -0.329f).Normalized();
+    public static readonly Vector3 SunDirection = new Vector3(0.894f, -0.309f, -0.325f).Normalized();
 
     /// <summary>Pose le décor cuit, les tables de service et les distributeurs qui crachent des canettes.</summary>
     public static void Build(Arena arena)
