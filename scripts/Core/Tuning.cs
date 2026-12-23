@@ -237,6 +237,8 @@ public sealed class Tuning
         public float TeamShellTint = 0.75f, TeamShellTintSecond = 0.85f, TeamInsertGlow = 0.4f, BallLift = 0.35f;
         /// <summary>Liseré lumineux de la balle (force, puis couleur réservée : absente du décor et des équipes).</summary>
         public float BallRim = 1.8f;
+        /// <summary>Liseré de contre-jour des robots (StandardMaterial3D.Rim, teinté par la couleur d'équipe).</summary>
+        public float TeamRim = 0.8f;
         public string BallRimColor = "#d8ff3a";
     }
 

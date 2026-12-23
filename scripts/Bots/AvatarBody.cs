@@ -194,6 +194,10 @@ public partial class AvatarBody : Node3D
             var feel=Tuning.C.Feel;
             mat.AlbedoColor=baseColor.Lerp(stripe,second ? feel.TeamShellTintSecond : feel.TeamShellTint);
             mat.Metallic=Mathf.Min(mat.Metallic,.1f);
+            // Liseré de contre-jour teinté par la coque : le robot se détache du fond, même loin et pâle.
+            mat.RimEnabled=true;
+            mat.Rim=feel.TeamRim;
+            mat.RimTint=1f;
         }
         else if (name.Contains("Aluminium") || (baseColor.R>.60f && baseColor.B>.68f))
         {
