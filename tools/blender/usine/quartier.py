@@ -366,7 +366,8 @@ def arbres():
 
 # ---------------------------------------------------------------- ville (fond)
 
-ENSEIGNES = ['PIZZA', 'LAVERIE', 'TABAC', 'SNEAKERS', 'KEBAB', 'BOULANGERIE', 'FLEURS', 'CAFÉ']
+# 'BRASSERIE' remplace l'ancienne boulangerie peinte : les vraies boulangeries sont les façades modelées
+ENSEIGNES = ['PIZZA', 'LAVERIE', 'TABAC', 'SNEAKERS', 'KEBAB', 'BRASSERIE', 'FLEURS', 'CAFÉ']
 AUVENTS = [('#e8412c', '#f2a08f'), ('#2e86de', '#9cc6f0'), ('#3fae5a', '#a8dcb4'), ('#f4c430', '#f8e3a0'), ('#7b4fd6', '#c4b0f0')]
 
 
@@ -459,13 +460,17 @@ FACADES_TEX = int(os.environ.get('FACADES_TEX', '4096'))
 FACADE_L = 8.3                                      # largeur d'une façade modelée (mur de 8 m + débords)
 COMMERCES = [
     dict(nom='BOULANGERIE', suffixe='', enduit=('#ecc493', '#e2b07f'), devanture='#1f5a57',
-         toile=('#c33b35', '#f4e7cf'), pain=('#c4741e', '#f6c260'), geant=True, corps='#e9c08e'),
+         toile=('#c33b35', '#f4e7cf'), pain=('#c4741e', '#f6c260'), geant=True,
+         embleme='baguette', lumiere=45.0, corps='#e9c08e'),
     dict(nom='FROMAGERIE', suffixe='_fro', enduit=('#f3e2b0', '#e8d197'), devanture='#2a4f8a',
-         toile=('#2e6cc4', '#f4efe0'), pain=('#e8b830', '#fde38a'), geant=False, corps='#efdcaa'),
+         toile=('#2e6cc4', '#f4efe0'), pain=('#e8b830', '#fde38a'), geant=True,
+         embleme='meule', lumiere=45.0, corps='#efdcaa'),
     dict(nom='PÂTISSERIE', suffixe='_pat', enduit=('#f4d6d2', '#ecc3bf'), devanture='#b8405e',
-         toile=('#e0688a', '#fbeef0'), pain=('#c98a5a', '#f7d2a8'), geant=False, corps='#f0cdc8'),
+         toile=('#e0688a', '#fbeef0'), pain=('#c98a5a', '#f7d2a8'), geant=True,
+         embleme='gateau', lumiere=45.0, corps='#f0cdc8'),
     dict(nom='ÉPICERIE', suffixe='_epi', enduit=('#cfe0d2', '#bcd2c2'), devanture='#7a2a33',
-         toile=('#3f8f4a', '#eef3e4'), pain=('#d9732a', '#f2b24a'), geant=False, corps='#c6dcca'),
+         toile=('#3f8f4a', '#eef3e4'), pain=('#d9732a', '#f2b24a'), geant=True,
+         embleme='cagette', lumiere=45.0, corps='#c6dcca'),
 ]
 
 
@@ -482,6 +487,7 @@ def facade_zone(x0, base, sz, k):
     avant = set(bpy.data.objects)
     Z.facade(avec_trottoir=False, avec_ardoise=(k % 2 == 0))
     neufs = [o for o in bpy.data.objects if o not in avant]
+    bpy.context.view_layer.update()                # matrix_world à jour (pièces placées par location)
     front = base - sz * 2.0
     cx = x0 + FACADE_L / 2
     # repère zone : mur dans le plan y=0, face vers -y, sol à z=0 ; repère Blender de la carte : y = -z de jeu
@@ -564,7 +570,7 @@ def vitrine_de(nom, cxb, front, sz, vw):
     else:
         for j in range(2):
             box((cxb - 0.4, 0.8 + j * 0.6, zf), (vw - 2.2, 0.05, 0.02), mat('#7a5a3e', 0.7))
-        c = {'PIZZA': 'rouge', 'TABAC': 'rouge', 'SNEAKERS': 'blanc', 'KEBAB': 'ocre', 'CAFÉ': 'bois'}.get(nom, 'jaune')
+        c = {'PIZZA': 'rouge', 'TABAC': 'rouge', 'SNEAKERS': 'blanc', 'KEBAB': 'ocre', 'CAFÉ': 'bois', 'BRASSERIE': 'bois'}.get(nom, 'jaune')
         box((cxb - 0.4, 1.15, zf - sz * 0.01), (vw - 2.4, 0.6, 0.02), mat(c, 0.8))
 
 
@@ -644,7 +650,7 @@ def objet_enseigne(nom, x, front, sz):
         box((x, y + 0.32, z), (1.05, 0.12, 0.08), mat('#c98b45', 0.8))
         for (px, py) in ((-0.15, 0.1), (0.18, 0.12), (0.0, -0.15)):
             cyl((x + px, y + py, z - sz * 0.04), 0.08, 0.02, mat('rouge', 0.7), axis='z', seg=10)
-    elif nom == 'CAFÉ':
+    elif nom in ('CAFÉ', 'BRASSERIE'):
         cyl((x, y, z), 0.28, 0.5, mat('blanc', 0.5), r2=0.22, seg=16)
         cyl((x, y + 0.24, z), 0.24, 0.02, mat('#6b4a32', 0.8), seg=16)
         cyl((x + 0.32, y, z), 0.11, 0.05, mat('blanc', 0.5), axis='z', seg=12)

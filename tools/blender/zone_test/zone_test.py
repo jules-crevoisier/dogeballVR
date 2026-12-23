@@ -34,7 +34,8 @@ DEJAVU = '/usr/share/fonts/truetype/dejavu/'
 
 # Variante de commerce : la carte (usine/quartier.py) construit plusieurs façades de ce modèle en changeant VAR.
 VAR = dict(nom='BOULANGERIE', suffixe='', enduit=('#ecc493', '#e2b07f'), devanture='#1f5a57',
-           toile=('#c33b35', '#f4e7cf'), pain=('#c4741e', '#f6c260'), geant=True)
+           toile=('#c33b35', '#f4e7cf'), pain=('#c4741e', '#f6c260'), geant=True,
+           embleme='baguette', lumiere=0.0)
 
 # Pièces de la zone : chaque objet appartient à une pièce (exportée séparément, même atlas).
 PIECES = {}
@@ -635,7 +636,8 @@ def mats_facade():
         feuille2=M('feuille2', '#6aa64a', var=0.18, vs=8.0, ao=0.8, bord=0.0),
         fleur=M('fleur', '#ff4f5e', var=0.1, ao=0.5, bord=0.0),
         fleur2=M('fleur2', '#ff8fb0', var=0.1, ao=0.5, bord=0.0),
-        interieur=M('interieur', '#a8927a', var=0.0, ao=0.6, bord=0.0, motif=m_carreaux, emit=0.22, ecol='#ffb870'),
+        interieur=M('interieur', '#a8927a', var=0.0, ao=0.6, bord=0.0, motif=m_carreaux, emit=0.22 + 0.6 * bool(VAR['lumiere']),
+                    ecol='#ffb870'),
         etagere=M('etagere', '#b9834f', var=0.0, ao=0.5, bord=0.3, motif=m_bois()),
         osier=M('osier', '#c08a4a', var=0.0, ao=0.6, bord=0.2, motif=m_bois('#d6a462', '#8f5a2a', 40.0, 'Z')),
         pain=M('pain' + VAR['suffixe'], VAR['pain'][0], var=0.0, ao=0.55, bord=0.45, motif=m_pain(*VAR['pain'])),
@@ -966,11 +968,107 @@ def devanture(mt):
         x = vx1 - 1.35 + q * 0.33
         cylindre(f'tarte{q}', (x, 0.35, vz0 + 0.1), 0.13, 0.05, mt['pain'], seg=12)
         cylindre(f'tarte_f{q}', (x, 0.35, vz0 + 0.13), 0.11, 0.015, mt['tarte'], seg=12)
-    # gros croissant sculpté, enseigne vedette sur la corniche de la devanture
+    # enseigne vedette en volume sur la corniche de la devanture : une forme par commerce, lisible de loin
     if VAR['geant']:
-        croissant('croissant_geant', (-0.42, -0.2, 4.35), 1.5, mt['croissant'], rot=(math.radians(8), 0, 0))
-        cylindre('croissant_tige1', (-0.75, -0.2, 3.92), 0.025, 0.2, mt['fer'], seg=6)
-        cylindre('croissant_tige2', (-0.09, -0.2, 3.92), 0.025, 0.2, mt['fer'], seg=6)
+        avant = set(bpy.data.objects)
+        embleme(VAR['embleme'], mt)
+        bpy.context.view_layer.update()
+        pivot = Vector((-0.42, 0.0, 3.9))                  # agrandi depuis les consoles : lisible à 15 m
+        m = Matrix.Translation(pivot) @ Matrix.Scale(1.35, 4) @ Matrix.Translation(-pivot)
+        for o in set(bpy.data.objects) - avant:
+            o.matrix_world = m @ o.matrix_world
+    # vitrine allumée : lumière chaude qui sort sur le trottoir (cuite dans la carte)
+    if VAR['lumiere']:
+        lampe = bpy.data.lights.new('vitrine_lum' + VAR['suffixe'], 'AREA')
+        lampe.energy, lampe.size, lampe.color = VAR['lumiere'], 2.6, (1.0, 0.68, 0.38)
+        o = bpy.data.objects.new('vitrine_lum' + VAR['suffixe'], lampe)
+        bpy.context.scene.collection.objects.link(o)
+        o.location = ((vx0 + vx1) / 2, -0.35, vz1 - 0.3)
+        o.rotation_euler = (math.radians(-55), 0, 0)      # vers la rue et vers le sol
+
+
+def embleme(nom, mt, c=(-0.42, -0.42, 4.0)):
+    """Objet géant de 1 à 2 m posé en saillie au-dessus du store : on reconnaît le commerce sans lire."""
+    x, y, z = c
+    for dx in (-0.45, 0.45):                               # deux consoles en fer qui le tiennent au mur
+        boite(f'emb_console{dx > 0}', x + dx - 0.03, x + dx + 0.03, y, 0.0, z - 0.12, z - 0.06, mt['fer'])
+    if nom == 'croissant':
+        croissant('croissant_geant', (x, y, z + 0.35), 1.5, mt['croissant'], rot=(math.radians(8), 0, 0))
+    elif nom == 'baguette':
+        # baguette géante en biais, grignes claires
+        a, b = Vector((x - 1.15, y, z + 0.05)), Vector((x + 1.15, y, z + 0.75))
+        ctrl = [a, a.lerp(b, 0.5) + Vector((0, -0.06, 0.06)), b]
+        balayage('baguette_geante', ctrl, [0.05, 0.15, 0.17, 0.17, 0.17, 0.15, 0.05], mt['croissant'], seg=10, n=22)
+        for q in range(5):
+            t = 0.2 + q * 0.15
+            pq = a.lerp(b, t) + Vector((0, -0.17, 0.035))
+            o = boule(f'grigne{q}', tuple(pq), 0.13, M('grigne', '#f6d796', var=0.0, ao=0.3, bord=0.2), sc=(1.0, 0.25, 0.35), u=8, v=5,
+                      rot=(0, math.radians(-17 - 35), 0))
+    elif nom == 'meule':
+        # meule de fromage debout face à la rue, une part entamée, trous sombres
+        fro = M('fromage' + VAR['suffixe'], '#f4c53c', var=0.0, ao=0.5, bord=0.35)
+        croute = M('croute' + VAR['suffixe'], '#d99a24', var=0.0, ao=0.5, bord=0.3)
+        trou = M('trou' + VAR['suffixe'], '#9c6a12', var=0.0, ao=0.8, bord=0.0)
+        r, ep = 0.68, 0.36
+        bm = bmesh.new()
+        n, a0, a1 = 28, math.radians(-50), math.radians(250)
+        ctr_av, ctr_ar = bm.verts.new((x, y, z + r)), bm.verts.new((x, y + ep, z + r))
+        av = [bm.verts.new((x + r * math.cos(a0 + (a1 - a0) * i / n), y, z + r + r * math.sin(a0 + (a1 - a0) * i / n)))
+              for i in range(n + 1)]
+        ar = [bm.verts.new((v.co.x, y + ep, v.co.z)) for v in av]
+        for i in range(n):
+            bm.faces.new((ctr_av, av[i + 1], av[i]))
+            bm.faces.new((ctr_ar, ar[i], ar[i + 1]))
+            bm.faces.new((av[i], av[i + 1], ar[i + 1], ar[i]))
+        bm.faces.new((ctr_av, av[0], ar[0], ctr_ar))
+        bm.faces.new((ctr_av, ctr_ar, ar[n], av[n]))
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)     # sinon la face avant regarde le mur : cuite noire
+        o = obj('meule_geante', bm, fro)
+        o.data.materials.append(croute)
+        for f in o.data.polygons:
+            if len(f.vertices) == 4 and abs(f.normal.y) < 0.5 and f.area < 0.2:
+                f.material_index = 1
+        for q, (u, v, rr) in enumerate(((-0.3, 0.25, 0.09), (0.15, 0.4, 0.07), (0.32, -0.05, 0.1), (-0.1, -0.3, 0.06),
+                                         (-0.38, -0.12, 0.05), (0.05, 0.05, 0.05))):
+            boule(f'trou{q}', (x + u, y - 0.01, z + r + v), rr, trou, sc=(1, 0.15, 1), u=8, v=5)
+    elif nom == 'gateau':
+        # pièce montée à trois étages, nappage qui coule, cerise
+        creme = M('creme_gat', '#fff1e6', var=0.0, ao=0.5, bord=0.3)
+        rose = M('rose_gat', '#f07aa0', var=0.0, ao=0.5, bord=0.3)
+        cerise = M('cerise', '#d1182e', var=0.0, ao=0.3, bord=0.5)
+        zc = z
+        for e, (r, h) in enumerate(((0.62, 0.36), (0.46, 0.32), (0.3, 0.28))):
+            cylindre(f'etage{e}', (x, y - 0.1, zc + h / 2), r, h, rose if e % 2 == 0 else creme, seg=20)
+            cylindre(f'nappe{e}', (x, y - 0.1, zc + h - 0.03), r + 0.035, 0.08, creme if e % 2 == 0 else rose, seg=20)
+            for q in range(7):
+                a = math.radians(200 + q * 20)
+                boule(f'goutte{e}{q}', (x + (r + 0.03) * math.cos(a), y - 0.1 + (r + 0.03) * math.sin(a),
+                                        zc + h - 0.1 - 0.04 * (q % 2)), 0.05, creme if e % 2 == 0 else rose,
+                      sc=(1, 1, 1.8), u=6, v=4)
+            zc += h
+        boule('cerise_geante', (x, y - 0.1, zc + 0.12), 0.14, cerise, u=10, v=7)
+        balayage('queue_cerise', [(x, y - 0.1, zc + 0.24), (x + 0.06, y - 0.1, zc + 0.36), (x + 0.14, y - 0.1, zc + 0.42)],
+                 [0.015, 0.015], mt['fer'], seg=5, n=6)
+    elif nom == 'cagette':
+        # cagette de bois débordant de fruits
+        bois = M('cagette', '#d9b07a', var=0.0, ao=0.6, bord=0.3)
+        for k_, zz in enumerate((0.0, 0.2)):
+            boite(f'cag_av{k_}', x - 0.75, x + 0.75, y - 0.32, y - 0.27, z + zz, z + zz + 0.14, bois)
+            boite(f'cag_ar{k_}', x - 0.75, x + 0.75, y + 0.27, y + 0.32, z + zz, z + zz + 0.14, bois)
+        for sx in (-1, 1):
+            boite(f'cag_cote{sx}', x + sx * 0.75 - 0.03, x + sx * 0.75 + 0.03, y - 0.32, y + 0.32, z, z + 0.36, bois)
+        boite('cag_fond', x - 0.75, x + 0.75, y - 0.3, y + 0.3, z, z + 0.04, bois)
+        fruits = [M('orange_f', '#f28a1c', var=0.0, ao=0.5, bord=0.4), M('pomme_f', '#d62b2b', var=0.0, ao=0.5, bord=0.4),
+                  M('poire_f', '#9cc63a', var=0.0, ao=0.5, bord=0.4)]
+        q = 0
+        for row, yy in enumerate((-0.14, 0.14)):
+            for col in range(5):
+                xx = x - 0.56 + col * 0.28 + 0.07 * row
+                boule(f'fruit{q}', (xx, y + yy, z + 0.33 + 0.06 * ((col + row) % 2)), 0.15, fruits[(col + 2 * row) % 3],
+                      u=9, v=6)
+                q += 1
+        boule('fruit_haut', (x - 0.1, y, z + 0.55), 0.16, fruits[0], u=9, v=6)
+        boule('fruit_haut2', (x + 0.22, y - 0.05, z + 0.53), 0.15, fruits[1], u=9, v=6)
 
 
 def store(mt):
