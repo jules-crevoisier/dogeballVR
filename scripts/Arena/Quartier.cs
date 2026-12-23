@@ -39,7 +39,8 @@ public static class Quartier
                 bool crowd = m.Mesh is ArrayMesh am && (am.SurfaceGetFormat(i) & Mesh.ArrayFormat.FormatTexUV2) != 0;
                 // le terrain (avec le public) reste franc ; façades et fond reculent un peu derrière le jeu
                 m.SetSurfaceOverrideMaterial(i, !fence && src?.AlbedoTexture != null
-                    ? Crowd.Material(src.AlbedoTexture, crowd ? 0f : Tuning.C.Feel.DecorDesat, crowd ? 0f : Tuning.C.Feel.DecorMauve)
+                    ? Crowd.Material(src.AlbedoTexture, crowd ? 0f : Tuning.C.Feel.DecorDesat, crowd ? 0f : Tuning.C.Feel.DecorMauve,
+                                     crowd ? 0f : Tuning.C.Feel.DecorFlatten)
                     : Baked(src, fence));
             }
         }
@@ -239,8 +240,8 @@ public partial class Crowd : Node
     public float Cheer => cheer;
 
     /// <summary>Matière du décor cuit dont les sommets du public bougent (réglages Feel.Crowd*) ; desat et mauve font
-    /// reculer façades et fond derrière le jeu (Feel.DecorDesat, DecorMauve).</summary>
-    public static ShaderMaterial Material(Texture2D baked, float desat = 0f, float mauve = 0f)
+    /// reculer façades et fond derrière le jeu (Feel.DecorDesat, DecorMauve, DecorFlatten).</summary>
+    public static ShaderMaterial Material(Texture2D baked, float desat = 0f, float mauve = 0f, float flatten = 0f)
     {
         var f = Tuning.C.Feel;
         var mat = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/decor_cuit.gdshader") };
@@ -253,6 +254,7 @@ public partial class Crowd : Node
         mat.SetShaderParameter("liesse", 0f);
         mat.SetShaderParameter("recul_gris", desat);
         mat.SetShaderParameter("recul_part", mauve);
+        mat.SetShaderParameter("recul_contraste", flatten);
         shared.RemoveAll(x => !IsInstanceValid(x));
         shared.Add(mat);
         return mat;

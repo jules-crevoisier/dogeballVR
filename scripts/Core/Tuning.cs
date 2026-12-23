@@ -244,15 +244,17 @@ public sealed class Tuning
         /// <summary>Finesse du liseré émissif : plus grand, plus fin.</summary>
         public float TeamFresnelPower = 2f;
         /// <summary>Façades et fond cuits du Quartier : part de désaturation (le jeu passe devant le décor).</summary>
-        public float DecorDesat = 0.25f;
+        public float DecorDesat = 0.35f;
         /// <summary>Façades et fond cuits du Quartier : part de mélange vers le mauve du crépuscule.</summary>
-        public float DecorMauve = 0.2f;
+        public float DecorMauve = 0.22f;
+        /// <summary>Façades et fond cuits du Quartier : contraste resserré vers un gris mauve (0 = tel que cuit).</summary>
+        public float DecorFlatten = 0.12f;
         /// <summary>Bleu de la coque des robots bleus : plus profond que le bleu d'équipe de l'interface.</summary>
         public string BlueShellColor = "#0a66e0";
         /// <summary>Part minimale de bleu dans la coque des robots bleus (la coque orange garde TeamShellTint).</summary>
         public float BlueShellTint = 0.92f;
         /// <summary>Lueur propre de la coque bleue : reste bleue dans l'ombre au lieu de virer au lavande.</summary>
-        public float BlueShellGlow = 0.22f;
+        public float BlueShellGlow = 0.3f;
         /// <summary>Balancement du public cuit du Quartier, en mètres au sommet de la tête.</summary>
         public float CrowdSway = 0.09f;
         /// <summary>Hauteur des petits sauts du public qui sautille, en mètres.</summary>
@@ -264,7 +266,7 @@ public sealed class Tuning
         /// <summary>Multiplicateur de la hauteur des sauts du public au plus fort de la liesse (5 cm -> 35 cm).</summary>
         public float CrowdCheerBoost = 7f;
         /// <summary>Luminosité du public cuit (1 = telle que cuite) : il passe derrière les joueurs.</summary>
-        public float CrowdDim = 0.85f;
+        public float CrowdDim = 0.75f;
         /// <summary>Confettis lancés par le public à chaque K.O., par groupe de spectateurs (0 pour aucun).</summary>
         public int CrowdConfetti = 40;
         public string BallRimColor = "#d8ff3a";

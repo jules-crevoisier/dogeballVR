@@ -13,12 +13,13 @@ uniform float liesse = 0.0;         // 0 calme -> 1 juste après un K.O.
 uniform float liesse_gain = 3.6;    // le saut monte à saut × liesse_gain au plus fort de la liesse
 uniform float etirement = 0.1;      // écrasement-étirement des sauts (part de la hauteur)
 uniform float public_sombre = 0.75; // le public passe derrière les joueurs : plus sombre…
-uniform float public_gris = 0.05;   // …moins saturé…
+uniform float public_gris = 0.2;    // …moins saturé…
 uniform vec3 public_teinte : source_color = vec3(0.416, 0.333, 0.471); // …et tiré vers le violet du crépuscule
 uniform float public_teinte_part = 0.06;
 uniform float recul_gris = 0.0;     // façades et fond : désaturés…
 uniform float recul_part = 0.0;     // …et tirés vers le mauve : le jeu passe devant le décor
 uniform vec3 recul_teinte : source_color = vec3(0.478, 0.4, 0.565);
+uniform float recul_contraste = 0.0; // façades et fond : écarts de luminosité resserrés vers un gris mauve moyen
 
 varying float est_public;
 
@@ -47,9 +48,10 @@ void fragment() {
 		c = mix(c, vec3(l), public_gris);
 		c = min(c, vec3(0.9));                     // pas de blanc pur dans le public
 		c = mix(c, public_teinte, public_teinte_part) * public_sombre;
-	} else if (recul_part + recul_gris > 0.0) {
+	} else if (recul_part + recul_gris + recul_contraste > 0.0) {
 		float l = dot(c, vec3(0.299, 0.587, 0.114));
 		c = mix(mix(c, vec3(l), recul_gris), recul_teinte * (0.6 + l), recul_part);
+		c = mix(c, recul_teinte * 0.95, recul_contraste);
 	}
 	ALBEDO = c;
 }

@@ -148,7 +148,7 @@ def sol():
     box((0, 0.01, 0), (15, 0.008, 8), mat('court', 0.75))
     for s, col in ((-1, 'orange'), (1, 'bleu')):
         # raquettes plus sombres que les robots : ardoise côté bleu, terre cuite assombrie côté orange (revue v29)
-        zc = '#85484a' if col == 'orange' else '#2e4a66'      # brique rosée désaturée : l'orange franc reste aux robots
+        zc = '#7a5a50' if col == 'orange' else '#2e4a66'      # brique éteinte, peu rouge : l'orange franc reste aux robots
         box((s * 6.15, 0.016, 0), (2.7, 0.008, 4.9), mat(zc, 0.75))
         anneau((s * 4.8, 0, 0), 1.8, 0.0, 0.0165, mat(zc, 0.75), seg=48,
                a0=(-math.pi / 2 if s < 0 else math.pi / 2), a1=(math.pi / 2 if s < 0 else 3 * math.pi / 2))
