@@ -282,6 +282,24 @@
     "CrowdConfetti": 40,
     "BallRimColor": "#d8ff3a"
   },
+  "Can": {
+    "Enabled": true,
+    "MaxAlive": 2,
+    "Life": 10,
+    "DeliverAfter": 0.8,
+    "Stun": 1.2,
+    "ShakenStun": 1.8,
+    "ShakenRadius": 1.6,
+    "ShakeSpeed": 0.9,
+    "ShakeGain": 0.2,
+    "ShakeDecay": 0.15,
+    "BurstAfter": 3.5,
+    "Scale": 1.7,
+    "HapticShake": 0.6,
+    "HapticPulse": 0.05,
+    "Word": "PSCHITT !",
+    "ShakenWord": "SPLOUTCH !"
+  },
   "Gags": {
     "Enabled": true,
     "TrophyMax": 6,

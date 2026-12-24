@@ -13,7 +13,8 @@ public enum PositionState { InPlay, OutOfPlay, OutOfZone, Terrace, Perched, Ghos
 /// <summary>Couche « Mains » (GDD § States). Priorité : Stunned &gt; Disarmed &gt; le reste.</summary>
 public enum HandsState { Free, Guard, Disarmed, Stunned, BombCarrier, Defusing }
 
-public enum BallKind { Normal, Bomb }
+/// <summary>Can : canette crachée par un distributeur (Le Quartier), à lancer ; elle étourdit sans ôter de cœur.</summary>
+public enum BallKind { Normal, Bomb, Can }
 
 /// <summary>OnPad : posée sur un plot ; Floating : remonte/flotte à 1 m ; Loose : libre (rebonds) ; Held : en main ; Flying : lancée ; InPipe : dans une bouche à balle.</summary>
 public enum BallState { OnPad, Floating, Loose, Held, Flying, InPipe }

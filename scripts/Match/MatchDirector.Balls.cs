@@ -187,10 +187,11 @@ public partial class MatchDirector
         float lx = arena!.Layout.HalfX + m.OutOfMapMargin, lz = arena.Layout.HalfZ + m.OutOfMapMargin;
         if (b.State != BallState.Held && b.State != BallState.InPipe && (Mathf.Abs(pos.X) > lx || Mathf.Abs(pos.Z) > lz || pos.Y < -1f || pos.Y > 12f))
         {
-            if (b.Kind == BallKind.Bomb) b.Despawn(); else ReturnToPad(b, tr);
+            if (b.Kind is BallKind.Bomb or BallKind.Can) b.Despawn(); else ReturnToPad(b, tr);
             return;
         }
         if (b.Kind == BallKind.Bomb) return;
+        if (b.Kind == BallKind.Can) { TickCan(b, tr, now, dt); return; }
 
         if (b.State != tr.LastState)
         {
@@ -415,6 +416,57 @@ public partial class MatchDirector
     {
         LaunchFromCannon(team, BallKind.Bomb);
         GameEvents.RaiseAnnounce("bombe");
+    }
+
+    /// <summary>
+    /// Canette libre : disparaît après Can.Life ; tenue, elle ne compte pas pour l'anti-attente. Pour un joueur qui ne
+    /// marche pas (Test 2 m, salon), elle vient flotter devant lui après Can.DeliverAfter s, comme un ballon qui revient.
+    /// </summary>
+    void TickCan(Ball b, BallTrack tr, double now, float dt)
+    {
+        var C = Tuning.C.Can;
+        if (b.State != BallState.Held && now - b.CanBorn > C.Life) { b.Despawn(); return; }
+        if (b.CanFor is { } p && b.State == BallState.Loose && now - b.CanBorn > C.DeliverAfter)
+        {
+            b.CanFor = null;
+            var ahead = p.Gaze; ahead.Y = 0;
+            if (ahead.LengthSquared() < .04f) ahead = Vector3.Up.Cross(p.Head.Basis.X);
+            var to = p.Torso + ahead.Normalized() * .42f - Vector3.Up * .08f;
+            to.Y = Mathf.Max(p.FloorY + .4f, to.Y);
+            if (p.HeldBall == null && p.HandsActive && arena!.LineOfSight(p.HeadPos, to))
+            {
+                PrepareReturn(b);
+                b.State = tr.LastState = BallState.Floating;
+                tr.ReturnPoint = to;
+                b.Reserve(p, C.Life);
+            }
+        }
+        if (b.State == BallState.Floating && tr.ReturnPoint is { } goal)
+        {
+            if (b.ReservedFor is not { HandsActive: true, HeldBall: null }) { b.State = tr.LastState = BallState.Loose; tr.ReturnPoint = null; return; }
+            b.GlobalPosition = b.GlobalPosition.MoveToward(goal, Mathf.Max(.1f, Tuning.C.Match.CourtReturnSpeed) * dt);
+            if (b.GlobalPosition.IsEqualApprox(goal)) tr.ReturnPoint = null;
+        }
+    }
+
+    /// <summary>Canettes à lancer encore en jeu.</summary>
+    public int LiveCans() => Ball.All.Count(b => Alive(b) && b.Kind == BallKind.Can);
+
+    /// <summary>
+    /// Canette à lancer crachée par un distributeur (Le Quartier) : libre, lancée depuis <paramref name="from"/> à la
+    /// vitesse donnée. Refusée hors d'une manche en cours, sur un casque client, ou au-delà de Can.MaxAlive.
+    /// </summary>
+    public Ball? SpawnCan(Vector3 from, Vector3 velocity, Player? shooter = null)
+    {
+        var C = Tuning.C.Can;
+        if (!C.Enabled || ballsRoot == null || RoomClient.Current != null || Phase is not (MatchPhase.Playing or MatchPhase.Overtime) || LiveCans() >= C.MaxAlive) return null;
+        var b = Ball.Spawn(ballsRoot, from, BallKind.Can);
+        b.State = BallState.Loose;
+        b.Velocity = velocity;
+        b.LastThrower = null;
+        // seul un joueur qui ne marche pas se la fait apporter ; en arène, on va la chercher
+        if (shooter is { IsHuman: true } && (shooter.Compact || shooter.Arcade)) b.CanFor = shooter;
+        return b;
     }
 
     void LaunchFromCannon(Team team, BallKind kind)

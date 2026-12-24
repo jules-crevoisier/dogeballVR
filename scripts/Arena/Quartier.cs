@@ -77,8 +77,9 @@ public static class Quartier
 
 /// <summary>
 /// Gag que le joueur provoque : une balle qui frappe un distributeur de soda (les tours) le fait cracher une canette
-/// par la trappe du côté touché. La canette roule sur le sol puis disparaît. Visuel et sonore seulement : aucune
-/// collision, aucune règle. Toutes les canettes en un seul appel de dessin (MultiMesh).
+/// par la trappe du côté touché. Tant qu'il y en a moins de Can.MaxAlive, c'est une vraie canette à ramasser et à
+/// lancer (BallKind.Can, voir Ball.Can.cs) ; sinon une canette décorative qui roule puis disparaît, sans collision
+/// (toutes les décoratives en un seul appel de dessin, MultiMesh).
 /// </summary>
 public partial class SodaMachines : Node3D
 {
@@ -104,6 +105,8 @@ public partial class SodaMachines : Node3D
 
     /// <summary>Canettes crachées depuis le début (tests).</summary>
     public int CansSpat { get; private set; }
+    /// <summary>Canettes à lancer (vraies balles) crachées depuis le début (tests).</summary>
+    public int RealCansSpat { get; private set; }
     /// <summary>Canettes encore à l'écran.</summary>
     public int CansAlive => cans.Count;
 
@@ -148,7 +151,7 @@ public partial class SodaMachines : Node3D
 
     void OnBounced(Ball ball, Vector3 at, Vector3 normal, float speed)
     {
-        if (speed < MinSpeed || Arena.Current == null) return;
+        if (speed < MinSpeed || Arena.Current == null || ball.Kind == BallKind.Can) return;
         foreach (var s in Arena.Current.Solids)
         {
             if (!s.Id.StartsWith("tour")) continue;
@@ -157,22 +160,32 @@ public partial class SodaMachines : Node3D
             double now = GameClock.Now;
             if (lastShot.TryGetValue(s.Id, out var t) && now - t < Cooldown) return;
             lastShot[s.Id] = now;
-            Spit(s, at);
+            Spit(s, at, ball.LastThrower);
             return;
         }
     }
 
     /// <summary>Une canette sort de la trappe basse du côté touché, file vers le terrain et roule.</summary>
-    void Spit(Arena.Solid s, Vector3 at)
+    void Spit(Arena.Solid s, Vector3 at, Player? shooter = null)
     {
         float cx = (s.Min.X + s.Max.X) * 0.5f, cz = (s.Min.Y + s.Max.Y) * 0.5f;
         float side = at.X >= cx ? 1f : -1f;   // les trappes sont sur les deux grandes faces (±X)
         var slot = new Vector3(side > 0 ? s.Max.X + 0.06f : s.Min.X - 0.06f, 0.42f, cz - 0.1f);
+        var vel = new Vector3(side * rng.RandfRange(2.2f, 3.2f), rng.RandfRange(0.8f, 1.6f), rng.RandfRange(-0.8f, 0.8f));
+        // D'abord une vraie canette à ramasser et lancer (Ball.Can.cs) ; au-delà de Can.MaxAlive, une canette décorative.
+        var real = MatchDirector.Current?.SpawnCan(slot + Vector3.Right * side * 0.12f, vel * 0.8f, shooter);
+        if (real != null)
+        {
+            CansSpat++;
+            RealCansSpat++;
+            AudioDirector.Current?.Play3D("gag_canette", slot, -2f, rng.RandfRange(0.94f, 1.08f), 0.1f);
+            return;
+        }
         if (cans.Count >= MaxCans) cans.RemoveAt(0);
         cans.Add(new Can
         {
             Pos = slot,
-            Vel = new Vector3(side * rng.RandfRange(2.2f, 3.2f), rng.RandfRange(0.8f, 1.6f), rng.RandfRange(-0.8f, 0.8f)),
+            Vel = vel,
             Spin = new Vector3(rng.RandfRange(-12f, 12f), rng.RandfRange(-4f, 4f), rng.RandfRange(-12f, 12f)),
             Born = GameClock.Now, Floor = 0.033f, Color = Palette[rng.RandiRange(0, Palette.Length - 1)],
         });

@@ -28,6 +28,8 @@ public sealed class Tuning
     public TvT Tv = new();
     public FeelT Feel = new();
     public GagsT Gags = new();
+    /// <summary>Canettes à lancer du Quartier (distributeurs touchés par une balle).</summary>
+    public CanT Can = new();
     /// <summary>Lot arène : géométrie de secours, bouches à balle, recalage (champs ajoutés par le lot arène).</summary>
     public MapT Map = new();
     public VrT Vr = new();
@@ -303,6 +305,34 @@ public sealed class Tuning
         /// <summary>Taches sur les couverts fixes : vitesse minimale de la balle (m/s), nombre gardé à la fois, taille (m) à 6 et à 18 m/s.</summary>
         public float WallPaintMinSpeed = 6f, WallPaintSizeMin = 0.35f, WallPaintSizeMax = 0.7f;
         public int WallPaintMax = 8;
+    }
+
+    /// <summary>
+    /// Canette à lancer : une balle qui frappe un distributeur du Quartier en fait sortir une. On la ramasse comme une
+    /// balle et on la lance ; elle étourdit la cible (« PSCHITT ! ») sans lui ôter de cœur. Secouée dans la main, elle
+    /// gicle au contact sur tous les adversaires proches, mais finit par exploser dans la main de qui la garde trop.
+    /// </summary>
+    public sealed class CanT
+    {
+        public bool Enabled = true;
+        /// <summary>Canettes à lancer présentes à la fois (au-delà, le distributeur crache une canette décorative).</summary>
+        public int MaxAlive = 2;
+        /// <summary>Durée de vie d'une canette libre (s) ; tenue, elle ne disparaît pas.</summary>
+        public float Life = 10f;
+        /// <summary>Délai (s) avant qu'une canette vienne flotter devant le tireur qui ne marche pas (Test 2 m, salon).</summary>
+        public float DeliverAfter = 0.8f;
+        /// <summary>Étourdissement d'une canette normale, d'une canette secouée (s), rayon du jet d'une canette secouée (m).</summary>
+        public float Stun = 1.2f, ShakenStun = 1.8f, ShakenRadius = 1.6f;
+        /// <summary>Secousse : vitesse minimale de la main (m/s) pour qu'un aller-retour compte, gain par aller-retour (0..1), perte par seconde.</summary>
+        public float ShakeSpeed = 0.9f, ShakeGain = 0.2f, ShakeDecay = 0.15f;
+        /// <summary>Une canette pleinement secouée tenue plus de BurstAfter s explose dans la main (étourdit le porteur).</summary>
+        public float BurstAfter = 3.5f;
+        /// <summary>Taille de la canette (1 = 33 cl, 6,6 × 12 cm) : plus grande pour se lire au casque.</summary>
+        public float Scale = 1.7f;
+        /// <summary>Vibration de la main pendant la secousse : amplitude au plein, durée d'une impulsion (s).</summary>
+        public float HapticShake = 0.6f, HapticPulse = 0.05f;
+        /// <summary>Mot affiché sur la cible, et pour la canette secouée.</summary>
+        public string Word = "PSCHITT !", ShakenWord = "SPLOUTCH !";
     }
 
     /// <summary>Réglages du lot arène (GDD § 1, § 5, § 6). Ajoutés par le lot « arène, verticalité, sécurité ».</summary>

@@ -1,0 +1,173 @@
+using System;
+using Godot;
+
+namespace EvaArene;
+
+/// <summary>
+/// Canette à lancer (BallKind.Can), crachée par un distributeur du Quartier. Elle se ramasse et se lance comme une
+/// balle, mais ne retire jamais de cœur : la cible touchée est étourdie (« PSCHITT ! »). Secouée dans la main
+/// (allers-retours rapides), elle vibre puis gicle à l'impact sur tous les adversaires proches ; gardée trop longtemps
+/// secouée, elle explose dans la main de son porteur. Seule la simulation qui fait autorité (pas un casque client) la joue.
+/// </summary>
+public partial class Ball
+{
+    /// <summary>Une canette a giclé : canette, joueur visé (null pour un jet de zone ou une explosion en main),
+    /// point d'impact, canette secouée, joueurs étourdis.</summary>
+    internal static event Action<Ball, Player?, Vector3, bool, int>? CanBurst;
+    /// <summary>Une secousse a compté (son et vibration) : canette, niveau 0..1.</summary>
+    internal static event Action<Ball, float>? CanShaken;
+
+    /// <summary>Secousse accumulée (0..1) ; à 1 la canette est secouée et le reste.</summary>
+    public float Shake { get; private set; }
+    public bool Shaken => Shake >= 1f;
+    /// <summary>Instant d'apparition (durée de vie d'une canette libre).</summary>
+    public double CanBorn;
+    /// <summary>Joueur à qui la canette sera apportée (il ne marche pas : Test 2 m, salon), sinon null.</summary>
+    public Player? CanFor;
+    /// <summary>Couleur de la canette (tirée à l'apparition).</summary>
+    public Color CanColor = new("e8412c");
+
+    /// <summary>Couleurs des canettes (les mêmes que celles des distributeurs).</summary>
+    internal static readonly Color[] CanPalette = { new("e8412c"), new("f4c430"), new("2e86de"), new("3fae5a"), new("f2612d") };
+    static int canSerial;
+
+    double shakenSince = -1, nextBuzz;
+    Vector3 lastHand, shakeDir;
+    bool handKnown;
+
+    /// <summary>Ajoute une secousse (une détection d'aller-retour, ou le test).</summary>
+    internal void AddShake(float amount)
+    {
+        if (Kind != BallKind.Can || Shaken) return;
+        Shake = Mathf.Min(1f, Shake + amount);
+        if (Shaken) shakenSince = Now;
+        CanShaken?.Invoke(this, Shake);
+    }
+
+    void TickCan(float dt)
+    {
+        var C = Tuning.C.Can;
+        if (State != BallState.Held || Holder == null) { handKnown = false; return; }
+        var hand = Holder.HandPos(HolderHand);
+        if (handKnown && dt > 1e-4f)
+        {
+            var v = (hand - lastHand) / dt;
+            if (v.Length() > C.ShakeSpeed)
+            {
+                var dir = v.Normalized();
+                if (shakeDir != Vector3.Zero && dir.Dot(shakeDir) < -0.3f) AddShake(C.ShakeGain);
+                shakeDir = dir;
+            }
+            else if (!Shaken) Shake = Mathf.Max(0f, Shake - C.ShakeDecay * dt);
+        }
+        lastHand = hand; handKnown = true;
+        if (!Shaken) return;
+        // Secouée : la main vibre de plus en plus fort jusqu'à l'explosion.
+        float k = Mathf.Clamp((float)(Now - shakenSince) / Mathf.Max(C.BurstAfter, 0.1f), 0f, 1f);
+        if (Now >= nextBuzz)
+        {
+            nextBuzz = Now + Mathf.Lerp(0.25f, 0.08f, k);
+            if (Holder.IsHuman) Haptics.Sink?.Invoke((int)HolderHand, C.HapticShake * (0.35f + 0.65f * k), C.HapticPulse);
+        }
+        if (k >= 1f) BurstInHand();
+    }
+
+    /// <summary>Touche d'une canette sur un joueur (corps ou main) : étourdissement, jamais de cœur perdu.</summary>
+    void CanSplash(Player victim, Vector3 at)
+    {
+        if (Shaken) { BurstAt(at, LastThrower, victim); return; }
+        victim.ApplyStun(Tuning.C.Can.Stun);
+        CanBurst?.Invoke(this, victim, at, false, 1);
+        Despawn();
+    }
+
+    /// <summary>Canette secouée qui touche quelque chose : jet de mousse sur tous les adversaires du lanceur dans le rayon.</summary>
+    void BurstAt(Vector3 at, Player? by, Player? victim = null)
+    {
+        var C = Tuning.C.Can;
+        int n = 0;
+        foreach (var p in Player.All)
+        {
+            if (p.IsGhost || p.Invulnerable || p == by || (by != null && p.Team == by.Team)) continue;
+            if (p != victim && p.Torso.DistanceTo(at) > C.ShakenRadius) continue;
+            p.ApplyStun(C.ShakenStun);
+            n++;
+        }
+        CanBurst?.Invoke(this, victim, at, true, n);
+        Despawn();
+    }
+
+    /// <summary>Gardée trop longtemps secouée : elle explose dans la main du porteur, qui est étourdi.</summary>
+    void BurstInHand()
+    {
+        var who = Holder!;
+        var at = GlobalPosition;
+        who.ApplyStun(Tuning.C.Can.ShakenStun);
+        CanBurst?.Invoke(this, who, at, true, 1);
+        Despawn();
+    }
+
+    /// <summary>Canette secouée en vol qui frappe un mur ou le sol : elle gicle sur place.</summary>
+    void CanImpact(Vector3 at)
+    {
+        if (Shaken && State == BallState.Flying) BurstAt(at, LastThrower);
+    }
+
+    static readonly System.Collections.Generic.Dictionary<Color, ArrayMesh> canMeshes = new();
+    /// <summary>Canette de 33 cl (6,6 × 12 cm) : corps de couleur, bande blanche, couvercles alu (couleurs de sommet).</summary>
+    internal static ArrayMesh CanMesh(Color body)
+    {
+        if (canMeshes.TryGetValue(body, out var cached)) return cached;
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        const int seg = 16;
+        const float r = 0.033f, h = 0.06f;
+        var alu = new Color(0.62f, 0.63f, 0.66f);
+        var band = new Color(0.96f, 0.95f, 0.9f);
+        for (int i = 0; i < seg; i++)
+        {
+            float a0 = Mathf.Tau * i / seg, a1 = Mathf.Tau * (i + 1) / seg;
+            var p0 = new Vector3(Mathf.Cos(a0) * r, 0, Mathf.Sin(a0) * r);
+            var p1 = new Vector3(Mathf.Cos(a1) * r, 0, Mathf.Sin(a1) * r);
+            var n0 = p0.Normalized(); var n1 = p1.Normalized();
+            for (int b = 0; b < 3; b++)
+            {
+                float y0 = -h + b * 2 * h / 3, y1 = y0 + 2 * h / 3;
+                var c = b == 1 ? band : body;
+                void V(Vector3 p, Vector3 n) { st.SetColor(c); st.SetNormal(n); st.AddVertex(p); }
+                V(p0 + Vector3.Up * y0, n0); V(p1 + Vector3.Up * y1, n1); V(p1 + Vector3.Up * y0, n1);
+                V(p0 + Vector3.Up * y0, n0); V(p0 + Vector3.Up * y1, n0); V(p1 + Vector3.Up * y1, n1);
+            }
+            void L(Vector3 p, Vector3 n) { st.SetColor(alu); st.SetNormal(n); st.AddVertex(p); }
+            L(Vector3.Up * h, Vector3.Up); L(p0 + Vector3.Up * h, Vector3.Up); L(p1 + Vector3.Up * h, Vector3.Up);
+            L(Vector3.Down * h, Vector3.Down); L(p1 + Vector3.Down * h, Vector3.Down); L(p0 + Vector3.Down * h, Vector3.Down);
+        }
+        var mesh = st.Commit();
+        canMeshes[body] = mesh;
+        return mesh;
+    }
+
+    /// <summary>Visuel de la canette : maillage à l'échelle Can.Scale, qui tremble une fois secouée.</summary>
+    void BuildCanVisual()
+    {
+        var mesh = new MeshInstance3D
+        {
+            Name = "Canette", Mesh = CanMesh(CanColor), Scale = Vector3.One * Tuning.C.Can.Scale,
+            MaterialOverride = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.3f, Metallic = 0.45f },
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        };
+        AddChild(mesh); bodyNode = mesh;
+    }
+
+    void UpdateCanVisual(float dt)
+    {
+        if (bodyNode == null) return;
+        if (State == BallState.Loose || State == BallState.Flying)
+            bodyNode.Rotate(Vector3.Right.Rotated(Vector3.Up, 0.7f), dt * Mathf.Clamp(Velocity.Length() * 3f, 0f, 14f));
+        if (Shaken)
+        {
+            float t = (float)Now * 47f;
+            bodyNode.Position = new Vector3(Mathf.Sin(t) * 0.006f, Mathf.Sin(t * 1.3f) * 0.004f, Mathf.Cos(t * 0.9f) * 0.006f);
+        }
+    }
+}

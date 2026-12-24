@@ -9,6 +9,9 @@ gag_trombone : trombone triste « wah wah wah waaah » (perte de la pile de cana
 gag_gonfle   : baudruche qui se gonfle en couinant (tête de la victime au K.O.)
 gag_pfff     : baudruche qui se dégonfle en pétaradant (fin du gag)
 gag_canette  : canette qui tombe d'un distributeur et rebondit sur l'asphalte (carte Le Quartier)
+gag_pschitt  : canette qui gicle sur un joueur : « pschitt » de mousse qui pétille (canette lancée)
+gag_geyser   : canette secouée qui explose : gros jet sifflant, gargouillis de mousse (canette secouée)
+gag_secoue   : canette secouée dans la main : liquide qui clapote, une variante par secousse
 Couinement, « bonk » et « ploc » existent en 3 variantes (suffixes _2 et _3) pour ne pas lasser.
 """
 import numpy as np
@@ -132,6 +135,46 @@ def canette():
     ecrire("gag_canette", fondu(x), 0.6)
 
 
+def pschitt(nom="gag_pschitt", d=0.55, f1=2500, f2=9000, graine=81, bulles=26):
+    """Jet de gaz : souffle aigu qui s'ouvre d'un coup, puis pétillement de bulles qui s'éteint."""
+    n = int(d * SR)
+    k = np.arange(n) / SR
+    jet = passe_bande(bruit(d, graine), f1, f2) * env_ad(n, 0.004, d * 0.85, 2.2)
+    x = jet
+    r = rng(graine + 1)
+    for _ in range(bulles):
+        t0 = r.uniform(0.05, d * 0.9)
+        f = r.uniform(1800, 4200)
+        c = sinus(f, 0.012) * env_ad(int(0.012 * SR), 0.0005, 0.011)
+        place(x, c, t0, r.uniform(0.15, 0.4) * (1 - t0 / d))
+    ecrire(nom, fondu(sature_doux(x, 1.2)), 0.65)
+
+
+def geyser():
+    """Canette secouée qui explose : claquement, long jet sifflant, gargouillis grave de mousse."""
+    d = 1.3
+    n = int(d * SR)
+    k = np.arange(n) / SR
+    x = np.zeros(n)
+    place(x, passe_bande(bruit(0.03, 91), 300, 5000) * env_ad(int(0.03 * SR), 0.0005, 0.028), 0.0, 1.0)
+    jet = passe_bande(bruit(d, 92), 1500, 10000) * env_ad(n, 0.01, d * 0.9, 1.6)
+    jet *= 0.75 + 0.25 * np.sin(2 * np.pi * 11 * k)
+    glou = passe_bande(bruit(d, 93), 150, 900) * env_ad(n, 0.08, d * 0.85, 2.0)
+    glou *= 0.5 + 0.5 * np.sign(np.sin(2 * np.pi * (9 + 5 * k) * k))
+    x += 0.9 * jet + 0.5 * glou
+    ecrire("gag_geyser", fondu(sature_doux(x, 1.3)), 0.7)
+
+
+def secoue(nom="gag_secoue", graine=101, f=420):
+    """Une secousse : liquide qui claque contre l'alu, court et mat."""
+    d = 0.16
+    n = int(d * SR)
+    x = passe_bande(bruit(d, graine), f, f * 6) * env_ad(n, 0.003, 0.13, 2.5)
+    c = cloche(f * 5.5, 0.08, inharm=(1, 1.47, 2.09), amps=(1, .5, .3), decr=9.0)
+    place(x, c, 0.0, 0.25)
+    ecrire(nom, fondu(x), 0.5)
+
+
 if __name__ == "__main__":
     pouet()
     pouet("gag_pouet_2", f0=1350, monte=500, d=0.26, graine=32)
@@ -147,4 +190,10 @@ if __name__ == "__main__":
     gonfle()
     pfff()
     canette()
+    pschitt()
+    pschitt("gag_pschitt_2", d=0.48, f1=2900, f2=9500, graine=84, bulles=20)
+    geyser()
+    secoue()
+    secoue("gag_secoue_2", graine=102, f=360)
+    secoue("gag_secoue_3", graine=103, f=500)
     print("sons des gags écrits")

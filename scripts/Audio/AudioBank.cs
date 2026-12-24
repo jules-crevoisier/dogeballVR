@@ -18,6 +18,7 @@ public static class AudioBank
         "compte_go", "fin_manche", "menace", "ramasse", "alerte_attente", "objet_recu", "banniere", "coup_special", "foule_loop", "musique_arene",
         "gag_pouet", "gag_bonk", "gag_boing", "gag_ploc", "gag_trombone",
         "gag_pouet_2", "gag_pouet_3", "gag_bonk_2", "gag_bonk_3", "gag_ploc_2", "gag_ploc_3", "gag_gonfle", "gag_pfff", "gag_canette",
+        "gag_pschitt", "gag_pschitt_2", "gag_geyser", "gag_secoue", "gag_secoue_2", "gag_secoue_3",
     };
 
     public static readonly string[] HalleSounds =
