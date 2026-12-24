@@ -1417,9 +1417,17 @@ def masquees(objs):
             if c.z < 0.06 or f.calc_area() < 0.02:
                 continue
             n = f.normal
-            # la face n'est cachée que si son centre ET des points vers chacun de ses coins sont couverts
-            # (sinon une fenêtre posée au milieu d'une façade ferait disparaître toute la façade)
-            pts = [c] + [c.lerp(v.co, 0.8) for v in f.verts]
+            # la face n'est cachée que si une grille de points sur toute la face est couverte : centre et coins
+            # seuls ne suffisaient pas (le flanc vitré des distributeurs disparaissait entre vitrine et panneau,
+            # on voyait le terrain à travers la machine)
+            pts = [c] + [c.lerp(v.co, t) for v in f.verts for t in (0.3, 0.6, 0.9)]
+            vs = list(f.verts)
+            for i, v in enumerate(vs):
+                m = v.co.lerp(vs[(i + 1) % len(vs)].co, 0.5)
+                pts += [c.lerp(m, t) for t in (0.3, 0.6, 0.9)]
+                for k in (0.25, 0.75):
+                    e = v.co.lerp(vs[(i + 1) % len(vs)].co, k)
+                    pts += [c.lerp(e, t) for t in (0.45, 0.9)]
             if all(any(t.ray_cast(q + n * 0.003, n, 0.25)[0] is not None for t in arbres) for q in pts):
                 cachees.append(f)
         if cachees:

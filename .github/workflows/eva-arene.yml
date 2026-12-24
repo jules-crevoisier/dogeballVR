@@ -104,7 +104,7 @@ jobs:
           unzip -q -o godot.zip -d "$RUNNER_TEMP"
           TPL="$HOME/.local/share/godot/export_templates/4.3.stable.mono"
           mkdir -p "$TPL"
-          unzip -q -o -j templates.tpz "templates/android_*" "templates/version.txt" -d "$TPL"
+          unzip -q -o -j templates.tpz "templates/android_*" "templates/windows_release_x86_64.exe" "templates/version.txt" -d "$TPL"
           echo "GODOT=$RUNNER_TEMP/Godot_v${GODOT_VERSION}_mono_linux_x86_64/Godot_v${GODOT_VERSION}_mono_linux.x86_64" >> "$GITHUB_ENV"
 
       - name: Plugin OpenXR Meta, keystore de debug, réglages de l'éditeur
@@ -147,6 +147,24 @@ jobs:
           mkdir -p dist
           cp build/DogeballArene-quest.apk dist/
           cp $PROTO/README.md dist/LISEZMOI.md
+
+      - name: Exporter la régie Windows (même build que l'APK, sans Godot ni .NET à installer sur le PC)
+        run: |
+          mkdir -p build/regie
+          "$GODOT" --headless --path "$PROTO" --export-release "Regie Windows" "$GITHUB_WORKSPACE/build/regie/Dogeball-Regie.exe" 2>&1 | tee regie.log
+          if grep -q "ERROR: Project export for preset" regie.log || ! test -f build/regie/Dogeball-Regie.exe || ! test -f build/regie/Dogeball-Regie.pck; then
+            echo "Export de la régie raté"; exit 1
+          fi
+          ls build/regie/data_*/ > /dev/null || { echo "Assemblages .NET de la régie absents"; exit 1; }
+          find build/regie -name "EvaArene.dll" | grep -q . || { echo "EvaArene.dll absente de la régie"; exit 1; }
+          cp tools/regie/Regie-USB.cmd tools/regie/Regie-WiFi.cmd tools/regie/LISEZMOI.txt build/regie/
+          du -sh build/regie
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Dogeball-Regie-windows
+          path: build/regie/
+          retention-days: 30
 
       - uses: actions/upload-artifact@v4
         with:
