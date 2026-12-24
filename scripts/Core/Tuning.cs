@@ -332,11 +332,11 @@ public sealed class Tuning
         /// <summary>Reprise d'une canette secouée lâchée : au moins ce délai (s) avant qu'elle explose en main.</summary>
         public float RegrabGrace = 1f;
         /// <summary>Cartes sans distributeur : première canette tirée par le lanceur central à ce moment de la manche (s), puis toutes les CannonEvery s (0 = jamais).</summary>
-        public float CannonFirst = 25f, CannonEvery = 30f;
+        public float CannonFirst = 12f, CannonEvery = 18f;
         /// <summary>Point de chute de la canette du lanceur, entre le lanceur (0) et le plot de l'équipe (1).</summary>
         public float CannonReach = 0.55f;
         /// <summary>Attrait d'une canette pour les bots sans balle : comptée plus proche de ce nombre de mètres.</summary>
-        public float BotLure = 2f;
+        public float BotLure = 1f;
         /// <summary>Les bots visent en priorité un adversaire aspergé (bonus de score de cible).</summary>
         public float BotFocus = 4f;
         /// <summary>Affiche « SECOUE ! » / « LANCE ! » au-dessus de la canette tenue.</summary>

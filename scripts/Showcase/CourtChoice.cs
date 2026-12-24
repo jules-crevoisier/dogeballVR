@@ -47,6 +47,32 @@ public partial class VrButton3D
         MoveChoice(0);
     }
 
+    Sprite3D? preview;
+
+    /// <summary>
+    /// Bouton « Jouer » : grand aperçu de la carte choisie à la place du ballon (on voit où l'on va jouer).
+    /// </summary>
+    internal void ShowPreview(Texture2D tex)
+    {
+        if (ball == null) return;
+        ball.Visible = false;
+        if (preview == null)
+        {
+            const float w = .62f;
+            var border = new MeshInstance3D
+            {
+                Mesh = new QuadMesh { Size = new Vector2(w + .024f, w * 9f / 16f + .024f) }, Position = new Vector3(0, .012f, .012f),
+                MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = ArenaUi.Teal },
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            };
+            art.AddChild(border);
+            preview = new Sprite3D { Shaded = false, DoubleSided = false, Position = new Vector3(0, .012f, .016f), RenderPriority = 1 };
+            art.AddChild(preview);
+        }
+        preview.Texture = tex;
+        preview.PixelSize = .62f / Mathf.Max(1, tex.GetWidth());
+    }
+
     void MoveChoice(float dt)
     {
         float focus=Mathf.Max(0,lift);

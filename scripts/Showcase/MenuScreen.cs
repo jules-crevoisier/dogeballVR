@@ -167,6 +167,7 @@ public partial class MenuScreen : Node3D
         arenaName.Text=Courts.Title(selected);
         deck.Text=Courts.Descriptions[(int)selected];
         ArenaUi.Fit(deck,.8f,.046f);
+        Buttons["match"].ShowPreview(VrButton3D.Thumbnail(selected));
         for(int i=0;i<Courts.Count;i++) Buttons["terrain_"+i].SetChosen(i==(int)selected);
         Buttons["salon"].SetText(Salon ? ShowcaseSettings.Physical ? "Test 2 m" : "Salon" : "Arène EVA");
         Buttons["turn"].SetText(!Salon ? "Geste EVA" : ShowcaseSettings.Physical ? "Au geste" : "Gâchette");

@@ -41,7 +41,17 @@ public partial class Ball
         if (Kind != BallKind.Can || Shaken) return;
         Shake = Mathf.Min(1f, Shake + amount);
         pop = 1f;
-        if (Shaken) shakenSince = Now;
+        if (Shaken)
+        {
+            shakenSince = Now;
+            // prête : « clac » net et double vibration pleine, pour qu'on sache qu'il faut lancer
+            AudioDirector.Current?.Play3D("bouclier_eclat", GlobalPosition, 0f, 1.6f, 0.03f);
+            if (Holder is { IsHuman: true } h)
+            {
+                Haptics.Sink?.Invoke((int)HolderHand, 1f, 0.07f);
+                GetTree()?.CreateTimer(0.12).Connect("timeout", Callable.From(() => Haptics.Sink?.Invoke((int)HolderHand, 1f, 0.07f)));
+            }
+        }
         CanShaken?.Invoke(this, Shake);
     }
 
@@ -111,6 +121,8 @@ public partial class Ball
     {
         double now = Now;
         if (now < p.CanImmuneUntil) return false;
+        // aspergée, la cible lâche sa balle : l'échange bascule vraiment
+        p.DropBall();
         p.ApplyStun(seconds);
         p.SplashedUntil = now + seconds;
         p.CanImmuneUntil = now + seconds + Tuning.C.Can.Immunity;

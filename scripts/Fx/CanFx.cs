@@ -67,6 +67,8 @@ public partial class CanFx : Node3D
         bool inHand = victim != null && can.Holder == victim;
         var thrower = inHand ? null : can.LastThrower;
         var where = victim != null && !victim.IsGhost && !inHand ? victim.HeadPos + Vector3.Up * 0.12f : at;
+        // la victime au casque voit la mousse lui arriver dessus, juste devant les yeux
+        if (victim != null && !inHand && Gags.IsViewer(victim)) where = victim.HeadPos + victim.Gaze.Normalized() * 0.35f;
         AudioDirector.Current?.Play3D(shaken ? "gag_geyser" : (rng.Randf() < 0.5f ? "gag_pschitt" : "gag_pschitt_2"), where,
             shaken ? 0f : -3f, rng.RandfRange(0.95f, 1.06f), 0.05f);
         Foam(where, can.CanColor, shaken);

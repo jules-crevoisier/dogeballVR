@@ -430,6 +430,8 @@ public partial class MatchDirector
         var C = Tuning.C.Can;
         // seule une canette libre vieillit : tenue ou en vol, son compteur repart
         if (b.State is BallState.Held or BallState.Flying) b.CanBorn = now;
+        // ramassée par quelqu'un : la promesse de livraison tombe
+        if (b.State == BallState.Held) b.CanFor = null;
         else if (now - b.CanBorn > C.Life) { b.Despawn(); return; }
         if (b.CanFor is { } p && b.State == BallState.Loose && now - b.CanBorn > C.DeliverAfter)
         {
