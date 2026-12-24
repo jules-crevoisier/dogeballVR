@@ -53,7 +53,8 @@ public partial class CanFx : Node3D
         Shakes++;
         string[] v = { "gag_secoue", "gag_secoue_2", "gag_secoue_3" };
         AudioDirector.Current?.Play3D(v[rng.RandiRange(0, 2)], can.GlobalPosition, -6f + 4f * level, 0.9f + 0.3f * level, 0.05f);
-        if (can.Holder is { IsHuman: true })
+        // au passage à « prête », la double vibration pleine de Ball.AddShake reste seule
+        if (can.Holder is { IsHuman: true } && !can.Shaken)
             Haptics.Sink?.Invoke((int)can.HolderHand, 0.25f + 0.45f * level, 0.04f);
         if (can.Shaken)
             AudioDirector.Current?.Play3D("gag_pschitt_2", can.GlobalPosition, -14f, 1.6f, 0.2f);   // petit sifflement : elle est prête

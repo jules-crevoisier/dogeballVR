@@ -44,6 +44,7 @@ public partial class Ball
         if (Shaken)
         {
             shakenSince = Now;
+            nextBuzz = Now + 0.3;
             // prête : « clac » net et double vibration pleine, pour qu'on sache qu'il faut lancer
             AudioDirector.Current?.Play3D("bouclier_eclat", GlobalPosition, 0f, 1.6f, 0.03f);
             if (Holder is { IsHuman: true } h)
@@ -67,6 +68,7 @@ public partial class Ball
             UpdateCanHint();
             return;
         }
+        if (!Holder.IsHuman) BotShake(C.ShakeGain);
         var hand = Holder.HandPos(HolderHand);
         if (handKnown && dt > 1e-4f)
         {
@@ -148,6 +150,20 @@ public partial class Ball
         CanBurst?.Invoke(this, victim, at, true, n);
         Despawn();
     }
+
+    // Un bot sur trois secoue sa canette avant de la lancer : on subit aussi la version qui gicle.
+    bool botShakeDecided, botShakes;
+    double botNextShake;
+
+    void BotShake(float gain)
+    {
+        if (!botShakeDecided) { botShakeDecided = true; botShakes = (canSerialOf(this) % 3) == 0; botNextShake = Now + 0.3; }
+        if (!botShakes || Shaken || Now < botNextShake) return;
+        botNextShake = Now + 0.16;
+        AddShake(gain);
+    }
+
+    static int canSerialOf(Ball b) => (int)(b.GetInstanceId() % 1000003);
 
     /// <summary>Gardée trop longtemps secouée : elle explose dans la main du porteur, qui est étourdi.</summary>
     void BurstInHand()

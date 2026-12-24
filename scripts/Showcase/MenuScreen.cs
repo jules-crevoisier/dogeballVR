@@ -26,6 +26,7 @@ public partial class MenuScreen : Node3D
 
     public override void _Ready()
     {
+        if (!courtLoaded) { courtLoaded = true; LoadSavedCourt(); }
         Salon = Main.Salon;
         LeftHanded = ShowcaseSettings.LeftHanded;
         AddChild(balcony);
@@ -138,7 +139,23 @@ public partial class MenuScreen : Node3D
         UpdateToggles();
     }
 
-    void ChooseCourt(CourtId id) { Main.SelectedCourt=id; UpdateToggles(); }
+    void ChooseCourt(CourtId id)
+    {
+        Main.SelectedCourt=id;
+        // au casque, la carte choisie est gardée pour la prochaine ouverture du jeu
+        if (Main.VrActive) using (var f=FileAccess.Open(CourtFile,FileAccess.ModeFlags.Write)) f?.StoreString(((int)id).ToString());
+        UpdateToggles();
+    }
+
+    const string CourtFile="user://carte.txt";
+    static bool courtLoaded;
+
+    static void LoadSavedCourt()
+    {
+        if (!Main.VrActive || !FileAccess.FileExists(CourtFile)) return;
+        using var f=FileAccess.Open(CourtFile,FileAccess.ModeFlags.Read);
+        if (f!=null && int.TryParse(f.GetAsText().Trim(),out int i) && i>=0 && i<Courts.Count) Main.SelectedCourt=(CourtId)i;
+    }
 
     void ToggleSalon() { Salon = !Salon; UpdateToggles(); SalonToggled?.Invoke(Salon); }
     void ToggleLeft() { LeftHanded = !LeftHanded; UpdateToggles(); LeftHandedToggled?.Invoke(LeftHanded); }
