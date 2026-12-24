@@ -31,7 +31,7 @@ public partial class Ball
     internal static readonly Color[] CanPalette = { new("e8412c"), new("f4c430"), new("2e86de"), new("3fae5a"), new("f2612d") };
     static int canSerial;
 
-    double shakenSince = -1, nextBuzz;
+    double shakenSince = -1, nextBuzz, nextHiss, spawnedAt = GameClock.Now;
     Vector3 lastHand, shakeDir;
     bool handKnown;
 
@@ -40,6 +40,7 @@ public partial class Ball
     {
         if (Kind != BallKind.Can || Shaken) return;
         Shake = Mathf.Min(1f, Shake + amount);
+        pop = 1f;
         if (Shaken) shakenSince = Now;
         CanShaken?.Invoke(this, Shake);
     }
@@ -47,7 +48,8 @@ public partial class Ball
     void TickCan(float dt)
     {
         var C = Tuning.C.Can;
-        if (State != BallState.Held || Holder == null) { handKnown = false; return; }
+        // La mèche ne court que dans une main : lâchée, lancée ou attrapée, elle repart de zéro à la prise suivante.
+        if (State != BallState.Held || Holder == null) { handKnown = false; if (Shaken) shakenSince = Now; return; }
         var hand = Holder.HandPos(HolderHand);
         if (handKnown && dt > 1e-4f)
         {
@@ -69,6 +71,12 @@ public partial class Ball
             nextBuzz = Now + Mathf.Lerp(0.25f, 0.08f, k);
             if (Holder.IsHuman) Haptics.Sink?.Invoke((int)HolderHand, C.HapticShake * (0.35f + 0.65f * k), C.HapticPulse);
         }
+        if (Now >= nextHiss)
+        {
+            // sifflement continu qui accélère et monte : l'explosion approche
+            nextHiss = Now + Mathf.Lerp(0.45f, 0.12f, k);
+            AudioDirector.Current?.Play3D("gag_pschitt_2", GlobalPosition, Mathf.Lerp(-16f, -7f, k), Mathf.Lerp(1.5f, 2.1f, k), 0.05f);
+        }
         if (k >= 1f) BurstInHand();
     }
 
@@ -76,9 +84,23 @@ public partial class Ball
     void CanSplash(Player victim, Vector3 at)
     {
         if (Shaken) { BurstAt(at, LastThrower, victim); return; }
-        victim.ApplyStun(Tuning.C.Can.Stun);
-        CanBurst?.Invoke(this, victim, at, false, 1);
+        int n = Splash(victim, Tuning.C.Can.Stun) ? 1 : 0;
+        CanBurst?.Invoke(this, victim, at, false, n);
         Despawn();
+    }
+
+    /// <summary>
+    /// Étourdit une victime de canette et la marque « aspergée » : contrairement à l'étourdissement d'une attrape, les
+    /// bots du lanceur peuvent la viser tout de suite (c'est la récompense). Puis Can.Immunity s sans nouvelle canette.
+    /// </summary>
+    static bool Splash(Player p, float seconds)
+    {
+        double now = Now;
+        if (now < p.CanImmuneUntil) return false;
+        p.ApplyStun(seconds);
+        p.SplashedUntil = now + seconds;
+        p.CanImmuneUntil = now + seconds + Tuning.C.Can.Immunity;
+        return true;
     }
 
     /// <summary>Canette secouée qui touche quelque chose : jet de mousse sur tous les adversaires du lanceur dans le rayon.</summary>
@@ -89,9 +111,10 @@ public partial class Ball
         foreach (var p in Player.All)
         {
             if (p.IsGhost || p.Invulnerable || p == by || (by != null && p.Team == by.Team)) continue;
-            if (p != victim && p.Torso.DistanceTo(at) > C.ShakenRadius) continue;
-            p.ApplyStun(C.ShakenStun);
-            n++;
+            // le jet ne traverse ni les couverts ni les murs
+            if (p != victim && (p.Torso.DistanceTo(at) > C.ShakenRadius ||
+                Arena.Current != null && !Arena.Current.LineOfSight(at + Vector3.Up * 0.1f, p.Torso))) continue;
+            if (Splash(p, C.ShakenStun)) n++;
         }
         CanBurst?.Invoke(this, victim, at, true, n);
         Despawn();
@@ -150,18 +173,31 @@ public partial class Ball
     /// <summary>Visuel de la canette : maillage à l'échelle Can.Scale, qui tremble une fois secouée.</summary>
     void BuildCanVisual()
     {
+        canMat = new StandardMaterial3D
+        {
+            VertexColorUseAsAlbedo = true, Roughness = 0.3f, Metallic = 0.45f,
+            EmissionEnabled = true, Emission = CanColor, EmissionEnergyMultiplier = 0f,
+        };
         var mesh = new MeshInstance3D
         {
             Name = "Canette", Mesh = CanMesh(CanColor), Scale = Vector3.One * Tuning.C.Can.Scale,
-            MaterialOverride = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.3f, Metallic = 0.45f },
-            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            MaterialOverride = canMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         };
         AddChild(mesh); bodyNode = mesh;
     }
 
+    StandardMaterial3D? canMat;
+    float pop;
+
     void UpdateCanVisual(float dt)
     {
         if (bodyNode == null) return;
+        // lueur : pulse à la sortie (« ramasse-moi »), puis monte avec la secousse (jauge lisible dans la main)
+        float age = (float)(Now - spawnedAt);
+        float fresh = age < 2.5f ? 0.9f * (0.5f + 0.5f * Mathf.Sin(age * 9f)) * (1f - age / 2.5f) : 0f;
+        if (canMat != null) canMat.EmissionEnergyMultiplier = Mathf.Max(fresh, Shake * (Shaken ? 1.6f : 1.1f));
+        pop = Mathf.MoveToward(pop, 0f, dt * 6f);
+        bodyNode.Scale = Vector3.One * Tuning.C.Can.Scale * (1f + 0.25f * pop);
         if (State == BallState.Loose || State == BallState.Flying)
             bodyNode.Rotate(Vector3.Right.Rotated(Vector3.Up, 0.7f), dt * Mathf.Clamp(Velocity.Length() * 3f, 0f, 14f));
         if (Shaken)
@@ -170,4 +206,12 @@ public partial class Ball
             bodyNode.Position = new Vector3(Mathf.Sin(t) * 0.006f, Mathf.Sin(t * 1.3f) * 0.004f, Mathf.Cos(t * 0.9f) * 0.006f);
         }
     }
+}
+
+public partial class Player
+{
+    /// <summary>Aspergé par une canette jusqu'à cet instant : visable par les bots malgré l'étourdissement.</summary>
+    public double SplashedUntil;
+    /// <summary>Pas de nouvelle canette avant cet instant (évite d'enchaîner les étourdissements).</summary>
+    public double CanImmuneUntil;
 }

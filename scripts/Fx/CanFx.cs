@@ -15,16 +15,37 @@ public partial class CanFx : Node3D
     public int Bursts { get; private set; }
     public int Shakes { get; private set; }
 
+    static int spawnHints, holdHints;
+
     public override void _EnterTree()
     {
         Ball.CanBurst += OnBurst;
         Ball.CanShaken += OnShaken;
+        GameEvents.BallSpawned += OnSpawned;
+        GameEvents.BallPicked += OnPicked;
     }
 
     public override void _ExitTree()
     {
         Ball.CanBurst -= OnBurst;
         Ball.CanShaken -= OnShaken;
+        GameEvents.BallSpawned -= OnSpawned;
+        GameEvents.BallPicked -= OnPicked;
+    }
+
+    // Découverte : les premières fois, un conseil au casque quand une canette sort, puis quand on la tient.
+    void OnSpawned(Ball b)
+    {
+        if (b.Kind != BallKind.Can || spawnHints >= Tuning.C.Can.HintTimes) return;
+        spawnHints++;
+        MatchOverlay.Message(Tuning.C.Can.HintSpawn, ArenaUi.Gold);
+    }
+
+    void OnPicked(Ball b, Player p)
+    {
+        if (b.Kind != BallKind.Can || !p.IsHuman || holdHints >= Tuning.C.Can.HintTimes) return;
+        holdHints++;
+        MatchOverlay.Message(Tuning.C.Can.HintHold, ArenaUi.Gold);
     }
 
     void OnShaken(Ball can, float level)

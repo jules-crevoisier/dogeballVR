@@ -181,6 +181,12 @@ public partial class SodaMachines : Node3D
             AudioDirector.Current?.Play3D("gag_canette", slot, -2f, rng.RandfRange(0.94f, 1.08f), 0.1f);
             return;
         }
+        // En match, pas de canette décorative quand le plafond est atteint : elle ressemblerait à une vraie qu'on ne peut pas prendre.
+        if (MatchDirector.Current is { Phase: MatchPhase.Playing or MatchPhase.Overtime } && Tuning.C.Can.Enabled)
+        {
+            AudioDirector.Current?.Play3D("gag_canette", slot, -14f, 0.7f, 0.1f);   // la machine est vide : « clonk »
+            return;
+        }
         if (cans.Count >= MaxCans) cans.RemoveAt(0);
         cans.Add(new Can
         {

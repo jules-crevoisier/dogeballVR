@@ -319,12 +319,14 @@ public sealed class Tuning
         public int MaxAlive = 2;
         /// <summary>Durée de vie d'une canette libre (s) ; tenue, elle ne disparaît pas.</summary>
         public float Life = 10f;
-        /// <summary>Délai (s) avant qu'une canette vienne flotter devant le tireur qui ne marche pas (Test 2 m, salon).</summary>
+        /// <summary>Délai (s) avant que la canette vienne flotter devant le tireur humain qui l'a fait sortir.</summary>
         public float DeliverAfter = 0.8f;
         /// <summary>Étourdissement d'une canette normale, d'une canette secouée (s), rayon du jet d'une canette secouée (m).</summary>
-        public float Stun = 1.2f, ShakenStun = 1.8f, ShakenRadius = 1.6f;
+        public float Stun = 1.2f, ShakenStun = 1.8f, ShakenRadius = 1.2f;
+        /// <summary>Après une canette, la victime n'en reprend pas d'autre pendant ce délai (s) en plus de l'étourdissement.</summary>
+        public float Immunity = 2.5f;
         /// <summary>Secousse : vitesse minimale de la main (m/s) pour qu'un aller-retour compte, gain par aller-retour (0..1), perte par seconde.</summary>
-        public float ShakeSpeed = 0.9f, ShakeGain = 0.2f, ShakeDecay = 0.15f;
+        public float ShakeSpeed = 1.6f, ShakeGain = 0.2f, ShakeDecay = 0.15f;
         /// <summary>Une canette pleinement secouée tenue plus de BurstAfter s explose dans la main (étourdit le porteur).</summary>
         public float BurstAfter = 3.5f;
         /// <summary>Taille de la canette (1 = 33 cl, 6,6 × 12 cm) : plus grande pour se lire au casque.</summary>
@@ -333,6 +335,9 @@ public sealed class Tuning
         public float HapticShake = 0.6f, HapticPulse = 0.05f;
         /// <summary>Mot affiché sur la cible, et pour la canette secouée.</summary>
         public string Word = "PSCHITT !", ShakenWord = "SPLOUTCH !";
+        /// <summary>Conseils affichés au casque les premières fois : canette sortie, canette en main.</summary>
+        public string HintSpawn = "Canette ! Lance-la : elle étourdit", HintHold = "Secoue-la : elle giclera sur tout le monde";
+        public int HintTimes = 2;
     }
 
     /// <summary>Réglages du lot arène (GDD § 1, § 5, § 6). Ajoutés par le lot « arène, verticalité, sécurité ».</summary>

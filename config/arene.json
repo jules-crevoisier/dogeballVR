@@ -289,8 +289,9 @@
     "DeliverAfter": 0.8,
     "Stun": 1.2,
     "ShakenStun": 1.8,
-    "ShakenRadius": 1.6,
-    "ShakeSpeed": 0.9,
+    "ShakenRadius": 1.2,
+    "Immunity": 2.5,
+    "ShakeSpeed": 1.6,
     "ShakeGain": 0.2,
     "ShakeDecay": 0.15,
     "BurstAfter": 3.5,
@@ -298,7 +299,10 @@
     "HapticShake": 0.6,
     "HapticPulse": 0.05,
     "Word": "PSCHITT !",
-    "ShakenWord": "SPLOUTCH !"
+    "ShakenWord": "SPLOUTCH !",
+    "HintSpawn": "Canette ! Lance-la : elle étourdit",
+    "HintHold": "Secoue-la : elle giclera sur tout le monde",
+    "HintTimes": 2
   },
   "Gags": {
     "Enabled": true,

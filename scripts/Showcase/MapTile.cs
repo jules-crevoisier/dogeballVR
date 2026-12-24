@@ -47,7 +47,7 @@ public partial class VrButton3D
         Refresh();
     }
 
-    /// <summary>Vignette du terrain choisi : cadre turquoise allumé et coche.</summary>
+    /// <summary>Vignette du terrain choisi : cadre turquoise, vignette agrandie, autres assombries.</summary>
     public void SetChosen(bool on)
     {
         chosen = on;

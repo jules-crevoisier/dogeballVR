@@ -51,13 +51,23 @@ public sealed class CanetteALancer : IAreneTest
         t.Check(victim.Hearts == hearts, "une canette ne retire jamais de cœur");
         t.Check(!GodotObject.IsInstanceValid(a) || a.IsQueuedForDeletion(), "la canette gicle et disparaît");
         t.Check(fx.Bursts == 1, "un jet de mousse attendu");
+        t.Check(victim.SplashedUntil > GameClock.Now, "la victime est marquée aspergée (visable par les bots)");
         yield return C.Stun + 0.3f;
+        // Immunité : une deuxième canette juste après ne ré-étourdit pas.
+        var again = s.Dir.SpawnCan(new Vector3(0, 0.5f, -3f), Vector3.Zero);
+        if (again != null)
+        {
+            Fire(again, s.P[0], victim);
+            yield return 0.4f;
+            t.Check(victim.HandsState != HandsState.Stunned, "pas de nouvel étourdissement pendant l'immunité");
+        }
+        yield return C.Immunity + 0.2f;
 
         // Canette secouée : tous les adversaires proches sont étourdis, pas le partenaire du lanceur.
         MT.Feet(s.P[3], victim.Torso.X, victim.Torso.Z + 0.9f);
         MT.Feet(s.P[1], victim.Torso.X - 0.6f, victim.Torso.Z - 0.6f);
         yield return null;
-        int before = fx.Shakes;
+        int before = fx.Shakes, bursts = fx.Bursts;
         b.AddShake(0.5f); b.AddShake(0.6f);
         t.Check(b.Shaken && fx.Shakes == before + 2, "deux secousses rendent la canette secouée");
         Fire(b, s.P[0], victim);
@@ -66,10 +76,10 @@ public sealed class CanetteALancer : IAreneTest
             "le jet d'une canette secouée étourdit les deux adversaires proches");
         t.Check(s.P[1].HandsState != HandsState.Stunned, "le partenaire du lanceur n'est pas touché");
         t.Check(victim.Hearts == hearts && s.P[3].Hearts == Tuning.C.Match.Hearts, "aucun cœur perdu");
-        t.Check(fx.Bursts == 2, "un deuxième jet attendu");
+        t.Check(fx.Bursts == bursts + 1, "un jet attendu pour la canette secouée");
         yield return C.ShakenStun + 0.3f;
 
-        // Gardée secouée trop longtemps : elle explose dans la main.
+        // Gardée secouée trop longtemps : elle explose dans la main. La mèche repart de zéro si on la lâche.
         var holder = s.P[1];
         if (holder.HeldBall != null) { var held = holder.HeldBall; holder.HeldBall = null; held.Despawn(); }
         yield return null;
@@ -77,14 +87,31 @@ public sealed class CanetteALancer : IAreneTest
         t.Check(c != null && holder.HeldBall == c, "canette en main");
         if (c == null) yield break;
         c.AddShake(1f);
-        yield return C.BurstAfter + 0.3f;
+        yield return C.BurstAfter * 0.6f;
+        holder.HeldBall = null; c.Holder = null; c.State = BallState.Loose;
+        yield return 0.2f;
+        holder.GiveBall(c, HandSide.Right);
+        yield return C.BurstAfter * 0.6f;
+        t.Check(GodotObject.IsInstanceValid(c) && !c.IsQueuedForDeletion(), "lâchée puis reprise, la mèche repart de zéro");
+        yield return C.BurstAfter * 0.4f + 0.3f;
         t.Check(!GodotObject.IsInstanceValid(c) || c.IsQueuedForDeletion(), "la canette secouée doit exploser dans la main");
         t.Check(holder.HandsState == HandsState.Stunned && holder.HeldBall == null, "le porteur est étourdi, main vide");
 
-        // Libre trop longtemps : elle disparaît.
-        var d = s.Dir.SpawnCan(new Vector3(0, 0.3f, 3f), Vector3.Zero);
+        // Seule une canette libre vieillit : tenue longtemps puis lâchée, elle reste ; libre trop longtemps, elle disparaît.
+        float life = C.Life;
+        C.Life = 1.5f;
+        var keeper = s.P[0];
+        if (keeper.HeldBall != null) { var held = keeper.HeldBall; keeper.HeldBall = null; held.Despawn(); }
+        yield return 0.6f;
+        var d = s.Dir.GiveBallInHand(keeper, BallKind.Can);
         t.Check(d != null, "nouvelle canette");
-        yield return C.Life + 0.5f;
+        yield return 2f;
+        t.Check(d != null && GodotObject.IsInstanceValid(d) && !d.IsQueuedForDeletion(), "tenue, la canette ne vieillit pas");
+        if (d != null) { keeper.HeldBall = null; d.Holder = null; d.State = BallState.Loose; }
+        yield return 0.5f;
+        t.Check(d != null && GodotObject.IsInstanceValid(d) && !d.IsQueuedForDeletion(), "juste lâchée, elle est encore là");
+        yield return 1.5f;
+        C.Life = life;
         t.Check(d == null || !GodotObject.IsInstanceValid(d) || d.IsQueuedForDeletion(), "une canette libre disparaît après Can.Life");
         t.Check(Ball.All.All(x => x.Kind != BallKind.Can || x.IsQueuedForDeletion()), "plus aucune canette");
 

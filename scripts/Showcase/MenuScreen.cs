@@ -40,9 +40,9 @@ public partial class MenuScreen : Node3D
         }
         AddChild(dialer);
         dialer.Back = () => ShowSettings(false);
-        var middle=ArenaUi.Pane(serve,"Match",new(.876f,1.301f),new(0,-.211f,-.13f));
-        arenaName=ArenaUi.Caption(middle,"",0,.529f,.076f,ArenaUi.Carbon,true);
-        deck=ArenaUi.Caption(middle,"",0,.441f,.04f,ArenaUi.Slate);
+        var middle=ArenaUi.Pane(serve,"Match",new(.876f,1.14f),new(0,-.29f,-.13f));
+        arenaName=ArenaUi.Caption(middle,"",0,.475f,.07f,ArenaUi.Carbon,true);
+        deck=ArenaUi.Caption(middle,"",0,.398f,.038f,ArenaUi.Slate);
         var left=Wing(serve,"Activités",-1);
         var right=Wing(serve,"Commandes",1);
         Add("match","Jouer","",0,BallY,new(.466f,.466f),()=>ModeChosen?.Invoke(GameMode.Vitrine));
@@ -50,13 +50,14 @@ public partial class MenuScreen : Node3D
         Add("spectacle","Spectateur","",0,-.104f,new(.542f,.179f),()=>ModeChosen?.Invoke(GameMode.Spectacle),left);
         Add("salle","Salle PC","Entraînement à 2 ou match",0,.104f,new(.542f,.179f),OpenRoom,right);
         Add("options","Réglages","",0,-.104f,new(.542f,.179f),()=>ShowSettings(true),right);
-        // Choix du terrain à l'accueil : cinq grandes vignettes au-dessus du ballon, à viser ou à toucher.
-        var maps=ArenaUi.Pane(serve,"Terrains",new(2.18f,.43f),new(0,.71f,-.13f));
-        ArenaUi.Caption(maps,"Choisis ton terrain",-1.06f,.25f,.05f,ArenaUi.Carbon,true,HorizontalAlignment.Left);
+        // Choix du terrain à l'accueil : cinq grandes vignettes en arc juste au-dessus du panneau central, chacune
+        // tournée vers le joueur, à viser ou à toucher.
         for(int i=0;i<Courts.Count;i++)
         {
             int court=i;
-            Add("terrain_"+i,Courts.Titles[i],"",(i-(Courts.Count-1)*.5f)*.425f,-.01f,new(.405f,.335f),()=>ChooseCourt((CourtId)court),maps);
+            float a=(i-(Courts.Count-1)*.5f)*TileStep;
+            var at=new Transform3D(new Basis(Vector3.Up,-a),new Vector3(Mathf.Sin(a)*TileRadius,TileY,-Mathf.Cos(a)*TileRadius));
+            Add("terrain_"+i,Courts.Titles[i],"",0,0,new(.405f,.335f),()=>ChooseCourt((CourtId)court),null,at);
         }
         BuildSettings();
         ShowSettings(false);
@@ -97,13 +98,16 @@ public partial class MenuScreen : Node3D
         Add("courbe","S’entraîner","",0,-.286f,new(.471f,.147f),()=>CurveLesson?.Invoke(),effects);
     }
 
-    void Add(string id, string text, string caption, float x, float y, Vector2 size, Action onPress, Node3D? pane=null)
+    /// <summary>Vignettes de terrain : écart angulaire (rad), rayon (m) et hauteur du centre par rapport aux yeux (m).</summary>
+    const float TileStep=.285f, TileRadius=1.52f, TileY=.47f;
+
+    void Add(string id, string text, string caption, float x, float y, Vector2 size, Action onPress, Node3D? pane=null, Transform3D? at=null)
     {
         // Les zones de clic prennent la même orientation que les panneaux.
         // On les laisse directement sous Menu pour les deux rayons et la souris.
         var b = new VrButton3D {
             Id=id, Text=text, Caption=caption, Name="Bouton_"+id, Pressed=onPress, Size=size,
-            Transform=(pane==null ? serve.Transform : pane.GetParent<Node3D>().Transform*pane.Transform)
+            Transform=at ?? (pane==null ? serve.Transform : pane.GetParent<Node3D>().Transform*pane.Transform)
                 * new Transform3D(Basis.Identity,new Vector3(x,y,0))
         };
         AddChild(b);

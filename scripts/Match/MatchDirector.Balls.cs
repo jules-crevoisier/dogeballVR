@@ -419,13 +419,15 @@ public partial class MatchDirector
     }
 
     /// <summary>
-    /// Canette libre : disparaît après Can.Life ; tenue, elle ne compte pas pour l'anti-attente. Pour un joueur qui ne
-    /// marche pas (Test 2 m, salon), elle vient flotter devant lui après Can.DeliverAfter s, comme un ballon qui revient.
+    /// Canette libre : disparaît après Can.Life s sans être tenue ni lancée ; tenue, elle ne compte pas pour l'anti-attente.
+    /// Le tireur humain qui l'a fait sortir la voit venir flotter devant lui après Can.DeliverAfter s.
     /// </summary>
     void TickCan(Ball b, BallTrack tr, double now, float dt)
     {
         var C = Tuning.C.Can;
-        if (b.State != BallState.Held && now - b.CanBorn > C.Life) { b.Despawn(); return; }
+        // seule une canette libre vieillit : tenue ou en vol, son compteur repart
+        if (b.State is BallState.Held or BallState.Flying) b.CanBorn = now;
+        else if (now - b.CanBorn > C.Life) { b.Despawn(); return; }
         if (b.CanFor is { } p && b.State == BallState.Loose && now - b.CanBorn > C.DeliverAfter)
         {
             b.CanFor = null;
@@ -464,8 +466,8 @@ public partial class MatchDirector
         b.State = BallState.Loose;
         b.Velocity = velocity;
         b.LastThrower = null;
-        // seul un joueur qui ne marche pas se la fait apporter ; en arène, on va la chercher
-        if (shooter is { IsHuman: true } && (shooter.Compact || shooter.Arcade)) b.CanFor = shooter;
+        // la récompense d'un tir visé : la canette vient flotter devant le tireur humain, dans tous les modes
+        if (shooter is { IsHuman: true }) b.CanFor = shooter;
         return b;
     }
 

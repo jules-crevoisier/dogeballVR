@@ -166,7 +166,7 @@ public sealed partial class BotDriver : IPlayerDriver
     // Aucun changement de la durée du stun ni de la parade des joueurs.
     internal double EarliestShot(Player e)
     {
-        if (e.StunEndsAt <= 0) return 0;
+        if (e.StunEndsAt <= 0 || GameClock.Now < e.SplashedUntil) return 0;   // aspergé par une canette : on en profite
         var flight = Mathf.Max(0, EyePos.DistanceTo(e.Torso) - 1.2f) /
             Mathf.Max(Tuning.C.Throw.CounterSpeed, Tuning.C.Throw.VMax);
         return e.StunEndsAt + Mathf.Max(.12f, Tuning.C.Bots.PostStunRead - flight);
@@ -205,7 +205,7 @@ public sealed partial class BotDriver : IPlayerDriver
     {
         if (e == ForcedTarget) return !e.IsGhost;
         if (PracticeMatch is { } practice && !practice.PracticeShotReady(e)) return false;
-        if (!e.Touchable || P.CounterTarget != e && (e.HandsState == HandsState.Stunned ||
+        if (!e.Touchable || P.CounterTarget != e && (e.HandsState == HandsState.Stunned && GameClock.Now >= e.SplashedUntil ||
             GameClock.Now < EarliestShot(e) - .35)) return false;
         if (Mate() is { IsGhost:false } mate)
         {
