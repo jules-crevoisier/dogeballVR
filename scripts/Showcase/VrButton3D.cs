@@ -109,7 +109,7 @@ public partial class VrButton3D : Area3D, IVrPressable
             if(!court)
             {
                 art.Position=Vector3.Back*(.014f*motion);
-                art.Scale=Vector3.One*(1f+.009f*motion);
+                art.Scale=Vector3.One*((chosen?1.06f:1f)+.009f*motion);
             }
         }
         if (court && Visible) MoveChoice((float)delta);

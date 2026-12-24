@@ -51,12 +51,12 @@ public partial class MenuScreen : Node3D
         Add("salle","Salle PC","Entraînement à 2 ou match",0,.104f,new(.542f,.179f),OpenRoom,right);
         Add("options","Réglages","",0,-.104f,new(.542f,.179f),()=>ShowSettings(true),right);
         // Choix du terrain à l'accueil : cinq grandes vignettes au-dessus du ballon, à viser ou à toucher.
-        var maps=ArenaUi.Pane(serve,"Terrains",new(1.86f,.36f),new(0,.66f,-.13f));
-        ArenaUi.Caption(maps,"Terrain",-.9f,.215f,.046f,ArenaUi.Carbon,true,HorizontalAlignment.Left);
+        var maps=ArenaUi.Pane(serve,"Terrains",new(2.18f,.43f),new(0,.71f,-.13f));
+        ArenaUi.Caption(maps,"Choisis ton terrain",-1.06f,.25f,.05f,ArenaUi.Carbon,true,HorizontalAlignment.Left);
         for(int i=0;i<Courts.Count;i++)
         {
             int court=i;
-            Add("terrain_"+i,Courts.Titles[i],"",(i-(Courts.Count-1)*.5f)*.36f,-.005f,new(.34f,.3f),()=>ChooseCourt((CourtId)court),maps);
+            Add("terrain_"+i,Courts.Titles[i],"",(i-(Courts.Count-1)*.5f)*.425f,-.01f,new(.405f,.335f),()=>ChooseCourt((CourtId)court),maps);
         }
         BuildSettings();
         ShowSettings(false);

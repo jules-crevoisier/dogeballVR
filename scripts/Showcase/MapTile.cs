@@ -26,7 +26,13 @@ public partial class VrButton3D
         var id = (CourtId)int.Parse(Id.Substring("terrain_".Length));
         var tex = Thumbnail(id);
         float w = Size.X - .024f, h = Mathf.Min(w * 9f / 16f, Size.Y - .07f);
-        frame = ArenaUi.Plate(art, new Vector2(w + .016f, h + .016f), new Vector3(0, Size.Y * .5f - .012f - h * .5f, .004f), ArenaUi.Teal, 14, -1);
+        frame = new MeshInstance3D
+        {
+            Mesh = new QuadMesh { Size = new Vector2(w + .03f, h + .03f) }, Position = new Vector3(0, Size.Y * .5f - .012f - h * .5f, .005f),
+            MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = ArenaUi.Teal, RenderPriority = 0 },
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        };
+        art.AddChild(frame);
         thumb = new Sprite3D
         {
             Texture = tex, PixelSize = w / Mathf.Max(1, tex.GetWidth()), DoubleSided = false, Shaded = false,
@@ -36,8 +42,8 @@ public partial class VrButton3D
         if (tex.GetHeight() * thumb.PixelSize > h) thumb.PixelSize = h / tex.GetHeight();
         art.AddChild(thumb);
         icon = ArenaUi.Icon(art, "carte", new(-w * .5f + .03f, -Size.Y * .5f + .03f, .009f), .036f, ArenaUi.Slate);
-        label = ArenaUi.Text(art, Text, new(-w * .5f + .06f, -Size.Y * .5f + .03f, .009f), .04f, ArenaUi.Carbon, true, 1, HorizontalAlignment.Left);
-        ArenaUi.Fit(label, w - .07f, .04f);
+        label = ArenaUi.Text(art, Text, new(-w * .5f + .06f, -Size.Y * .5f + .032f, .009f), .046f, ArenaUi.Carbon, true, 1, HorizontalAlignment.Left);
+        ArenaUi.Fit(label, w - .07f, .046f);
         Refresh();
     }
 
@@ -53,7 +59,8 @@ public partial class VrButton3D
         mat.SetShaderParameter("active", focus || chosen ? 1f : 0f);
         mat.SetShaderParameter("dim", Enabled ? 0f : 1f);
         if (frame != null) frame.Visible = chosen;
-        if (thumb != null) thumb.Modulate = chosen || focus ? Colors.White : new Color(.72f, .74f, .78f);
+        art.Scale = Vector3.One * (chosen ? 1.06f : 1f);
+        if (thumb != null) thumb.Modulate = chosen || focus ? Colors.White : new Color(.62f, .64f, .7f);
         label.Modulate = Enabled ? ArenaUi.Carbon : ArenaUi.Slate;
         icon.Modulate = chosen ? ArenaUi.DeepTeal : ArenaUi.Slate;
     }
