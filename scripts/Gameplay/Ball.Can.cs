@@ -92,8 +92,14 @@ public partial class Ball
     void CanSplash(Player victim, Vector3 at)
     {
         if (Shaken) { BurstAt(at, LastThrower, victim); return; }
-        int n = Splash(victim, Tuning.C.Can.Stun) ? 1 : 0;
-        CanBurst?.Invoke(this, victim, at, false, n);
+        if (!Splash(victim, Tuning.C.Can.Stun))
+        {
+            // encore immunisée : la canette rebondit sur elle au lieu de gicler pour rien
+            State = BallState.Loose;
+            Velocity = -Velocity * 0.25f + Vector3.Up * 1.2f;
+            return;
+        }
+        CanBurst?.Invoke(this, victim, at, false, 1);
         Despawn();
     }
 
@@ -137,6 +143,9 @@ public partial class Ball
         var who = Holder!;
         var at = GlobalPosition;
         who.ApplyStun(Tuning.C.Can.ShakenStun);
+        // puni comme une victime : les bots adverses en profitent
+        who.SplashedUntil = Now + Tuning.C.Can.ShakenStun;
+        who.CanImmuneUntil = Now + Tuning.C.Can.ShakenStun + Tuning.C.Can.Immunity;
         CanBurst?.Invoke(this, who, at, true, 1);
         Despawn();
     }
@@ -213,7 +222,8 @@ public partial class Ball
         bool held = State == BallState.Held && Holder is { IsHuman: true };
         canHint.Visible = held && Tuning.C.Can.HandHints;
         if (!canHint.Visible) return;
-        canHint.Text = Shaken ? "LANCE !" : "SECOUE !";
+        // jauge : le pourcentage monte à chaque va-et-vient
+        canHint.Text = Shaken ? "LANCE !" : Shake > 0.01f ? $"SECOUE !  {Mathf.RoundToInt(Shake * 100f)} %" : "SECOUE !";
         canHint.Modulate = Shaken ? new Color("ff5a3c") : new Color("ffd84a");
     }
 
@@ -226,6 +236,8 @@ public partial class Ball
         // lueur : pulse à la sortie (« ramasse-moi »), puis monte avec la secousse (jauge lisible dans la main)
         float age = (float)(Now - spawnedAt);
         float fresh = age < 2.5f ? 0.9f * (0.5f + 0.5f * Mathf.Sin(age * 9f)) * (1f - age / 2.5f) : 0f;
+        // libre au sol : pulse doux tant que personne ne l'a prise (elle se repère de loin)
+        if (State == BallState.Loose || State == BallState.Floating) fresh = Mathf.Max(fresh, 0.35f + 0.3f * Mathf.Sin(age * 5f));
         if (canMat != null) canMat.EmissionEnergyMultiplier = Mathf.Max(fresh, Shake * (Shaken ? 1.6f : 1.1f));
         pop = Mathf.MoveToward(pop, 0f, dt * 6f);
         bodyNode.Scale = Vector3.One * Tuning.C.Can.Scale * (1f + 0.25f * pop);

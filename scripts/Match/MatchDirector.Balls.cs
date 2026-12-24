@@ -465,7 +465,7 @@ public partial class MatchDirector
     public Ball? SpawnCan(Vector3 from, Vector3 velocity, Player? shooter = null)
     {
         var C = Tuning.C.Can;
-        if (!C.Enabled || ballsRoot == null || RoomClient.Current != null || Phase is not (MatchPhase.Playing or MatchPhase.Overtime)) return null;
+        if (!C.Enabled || ballsRoot == null || RoomClient.Current != null || Phase != MatchPhase.Playing) return null;
         // plein : un tir humain visé remplace une canette orpheline (au sol, sans destinataire), sinon refus
         if (LiveCans() >= C.MaxAlive && !(shooter is { IsHuman: true } && FreeOrphanCan()))
             return null;
@@ -494,11 +494,23 @@ public partial class MatchDirector
     void TickCannonCans()
     {
         var C = Tuning.C.Can;
-        if (Practice || !C.Enabled || C.CannonEvery <= 0f || Quartier.Active || RoomClient.Current != null || Phase is not (MatchPhase.Playing or MatchPhase.Overtime)) return;
+        if (Practice || !C.Enabled || C.CannonEvery <= 0f || Quartier.Active || RoomClient.Current != null || Phase != MatchPhase.Playing) return;
         if (RoundTime < nextCannonCan) return;
         nextCannonCan += C.CannonEvery;
         if (LiveCans() >= C.MaxAlive) return;
-        LaunchFromCannon(TrailingOrAlternate(ref altCan), BallKind.Can);
+        // en cloche vers le milieu de la moitié de l'équipe menée, au sol : à qui ira la chercher le premier
+        var from = arena!.LauncherMuzzle;
+        // une fois chaque camp : celui qui mène y a droit aussi
+        altCan = !altCan;
+        var team = altCan ? Team.Orange : Team.Bleu;
+        var pad = arena.PadBallPosition(team);
+        var to = from.Lerp(pad, C.CannonReach);
+        to.Y = 0.25f;
+        var b = Ball.Spawn(ballsRoot!, from, BallKind.Can);
+        b.LaunchArc(from, to, Tuning.C.Match.LauncherApex);
+        AudioDirector.Current?.Play3D("lancer_fort", from, -2f, 1.15f);
+        // un joueur qui ne marche pas (Test 2 m) se la fait apporter
+        b.CanFor = Player.All.FirstOrDefault(p => p.IsHuman && p.Compact && p.Team == team && !p.IsGhost);
     }
 
     float nextCannonCan = float.MaxValue;

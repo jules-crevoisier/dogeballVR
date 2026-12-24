@@ -63,8 +63,10 @@ public partial class CanFx : Node3D
     {
         Bursts++;
         var C = Tuning.C.Can;
-        var thrower = can.LastThrower;
-        var where = victim != null && !victim.IsGhost ? victim.HeadPos + Vector3.Up * 0.12f : at;
+        // explosion en main : la mousse part de la main, et personne n'est fêté
+        bool inHand = victim != null && can.Holder == victim;
+        var thrower = inHand ? null : can.LastThrower;
+        var where = victim != null && !victim.IsGhost && !inHand ? victim.HeadPos + Vector3.Up * 0.12f : at;
         AudioDirector.Current?.Play3D(shaken ? "gag_geyser" : (rng.Randf() < 0.5f ? "gag_pschitt" : "gag_pschitt_2"), where,
             shaken ? 0f : -3f, rng.RandfRange(0.95f, 1.06f), 0.05f);
         Foam(where, can.CanColor, shaken);

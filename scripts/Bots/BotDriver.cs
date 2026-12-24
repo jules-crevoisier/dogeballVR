@@ -235,6 +235,8 @@ public sealed partial class BotDriver : IPlayerDriver
             if (e.HeldBall != null) s -= .8f;
             if (e == lastOpponent) s += 1.8f;
             if (e == ShotTarget && Mode == BotMode.Position) s -= 0.7f;
+            // aspergé par une canette : la cible du moment (c'est la récompense du lanceur)
+            if (GameClock.Now < e.SplashedUntil) s -= Tuning.C.Can.BotFocus;
             if (s < bestScore) { bestScore = s; best = e; }
         }
         return best;
@@ -368,6 +370,8 @@ public sealed partial class BotDriver : IPlayerDriver
                     d += Tuning.C.Bots.MateBallPenalty;
                 }
             }
+            // une canette les attire plus qu'une balle (c'est l'objet qu'on se dispute)
+            if (b.Kind == BallKind.Can) d -= Tuning.C.Can.BotLure;
             if (d < bd) { bd = d; best = b; }
         }
         return best;

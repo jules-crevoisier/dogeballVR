@@ -41,9 +41,11 @@ public partial class VrButton3D
         // une image plus haute que 16:9 (plan de secours) est réduite pour tenir dans la case
         if (tex.GetHeight() * thumb.PixelSize > h) thumb.PixelSize = h / tex.GetHeight();
         art.AddChild(thumb);
-        icon = ArenaUi.Icon(art, "carte", new(-w * .5f + .03f, -Size.Y * .5f + .03f, .009f), .036f, ArenaUi.Slate);
-        label = ArenaUi.Text(art, Text, new(-w * .5f + .06f, -Size.Y * .5f + .034f, .009f), .055f, ArenaUi.Carbon, true, 1, HorizontalAlignment.Left);
-        ArenaUi.Fit(label, w - .07f, .055f);
+        // nom seul, centré sous l'image, à l'écart des coins arrondis de la plaque
+        icon = new Sprite3D { Visible = false };
+        art.AddChild(icon);
+        label = ArenaUi.Text(art, Text, new(0, -Size.Y * .5f + .056f, .009f), .055f, ArenaUi.Carbon, true, 1, HorizontalAlignment.Center);
+        ArenaUi.Fit(label, w - .05f, .055f);
         Refresh();
     }
 

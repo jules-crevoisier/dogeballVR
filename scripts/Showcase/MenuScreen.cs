@@ -43,7 +43,7 @@ public partial class MenuScreen : Node3D
         dialer.Back = () => ShowSettings(false);
         var middle=ArenaUi.Pane(serve,"Match",new(.876f,1.14f),new(0,-.29f,-.13f));
         arenaName=ArenaUi.Caption(middle,"",0,.497f,.07f,ArenaUi.Carbon,true);
-        deck=ArenaUi.Caption(middle,"",0,.434f,.038f,ArenaUi.Slate);
+        deck=ArenaUi.Caption(middle,"",0,.43f,.046f,ArenaUi.Slate);
         var left=Wing(serve,"Activités",-1);
         var right=Wing(serve,"Commandes",1);
         Add("match","Jouer","",0,BallY,new(.466f,.466f),()=>ModeChosen?.Invoke(GameMode.Vitrine));
@@ -165,8 +165,8 @@ public partial class MenuScreen : Node3D
     {
         var selected=Main.SelectedCourt;
         arenaName.Text=Courts.Title(selected);
-        deck.Text="2 contre 2  ·  "+Courts.Descriptions[(int)selected];
-        ArenaUi.Fit(deck,.8f,.04f);
+        deck.Text=Courts.Descriptions[(int)selected];
+        ArenaUi.Fit(deck,.8f,.046f);
         for(int i=0;i<Courts.Count;i++) Buttons["terrain_"+i].SetChosen(i==(int)selected);
         Buttons["salon"].SetText(Salon ? ShowcaseSettings.Physical ? "Test 2 m" : "Salon" : "Arène EVA");
         Buttons["turn"].SetText(!Salon ? "Geste EVA" : ShowcaseSettings.Physical ? "Au geste" : "Gâchette");

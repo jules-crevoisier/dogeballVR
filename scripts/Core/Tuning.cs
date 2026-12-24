@@ -322,7 +322,7 @@ public sealed class Tuning
         /// <summary>Délai (s) avant que la canette vienne flotter devant le tireur humain qui l'a fait sortir.</summary>
         public float DeliverAfter = 0.8f;
         /// <summary>Étourdissement d'une canette normale, d'une canette secouée (s), rayon du jet d'une canette secouée (m).</summary>
-        public float Stun = 1.2f, ShakenStun = 1.8f, ShakenRadius = 1.2f;
+        public float Stun = 1.6f, ShakenStun = 2.4f, ShakenRadius = 1.2f;
         /// <summary>Après une canette, la victime n'en reprend pas d'autre pendant ce délai (s) en plus de l'étourdissement.</summary>
         public float Immunity = 2.5f;
         /// <summary>Secousse : vitesse minimale de la main (m/s) pour qu'un aller-retour compte, gain par aller-retour (0..1), perte par seconde.</summary>
@@ -333,12 +333,18 @@ public sealed class Tuning
         public float RegrabGrace = 1f;
         /// <summary>Cartes sans distributeur : première canette tirée par le lanceur central à ce moment de la manche (s), puis toutes les CannonEvery s (0 = jamais).</summary>
         public float CannonFirst = 25f, CannonEvery = 30f;
+        /// <summary>Point de chute de la canette du lanceur, entre le lanceur (0) et le plot de l'équipe (1).</summary>
+        public float CannonReach = 0.55f;
+        /// <summary>Attrait d'une canette pour les bots sans balle : comptée plus proche de ce nombre de mètres.</summary>
+        public float BotLure = 2f;
+        /// <summary>Les bots visent en priorité un adversaire aspergé (bonus de score de cible).</summary>
+        public float BotFocus = 4f;
         /// <summary>Affiche « SECOUE ! » / « LANCE ! » au-dessus de la canette tenue.</summary>
         public bool HandHints = true;
         /// <summary>Durée d'affichage des conseils de canette (s).</summary>
         public float HintSeconds = 3f;
         /// <summary>Taille de la canette (1 = 33 cl, 6,6 × 12 cm) : plus grande pour se lire au casque.</summary>
-        public float Scale = 1.7f;
+        public float Scale = 2f;
         /// <summary>Vibration de la main pendant la secousse : amplitude au plein, durée d'une impulsion (s).</summary>
         public float HapticShake = 0.6f, HapticPulse = 0.05f;
         /// <summary>Mot affiché sur la cible, et pour la canette secouée.</summary>

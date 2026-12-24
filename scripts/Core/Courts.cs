@@ -13,7 +13,7 @@ internal static class Courts
     internal const int Count=5;
     internal static readonly string[] Titles={"Halle 10","Les Tribunes","Écluse","Forges",Quartier.MapName};
     internal static readonly string[] Keys={"H","T","E","F","Q"};
-    internal static readonly string[] Descriptions={"Un seul niveau","Deux niveaux","Canaux et vannes","Atelier de forge","Rue au coucher du soleil, canettes à lancer"};
+    internal static readonly string[] Descriptions={"Plat et ouvert, pour bien débuter","Deux étages : tire depuis le balcon","Canaux et vannes","Atelier de forge","Vise un distributeur : canette !"};
     static readonly string[] Files={"halle10","tribune","ecluse","forges","quartier"};
     static readonly Texture2D?[] Plans=new Texture2D?[Count];
     internal static string Title(CourtId id)=>Titles[(int)id];
