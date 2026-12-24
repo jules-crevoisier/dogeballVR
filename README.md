@@ -48,6 +48,7 @@ Avec le ballon en main, appuie sur **A** à droite pour une passe guidée vers u
 | T | Les Tribunes, deux niveaux avec téléporteurs |
 | E | Écluse, grandes vannes et contournements latéraux |
 | F | Forges, axe central ouvert et couverts décalés |
+| Q | Le Quartier, terrain de rue au coucher du soleil, même plan que Halle 10 |
 | B | À deux sans bots, passes et tirs, sans chrono. Accepte deux casques au maximum. |
 | F6 | Recaler la taille des avatars connectés. Restez droits, casque et manettes suivis, pendant une seconde. La régie affiche la hauteur des yeux au-dessus du sol virtuel de chaque joueur. |
 | L | Entraînement libre avec bots, sans chrono ni limite de points |

@@ -166,9 +166,11 @@ public partial class BroadcastPanel : Control
         }
     }
 
-    static readonly Key[] Options={ Key.H, Key.T, Key.E, Key.F, Key.L, Key.M, Key.V, Key.D, Key.B };
+    // Les quatre premiers et le dernier sont les terrains (Le Quartier ajouté au bout pour garder les index des modes).
+    static readonly Key[] Options={ Key.H, Key.T, Key.E, Key.F, Key.L, Key.M, Key.V, Key.D, Key.B, Key.Q };
     static readonly string[] Modes={"Libre avec bots","Match","Face à face","Ensemble contre les bots","À deux sans bots"};
-    static Rect2 OptionRect(int i)=>i<4 ? new(294+174*i,19,170,54) : i==8 ? new(275,529,238,49)
+    static int MapOption(int court)=>court<4 ? court : 9;
+    static Rect2 OptionRect(int i)=>i<4 || i==9 ? new(294+144*(i<4 ? i : 4),19,140,54) : i==8 ? new(275,529,238,49)
             : i<6 ? new(521+(i-4)*246,529,238,49)
             : new(398+(i-6)*246,473,238,46);
     static readonly Rect2 StartMatchRect=new(26,77,204,44);
@@ -253,9 +255,9 @@ public partial class BroadcastPanel : Control
         {
             if(Count==0)
             {
-                // Quatre cases de terrain sur la régie ; Le Quartier se choisit au casque ou avec --quartier.
-                for(int i=0;i<Mathf.Min(Courts.Count,4);i++)
-                    PickButton(OptionRect(i),Options[i],Courts.Titles[i],Courts.From(court)==(CourtId)i);
+                // Cinq cases de terrain sur la régie (touches H, T, E, F, Q).
+                for(int i=0;i<Mathf.Min(Courts.Count,5);i++)
+                    PickButton(OptionRect(MapOption(i)),Options[MapOption(i)],Courts.Titles[i],Courts.From(court)==(CourtId)i);
                 bool free=Game.Match!.Practice;
                 PickButton(OptionRect(8),Key.B,Modes[4],Game.Match.Binome);
                 for(int i=4;i<6;i++)PickButton(OptionRect(i),Options[i],Modes[i-4],!Game.Match.Binome && free==(i==4));
