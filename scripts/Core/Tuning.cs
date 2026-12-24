@@ -326,9 +326,17 @@ public sealed class Tuning
         /// <summary>Après une canette, la victime n'en reprend pas d'autre pendant ce délai (s) en plus de l'étourdissement.</summary>
         public float Immunity = 2.5f;
         /// <summary>Secousse : vitesse minimale de la main (m/s) pour qu'un aller-retour compte, gain par aller-retour (0..1), perte par seconde.</summary>
-        public float ShakeSpeed = 1.6f, ShakeGain = 0.2f, ShakeDecay = 0.15f;
+        public float ShakeSpeed = 1.6f, ShakeGain = 0.12f, ShakeDecay = 0.15f;
         /// <summary>Une canette pleinement secouée tenue plus de BurstAfter s explose dans la main (étourdit le porteur).</summary>
         public float BurstAfter = 3.5f;
+        /// <summary>Reprise d'une canette secouée lâchée : au moins ce délai (s) avant qu'elle explose en main.</summary>
+        public float RegrabGrace = 1f;
+        /// <summary>Cartes sans distributeur : première canette tirée par le lanceur central à ce moment de la manche (s), puis toutes les CannonEvery s (0 = jamais).</summary>
+        public float CannonFirst = 25f, CannonEvery = 30f;
+        /// <summary>Affiche « SECOUE ! » / « LANCE ! » au-dessus de la canette tenue.</summary>
+        public bool HandHints = true;
+        /// <summary>Durée d'affichage des conseils de canette (s).</summary>
+        public float HintSeconds = 3f;
         /// <summary>Taille de la canette (1 = 33 cl, 6,6 × 12 cm) : plus grande pour se lire au casque.</summary>
         public float Scale = 1.7f;
         /// <summary>Vibration de la main pendant la secousse : amplitude au plein, durée d'une impulsion (s).</summary>
@@ -336,7 +344,7 @@ public sealed class Tuning
         /// <summary>Mot affiché sur la cible, et pour la canette secouée.</summary>
         public string Word = "PSCHITT !", ShakenWord = "SPLOUTCH !";
         /// <summary>Conseils affichés au casque les premières fois : canette sortie, canette en main.</summary>
-        public string HintSpawn = "Canette ! Lance-la : elle étourdit", HintHold = "Secoue-la : elle giclera sur tout le monde";
+        public string HintSpawn = "Canette ! Lance-la : elle étourdit", HintHold = "Secoue pour asperger, puis lance vite !";
         public int HintTimes = 2;
     }
 

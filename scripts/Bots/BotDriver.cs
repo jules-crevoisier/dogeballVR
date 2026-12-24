@@ -349,7 +349,8 @@ public sealed partial class BotDriver : IPlayerDriver
         Ball? best = null; float bd = float.MaxValue;
         foreach (var b in Ball.All)
         {
-            if (b.Kind != BallKind.Normal || !b.IsFree || b.IsReservedAgainst(P) || !b.IsInsideTree()) continue;
+            // canettes comprises : le joueur doit aussi s'en méfier ; la bombe reste aux humains
+            if (b.Kind == BallKind.Bomb || !b.IsFree || b.IsReservedAgainst(P) || !b.IsInsideTree()) continue;
             if (b.GetParent() != P.GetParent() && b.GetParent()?.GetParent() != P.GetParent()) { /* balles sous un autre nœud : accepté */ }
             var bp = b.GlobalPosition;
             if (Arena.Current is { Gallery:true } terrain && terrain.BalconyAt(bp) is { } floor && bp.Y>=floor.Height) continue;

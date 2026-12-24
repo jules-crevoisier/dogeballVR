@@ -48,8 +48,15 @@ public partial class Ball
     void TickCan(float dt)
     {
         var C = Tuning.C.Can;
-        // La mèche ne court que dans une main : lâchée, lancée ou attrapée, elle repart de zéro à la prise suivante.
-        if (State != BallState.Held || Holder == null) { handKnown = false; if (Shaken) shakenSince = Now; return; }
+        // La mèche ne court que dans une main : lâchée, elle se met en pause (pas de remise à zéro gratuite), mais la
+        // reprise laisse toujours au moins Can.RegrabGrace s pour lancer.
+        if (State != BallState.Held || Holder == null)
+        {
+            handKnown = false;
+            if (Shaken) shakenSince = Math.Max(shakenSince + dt, Now - Math.Max(C.BurstAfter - C.RegrabGrace, 0f));
+            UpdateCanHint();
+            return;
+        }
         var hand = Holder.HandPos(HolderHand);
         if (handKnown && dt > 1e-4f)
         {
@@ -63,6 +70,7 @@ public partial class Ball
             else if (!Shaken) Shake = Mathf.Max(0f, Shake - C.ShakeDecay * dt);
         }
         lastHand = hand; handKnown = true;
+        UpdateCanHint();
         if (!Shaken) return;
         // Secouée : la main vibre de plus en plus fort jusqu'à l'explosion.
         float k = Mathf.Clamp((float)(Now - shakenSince) / Mathf.Max(C.BurstAfter, 0.1f), 0f, 1f);
@@ -112,7 +120,10 @@ public partial class Ball
         {
             if (p.IsGhost || p.Invulnerable || p == by || (by != null && p.Team == by.Team)) continue;
             // le jet ne traverse ni les couverts ni les murs
-            if (p != victim && (p.Torso.DistanceTo(at) > C.ShakenRadius ||
+            // distance au sol (XZ) : une canette qui éclate par terre gicle sur les jambes, pas seulement au torse
+            var d = p.Torso - at;
+            bool near = new Vector2(d.X, d.Z).Length() <= C.ShakenRadius && at.Y >= p.FloorY - 0.3f && at.Y <= p.HeadPos.Y + 0.5f;
+            if (p != victim && (!near ||
                 Arena.Current != null && !Arena.Current.LineOfSight(at + Vector3.Up * 0.1f, p.Torso))) continue;
             if (Splash(p, C.ShakenStun)) n++;
         }
@@ -184,6 +195,26 @@ public partial class Ball
             MaterialOverride = canMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         };
         AddChild(mesh); bodyNode = mesh;
+        // consigne au-dessus de la canette tenue : « SECOUE ! » puis « LANCE ! » (lisible au casque, près de la main)
+        canHint = new Label3D
+        {
+            Name = "Consigne", Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, NoDepthTest = true,
+            FontSize = 64, OutlineSize = 14, PixelSize = 0.0011f, Position = Vector3.Up * 0.16f, Visible = false,
+            Modulate = Colors.White, OutlineModulate = new Color(0.08f, 0.06f, 0.1f),
+        };
+        AddChild(canHint);
+    }
+
+    Label3D? canHint;
+
+    void UpdateCanHint()
+    {
+        if (canHint == null) return;
+        bool held = State == BallState.Held && Holder is { IsHuman: true };
+        canHint.Visible = held && Tuning.C.Can.HandHints;
+        if (!canHint.Visible) return;
+        canHint.Text = Shaken ? "LANCE !" : "SECOUE !";
+        canHint.Modulate = Shaken ? new Color("ff5a3c") : new Color("ffd84a");
     }
 
     StandardMaterial3D? canMat;

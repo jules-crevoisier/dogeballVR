@@ -38,14 +38,14 @@ public partial class CanFx : Node3D
     {
         if (b.Kind != BallKind.Can || spawnHints >= Tuning.C.Can.HintTimes) return;
         spawnHints++;
-        MatchOverlay.Message(Tuning.C.Can.HintSpawn, ArenaUi.Gold);
+        MatchOverlay.Message(Tuning.C.Can.HintSpawn, ArenaUi.Gold, Tuning.C.Can.HintSeconds);
     }
 
     void OnPicked(Ball b, Player p)
     {
         if (b.Kind != BallKind.Can || !p.IsHuman || holdHints >= Tuning.C.Can.HintTimes) return;
         holdHints++;
-        MatchOverlay.Message(Tuning.C.Can.HintHold, ArenaUi.Gold);
+        MatchOverlay.Message(Tuning.C.Can.HintHold, ArenaUi.Gold, Tuning.C.Can.HintSeconds);
     }
 
     void OnShaken(Ball can, float level)

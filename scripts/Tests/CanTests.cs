@@ -79,7 +79,7 @@ public sealed class CanetteALancer : IAreneTest
         t.Check(fx.Bursts == bursts + 1, "un jet attendu pour la canette secouée");
         yield return C.ShakenStun + 0.3f;
 
-        // Gardée secouée trop longtemps : elle explose dans la main. La mèche repart de zéro si on la lâche.
+        // Gardée secouée trop longtemps : elle explose dans la main. Lâchée, la mèche est en pause (pas remise à zéro).
         var holder = s.P[1];
         if (holder.HeldBall != null) { var held = holder.HeldBall; holder.HeldBall = null; held.Despawn(); }
         yield return null;
@@ -89,12 +89,13 @@ public sealed class CanetteALancer : IAreneTest
         c.AddShake(1f);
         yield return C.BurstAfter * 0.6f;
         holder.HeldBall = null; c.Holder = null; c.State = BallState.Loose;
-        yield return 0.2f;
+        yield return 1f;
         holder.GiveBall(c, HandSide.Right);
-        yield return C.BurstAfter * 0.6f;
-        t.Check(GodotObject.IsInstanceValid(c) && !c.IsQueuedForDeletion(), "lâchée puis reprise, la mèche repart de zéro");
-        yield return C.BurstAfter * 0.4f + 0.3f;
-        t.Check(!GodotObject.IsInstanceValid(c) || c.IsQueuedForDeletion(), "la canette secouée doit exploser dans la main");
+        float left = Mathf.Max(C.BurstAfter * 0.4f, C.RegrabGrace);
+        yield return left - 0.4f;
+        t.Check(GodotObject.IsInstanceValid(c) && !c.IsQueuedForDeletion(), "lâchée, la mèche se met en pause");
+        yield return 0.8f;
+        t.Check(!GodotObject.IsInstanceValid(c) || c.IsQueuedForDeletion(), "reprise, la mèche ne repart pas de zéro : elle explose");
         t.Check(holder.HandsState == HandsState.Stunned && holder.HeldBall == null, "le porteur est étourdi, main vide");
 
         // Seule une canette libre vieillit : tenue longtemps puis lâchée, elle reste ; libre trop longtemps, elle disparaît.
@@ -125,5 +126,26 @@ public sealed class CanetteALancer : IAreneTest
         t.Check(e != null && GodotObject.IsInstanceValid(e) && e.State == BallState.Floating && e.ReservedFor == still &&
             e.GlobalPosition.DistanceTo(still.Torso) < 0.7f, "la canette doit flotter à portée du joueur immobile");
         still.Compact = false; still.IsHuman = false;
+    }
+}
+
+/// <summary>Cartes sans distributeur : le lanceur central tire aussi des canettes (Can.CannonFirst, puis Can.CannonEvery).</summary>
+public sealed class CanetteDuLanceur : IAreneTest
+{
+    public string Suite => "match";
+    public string Name => "canette_tiree_par_le_lanceur";
+
+    public IEnumerable Run(TestContext t)
+    {
+        MT.NoHoldRules();
+        Tuning.C.Can.CannonFirst = 0.5f;
+        Tuning.C.Can.CannonEvery = 60f;
+        var s = MT.Make(t);
+        t.Check(!Quartier.Active, "carte de test sans distributeur");
+        yield return 3.6f;
+        t.Check(s.Dir.Phase == MatchPhase.Playing, "le match doit être en jeu");
+        yield return 1.5f;
+        t.Check(s.Dir.LiveCans() == 1, $"une canette tirée par le lanceur ({s.Dir.LiveCans()})");
+        t.Check(s.Dir.NormalBallCount() <= Tuning.C.Match.MaxBalls, "la canette ne prend pas la place d'une balle");
     }
 }

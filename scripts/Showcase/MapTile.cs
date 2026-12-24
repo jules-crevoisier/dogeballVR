@@ -42,8 +42,8 @@ public partial class VrButton3D
         if (tex.GetHeight() * thumb.PixelSize > h) thumb.PixelSize = h / tex.GetHeight();
         art.AddChild(thumb);
         icon = ArenaUi.Icon(art, "carte", new(-w * .5f + .03f, -Size.Y * .5f + .03f, .009f), .036f, ArenaUi.Slate);
-        label = ArenaUi.Text(art, Text, new(-w * .5f + .06f, -Size.Y * .5f + .032f, .009f), .046f, ArenaUi.Carbon, true, 1, HorizontalAlignment.Left);
-        ArenaUi.Fit(label, w - .07f, .046f);
+        label = ArenaUi.Text(art, Text, new(-w * .5f + .06f, -Size.Y * .5f + .034f, .009f), .055f, ArenaUi.Carbon, true, 1, HorizontalAlignment.Left);
+        ArenaUi.Fit(label, w - .07f, .055f);
         Refresh();
     }
 
@@ -60,7 +60,7 @@ public partial class VrButton3D
         mat.SetShaderParameter("dim", Enabled ? 0f : 1f);
         if (frame != null) frame.Visible = chosen;
         art.Scale = Vector3.One * (chosen ? 1.06f : 1f);
-        if (thumb != null) thumb.Modulate = chosen || focus ? Colors.White : new Color(.62f, .64f, .7f);
+        if (thumb != null) thumb.Modulate = chosen || focus ? Colors.White : new Color(.85f, .86f, .9f);
         label.Modulate = Enabled ? ArenaUi.Carbon : ArenaUi.Slate;
         icon.Modulate = chosen ? ArenaUi.DeepTeal : ArenaUi.Slate;
     }

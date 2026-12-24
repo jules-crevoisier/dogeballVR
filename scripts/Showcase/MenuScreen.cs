@@ -17,6 +17,7 @@ public partial class MenuScreen : Node3D
     public bool LeftHanded { get; private set; }
     readonly Node3D balcony = new() { Name = "Terrain" };
     const float BallY = -.158f;
+    const float TileTilt = .30f;   // ≈ 17°
     readonly Node3D serve = new() { Name="Accueil", Position=Vector3.Forward*Radius };
     Label3D arenaName=null!, deck=null!;
     readonly Node3D settings = new() { Name = "Reglages", Position = Vector3.Forward * Radius };
@@ -41,8 +42,8 @@ public partial class MenuScreen : Node3D
         AddChild(dialer);
         dialer.Back = () => ShowSettings(false);
         var middle=ArenaUi.Pane(serve,"Match",new(.876f,1.14f),new(0,-.29f,-.13f));
-        arenaName=ArenaUi.Caption(middle,"",0,.475f,.07f,ArenaUi.Carbon,true);
-        deck=ArenaUi.Caption(middle,"",0,.398f,.038f,ArenaUi.Slate);
+        arenaName=ArenaUi.Caption(middle,"",0,.497f,.07f,ArenaUi.Carbon,true);
+        deck=ArenaUi.Caption(middle,"",0,.434f,.038f,ArenaUi.Slate);
         var left=Wing(serve,"Activités",-1);
         var right=Wing(serve,"Commandes",1);
         Add("match","Jouer","",0,BallY,new(.466f,.466f),()=>ModeChosen?.Invoke(GameMode.Vitrine));
@@ -56,7 +57,8 @@ public partial class MenuScreen : Node3D
         {
             int court=i;
             float a=(i-(Courts.Count-1)*.5f)*TileStep;
-            var at=new Transform3D(new Basis(Vector3.Up,-a),new Vector3(Mathf.Sin(a)*TileRadius,TileY,-Mathf.Cos(a)*TileRadius));
+            // lacet vers le joueur, puis inclinées vers ses yeux (elles sont au-dessus du regard)
+            var at=new Transform3D(new Basis(Vector3.Up,-a)*new Basis(Vector3.Right,TileTilt),new Vector3(Mathf.Sin(a)*TileRadius,TileY,-Mathf.Cos(a)*TileRadius));
             Add("terrain_"+i,Courts.Titles[i],"",0,0,new(.405f,.335f),()=>ChooseCourt((CourtId)court),null,at);
         }
         BuildSettings();

@@ -31,6 +31,7 @@ public partial class MatchDirector
         tracks.Clear();
         padTimer = 0f;
         thirdBallDone = specialAnnounced = specialDone = false;
+        nextCannonCan = Tuning.C.Can.CannonFirst;
     }
 
     // ------------------------------------------------------------------ Comptes
@@ -167,6 +168,8 @@ public partial class MatchDirector
                 LaunchBomb(TrailingOrAlternate(ref altBomb));
             }
         }
+
+        TickCannonCans();
 
         foreach (var b in Ball.All.ToArray())
         {
@@ -430,13 +433,14 @@ public partial class MatchDirector
         else if (now - b.CanBorn > C.Life) { b.Despawn(); return; }
         if (b.CanFor is { } p && b.State == BallState.Loose && now - b.CanBorn > C.DeliverAfter)
         {
-            b.CanFor = null;
             var ahead = p.Gaze; ahead.Y = 0;
             if (ahead.LengthSquared() < .04f) ahead = Vector3.Up.Cross(p.Head.Basis.X);
             var to = p.Torso + ahead.Normalized() * .42f - Vector3.Up * .08f;
             to.Y = Mathf.Max(p.FloorY + .4f, to.Y);
+            // mains pleines ou vue bouchée : on réessaie plus tard (jusqu'à Can.Life), la récompense n'est pas perdue
             if (p.HeldBall == null && p.HandsActive && arena!.LineOfSight(p.HeadPos, to))
             {
+                b.CanFor = null;
                 PrepareReturn(b);
                 b.State = tr.LastState = BallState.Floating;
                 tr.ReturnPoint = to;
@@ -461,7 +465,10 @@ public partial class MatchDirector
     public Ball? SpawnCan(Vector3 from, Vector3 velocity, Player? shooter = null)
     {
         var C = Tuning.C.Can;
-        if (!C.Enabled || ballsRoot == null || RoomClient.Current != null || Phase is not (MatchPhase.Playing or MatchPhase.Overtime) || LiveCans() >= C.MaxAlive) return null;
+        if (!C.Enabled || ballsRoot == null || RoomClient.Current != null || Phase is not (MatchPhase.Playing or MatchPhase.Overtime)) return null;
+        // plein : un tir humain visé remplace une canette orpheline (au sol, sans destinataire), sinon refus
+        if (LiveCans() >= C.MaxAlive && !(shooter is { IsHuman: true } && FreeOrphanCan()))
+            return null;
         var b = Ball.Spawn(ballsRoot, from, BallKind.Can);
         b.State = BallState.Loose;
         b.Velocity = velocity;
@@ -470,6 +477,32 @@ public partial class MatchDirector
         if (shooter is { IsHuman: true }) b.CanFor = shooter;
         return b;
     }
+
+    bool FreeOrphanCan()
+    {
+        var orphan = Ball.All.Where(b => Alive(b) && b.Kind == BallKind.Can && b.State == BallState.Loose && b.CanFor == null)
+            .OrderBy(b => b.CanBorn).FirstOrDefault();
+        if (orphan == null) return false;
+        orphan.Despawn();
+        return true;
+    }
+
+    /// <summary>
+    /// Cartes sans distributeur : le lanceur central tire une canette en cloche vers le plot de l'équipe menée
+    /// (Can.CannonFirst puis toutes les Can.CannonEvery s), pour que la canette existe sur toutes les cartes.
+    /// </summary>
+    void TickCannonCans()
+    {
+        var C = Tuning.C.Can;
+        if (Practice || !C.Enabled || C.CannonEvery <= 0f || Quartier.Active || RoomClient.Current != null || Phase is not (MatchPhase.Playing or MatchPhase.Overtime)) return;
+        if (RoundTime < nextCannonCan) return;
+        nextCannonCan += C.CannonEvery;
+        if (LiveCans() >= C.MaxAlive) return;
+        LaunchFromCannon(TrailingOrAlternate(ref altCan), BallKind.Can);
+    }
+
+    float nextCannonCan = float.MaxValue;
+    bool altCan;
 
     void LaunchFromCannon(Team team, BallKind kind)
     {
