@@ -158,6 +158,12 @@ public partial class Ball
         }
         if (State is BallState.Flying or BallState.Loose) CheckClashes(before);
         if (ThreatVictim != null && State != BallState.Flying) EndThreat();
+        if (Kind == BallKind.Can)
+        {
+            if (RoomClient.Current == null && IsInsideTree()) TickCan(dt);
+            if (IsQueuedForDeletion()) return;
+            UpdateCanVisual(dt);
+        }
         UpdateVisual();
     }
 
@@ -245,6 +251,7 @@ public partial class Ball
         if (!basketShot && ResolveContacts(start, end)) { if (State != BallState.Held) GlobalPosition = end; return; }
         if (MatchDirector.Current?.Hoops?.TryScore(this,start,end) == true) return;
         GlobalPosition = end;
+        if (sweep.Hit && Kind == BallKind.Can && Shaken) { CanImpact(end); return; }
         if (sweep.Hit) EnvResponse(sweep.Normal, sweep.Floor);
         if (State == BallState.Flying)
         {
@@ -552,6 +559,7 @@ public partial class Ball
     {
         var by = LastThrower;
         EndThreat();
+        if (Kind == BallKind.Can) { CanSplash(victim, at); return; }
         bool counter = IsCounter;
         var v = Velocity;
         Target = null; guidedPass = false; IsPass = false; IsCounter = false;
@@ -604,6 +612,7 @@ public partial class Ball
             bodyNode = MatchShell = StudioBall.Mount(this,r,StudioIndex);
             return;
         }
+        if (Kind==BallKind.Can) { BuildCanVisual(); return; }
         if (Arena.Current?.Station == true)
         {
             bodyNode = Halle.Model(this,"surcharge");

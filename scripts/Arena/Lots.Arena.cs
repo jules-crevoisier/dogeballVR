@@ -59,6 +59,18 @@ public static partial class Lots
             env.GlowBloom = .02f;
             sky.SkyMaterial = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/verriere.gdshader") };
         }
+        if (Quartier.Active)
+        {
+            // Le Quartier : décor à lumière cuite (non éclairé), ciel panoramique du coucher de soleil ; rien ne recalcule la lumière.
+            sky.SkyMaterial = Quartier.Sky();
+            env.TonemapMode = Godot.Environment.ToneMapper.Linear;
+            env.TonemapExposure = 1f;
+            env.GlowEnabled = false;
+            env.FogEnabled = false;
+            env.AdjustmentEnabled = false;
+            env.AmbientLightColor = new Color("8f9cc0");
+            env.AmbientLightEnergy = 0.55f;
+        }
         m.AddChild(new WorldEnvironment { Name = "Environnement", Environment = env });
 
         // Une seule lumière directionnelle, soleil bas et chaud ; ombres seulement hors casque.
@@ -81,6 +93,13 @@ public static partial class Lots
             sun.ShadowNormalBias = 1.75f;
             sun.ShadowBias = .115f;
             sun.ShadowBlur = 1.06f;
+        }
+        if (Quartier.Active)
+        {
+            // soleil couchant du rendu cuit : bas, orangé, venant de l'ouest ; il n'éclaire que les joueurs et les balles
+            sun.Basis = Basis.LookingAt(Quartier.SunDirection, Vector3.Up);
+            sun.LightColor = new Color("ffb27a");
+            sun.LightEnergy = 1.6f;
         }
         m.AddChild(sun);
         if (m.Arena != null && !m.Arena.GroundCourt) ArenaStyle.Court(m.Arena);

@@ -40,6 +40,7 @@ public partial class PcDriver : Node, IPlayerDriver
     {
         Camera = new Camera3D { Name = "CameraPc", Current = true, Near = 0.05f, Fov = 85f };
         AddChild(Camera);
+        Scoreboard.HideFrom(Camera);
         if (!Manual && DisplayServer.GetName() != "headless") Input.MouseMode = Input.MouseModeEnum.Captured;
     }
 

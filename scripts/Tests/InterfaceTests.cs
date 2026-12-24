@@ -472,3 +472,29 @@ public sealed class GripCannotRelease : IAreneTest
         finally { Main.Salon = old; ShowcaseSettings.Physical = physical; }
     }
 }
+
+/// <summary>Le terrain se choisit à l'accueil sur cinq grandes vignettes (plus dans les réglages).</summary>
+public sealed class MenuVignettesTerrain : IAreneTest
+{
+    public string Suite => "vr2";
+    public string Name => "menu_vignettes_terrain";
+    public IEnumerable Run(TestContext t)
+    {
+        var before = Main.SelectedCourt;
+        var menu = new MenuScreen();
+        t.Root.AddChild(menu);
+        yield return null;
+        bool Active(string id) => menu.Buttons[id].IsVisibleInTree() && menu.Buttons[id].CollisionLayer == VrPointer.PressLayer;
+        for (int i = 0; i < Courts.Count; i++) t.Check(Active("terrain_" + i), $"vignette {Courts.Titles[i]} absente de l'accueil");
+        t.Check(!menu.Buttons.ContainsKey("carte"), "le choix du terrain a quitté les réglages");
+        menu.Buttons["terrain_" + (int)CourtId.Quartier].Press();
+        t.Check(Main.SelectedCourt == CourtId.Quartier, "la vignette choisit le terrain");
+        menu.Buttons["terrain_" + (int)CourtId.Halle].Press();
+        t.Check(Main.SelectedCourt == CourtId.Halle, "une autre vignette change le terrain");
+        menu.Buttons["options"].Press();
+        t.Check(!Active("terrain_0"), "pas de vignette sous les réglages");
+        menu.Buttons["retour"].Press();
+        t.Check(Active("terrain_0"), "vignettes de retour avec l'accueil");
+        Main.SelectedCourt = before;
+    }
+}

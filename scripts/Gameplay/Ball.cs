@@ -59,7 +59,7 @@ public partial class Ball : Node3D
     /// <summary>Crée une balle sous <paramref name="parent"/> à la position donnée (repère carte) et annonce BallSpawned.</summary>
     public static Ball Spawn(Node parent, Vector3 position, BallKind kind = BallKind.Normal, int studioIndex = -1)
     {
-        var b = new Ball { Name = kind == BallKind.Bomb ? "Bombe" : "Balle", Kind = kind };
+        var b = new Ball { Name = kind == BallKind.Bomb ? "Bombe" : kind == BallKind.Can ? "Canette" : "Balle", Kind = kind, CanBorn = GameClock.Now };
         if (kind == BallKind.Normal)
         {
             if (studioIndex<0)
@@ -78,6 +78,7 @@ public partial class Ball : Node3D
             if (studioIndex>2) throw new System.ArgumentOutOfRangeException(nameof(studioIndex));
             b.StudioIndex=(byte)studioIndex;
         }
+        if (kind == BallKind.Can) b.CanColor = CanPalette[canSerial++ % CanPalette.Length];
         parent.AddChild(b);
         b.GlobalPosition = position;
         b.OnSpawned();

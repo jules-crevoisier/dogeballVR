@@ -17,15 +17,16 @@ public partial class MenuScreen : Node3D
     public bool LeftHanded { get; private set; }
     readonly Node3D balcony = new() { Name = "Terrain" };
     const float BallY = -.158f;
+    const float TileTilt = .30f;   // ≈ 17°
     readonly Node3D serve = new() { Name="Accueil", Position=Vector3.Forward*Radius };
     Label3D arenaName=null!, deck=null!;
-    Sprite3D plan=null!;
     readonly Node3D settings = new() { Name = "Reglages", Position = Vector3.Forward * Radius };
     readonly RoomDialer dialer = new() { Name = "Salle", Position = Vector3.Forward * Radius };
     Label3D details = null!;
 
     public override void _Ready()
     {
+        if (!courtLoaded) { courtLoaded = true; LoadSavedCourt(); }
         Salon = Main.Salon;
         LeftHanded = ShowcaseSettings.LeftHanded;
         AddChild(balcony);
@@ -41,9 +42,9 @@ public partial class MenuScreen : Node3D
         }
         AddChild(dialer);
         dialer.Back = () => ShowSettings(false);
-        var middle=ArenaUi.Pane(serve,"Match",new(.876f,1.301f),new(0,-.211f,-.13f));
-        arenaName=ArenaUi.Caption(middle,"",0,.529f,.076f,ArenaUi.Carbon,true);
-        ArenaUi.Caption(middle,"2 contre 2",0,.441f,.046f,ArenaUi.Slate);
+        var middle=ArenaUi.Pane(serve,"Match",new(.876f,1.14f),new(0,-.29f,-.13f));
+        arenaName=ArenaUi.Caption(middle,"",0,.497f,.07f,ArenaUi.Carbon,true);
+        deck=ArenaUi.Caption(middle,"",0,.43f,.046f,ArenaUi.Slate);
         var left=Wing(serve,"Activités",-1);
         var right=Wing(serve,"Commandes",1);
         Add("match","Jouer","",0,BallY,new(.466f,.466f),()=>ModeChosen?.Invoke(GameMode.Vitrine));
@@ -51,6 +52,16 @@ public partial class MenuScreen : Node3D
         Add("spectacle","Spectateur","",0,-.104f,new(.542f,.179f),()=>ModeChosen?.Invoke(GameMode.Spectacle),left);
         Add("salle","Salle PC","Entraînement à 2 ou match",0,.104f,new(.542f,.179f),OpenRoom,right);
         Add("options","Réglages","",0,-.104f,new(.542f,.179f),()=>ShowSettings(true),right);
+        // Choix du terrain à l'accueil : cinq grandes vignettes en arc juste au-dessus du panneau central, chacune
+        // tournée vers le joueur, à viser ou à toucher.
+        for(int i=0;i<Courts.Count;i++)
+        {
+            int court=i;
+            float a=(i-(Courts.Count-1)*.5f)*TileStep;
+            // lacet vers le joueur, puis inclinées vers ses yeux (elles sont au-dessus du regard)
+            var at=new Transform3D(new Basis(Vector3.Up,-a)*new Basis(Vector3.Right,TileTilt),new Vector3(Mathf.Sin(a)*TileRadius,TileY,-Mathf.Cos(a)*TileRadius));
+            Add("terrain_"+i,Courts.Titles[i],"",0,0,new(.405f,.335f),()=>ChooseCourt((CourtId)court),null,at);
+        }
         BuildSettings();
         ShowSettings(false);
         if ((Main.Args.ContainsKey("join") && (Main.VrActive || Main.SimulatedHeadset)) || (Main.VrActive && FileAccess.FileExists("user://salle-wifi.once") &&
@@ -75,7 +86,6 @@ public partial class MenuScreen : Node3D
 
     void BuildSettings()
     {
-        var terrain=ArenaUi.Pane(settings,"Terrain",new(.555f,.882f),new(-.836f,0,.097f),.47f);
         var body=ArenaUi.Pane(settings,"Préférences",new(1.09f,1.125f),Vector3.Zero);
         var effects=ArenaUi.Pane(settings,"Lancers",new(.555f,.882f),new(.836f,0,.097f),-.47f);
         ArenaUi.Caption(body,"Réglages",-.451f,.428f,.087f,ArenaUi.Carbon,true,HorizontalAlignment.Left);
@@ -85,24 +95,22 @@ public partial class MenuScreen : Node3D
         Add("posture","","Posture",0,-.251f,new(.964f,.141f),TogglePosture,body);
         Add("retour","Retour","",.274f,-.427f,new(.407f,.132f),()=>ShowSettings(false),body);
         details=ArenaUi.Caption(body,"",-.445f,-.429f,.042f,ArenaUi.Slate,false,HorizontalAlignment.Left);
-        ArenaUi.Caption(terrain,"Terrain",-.21f,.316f,.064f,ArenaUi.Carbon,true,HorizontalAlignment.Left);
-        plan=new Sprite3D { Position=new(0,.068f,0),PixelSize=.45f/256,DoubleSided=false };
-        terrain.AddChild(plan);
-        deck=ArenaUi.Caption(terrain,"",0,-.14f,.041f,ArenaUi.Slate);
-        Add("carte","","",0,-.286f,new(.471f,.147f),ToggleCourt,terrain);
         ArenaUi.Caption(effects,"Effets",-.21f,.316f,.064f,ArenaUi.Carbon,true,HorizontalAlignment.Left);
         ArenaUi.Icon(effects,"arcs",new(0,.085f,.002f),.391f,Colors.White);
         ArenaUi.Caption(effects,"Serre une poignée pour\ncourber, deux pour lober.",0,-.113f,.038f,ArenaUi.Slate);
         Add("courbe","S’entraîner","",0,-.286f,new(.471f,.147f),()=>CurveLesson?.Invoke(),effects);
     }
 
-    void Add(string id, string text, string caption, float x, float y, Vector2 size, Action onPress, Node3D? pane=null)
+    /// <summary>Vignettes de terrain : écart angulaire (rad), rayon (m) et hauteur du centre par rapport aux yeux (m).</summary>
+    const float TileStep=.285f, TileRadius=1.52f, TileY=.47f;
+
+    void Add(string id, string text, string caption, float x, float y, Vector2 size, Action onPress, Node3D? pane=null, Transform3D? at=null)
     {
         // Les zones de clic prennent la même orientation que les panneaux.
         // On les laisse directement sous Menu pour les deux rayons et la souris.
         var b = new VrButton3D {
             Id=id, Text=text, Caption=caption, Name="Bouton_"+id, Pressed=onPress, Size=size,
-            Transform=(pane==null ? serve.Transform : pane.GetParent<Node3D>().Transform*pane.Transform)
+            Transform=at ?? (pane==null ? serve.Transform : pane.GetParent<Node3D>().Transform*pane.Transform)
                 * new Transform3D(Basis.Identity,new Vector3(x,y,0))
         };
         AddChild(b);
@@ -127,11 +135,27 @@ public partial class MenuScreen : Node3D
         serve.Visible = !open;
         settings.Visible = open;
         foreach (var (id, button) in Buttons)
-            button.SetAvailable(open == (id is "carte" or "salon" or "turn" or "gaucher" or "posture" or "courbe" or "retour"));
+            button.SetAvailable(open == (id is "salon" or "turn" or "gaucher" or "posture" or "courbe" or "retour"));
         UpdateToggles();
     }
 
-    void ToggleCourt() { Main.SelectedCourt=(CourtId)(((int)Main.SelectedCourt+1)%Courts.Count); UpdateToggles(); }
+    void ChooseCourt(CourtId id)
+    {
+        Main.SelectedCourt=id;
+        // au casque, la carte choisie est gardée pour la prochaine ouverture du jeu
+        if (Main.VrActive) using (var f=FileAccess.Open(CourtFile,FileAccess.ModeFlags.Write)) f?.StoreString(((int)id).ToString());
+        UpdateToggles();
+    }
+
+    const string CourtFile="user://carte.txt";
+    static bool courtLoaded;
+
+    static void LoadSavedCourt()
+    {
+        if (!Main.VrActive || !FileAccess.FileExists(CourtFile)) return;
+        using var f=FileAccess.Open(CourtFile,FileAccess.ModeFlags.Read);
+        if (f!=null && int.TryParse(f.GetAsText().Trim(),out int i) && i>=0 && i<Courts.Count) Main.SelectedCourt=(CourtId)i;
+    }
 
     void ToggleSalon() { Salon = !Salon; UpdateToggles(); SalonToggled?.Invoke(Salon); }
     void ToggleLeft() { LeftHanded = !LeftHanded; UpdateToggles(); LeftHandedToggled?.Invoke(LeftHanded); }
@@ -159,9 +183,9 @@ public partial class MenuScreen : Node3D
         var selected=Main.SelectedCourt;
         arenaName.Text=Courts.Title(selected);
         deck.Text=Courts.Descriptions[(int)selected];
-        ArenaUi.Fit(deck,.485f,.041f);
-        plan.Texture=Courts.Plan(selected);
-        Buttons["carte"].SetText(arenaName.Text.ToUpperInvariant());
+        ArenaUi.Fit(deck,.8f,.046f);
+        Buttons["match"].ShowPreview(VrButton3D.Thumbnail(selected));
+        for(int i=0;i<Courts.Count;i++) Buttons["terrain_"+i].SetChosen(i==(int)selected);
         Buttons["salon"].SetText(Salon ? ShowcaseSettings.Physical ? "Test 2 m" : "Salon" : "Arène EVA");
         Buttons["turn"].SetText(!Salon ? "Geste EVA" : ShowcaseSettings.Physical ? "Au geste" : "Gâchette");
         Buttons["turn"].SetAvailable(settings.Visible, Salon);

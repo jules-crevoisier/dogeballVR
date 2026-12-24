@@ -166,7 +166,7 @@ public sealed partial class BotDriver : IPlayerDriver
     // Aucun changement de la durée du stun ni de la parade des joueurs.
     internal double EarliestShot(Player e)
     {
-        if (e.StunEndsAt <= 0) return 0;
+        if (e.StunEndsAt <= 0 || GameClock.Now < e.SplashedUntil) return 0;   // aspergé par une canette : on en profite
         var flight = Mathf.Max(0, EyePos.DistanceTo(e.Torso) - 1.2f) /
             Mathf.Max(Tuning.C.Throw.CounterSpeed, Tuning.C.Throw.VMax);
         return e.StunEndsAt + Mathf.Max(.12f, Tuning.C.Bots.PostStunRead - flight);
@@ -205,7 +205,7 @@ public sealed partial class BotDriver : IPlayerDriver
     {
         if (e == ForcedTarget) return !e.IsGhost;
         if (PracticeMatch is { } practice && !practice.PracticeShotReady(e)) return false;
-        if (!e.Touchable || P.CounterTarget != e && (e.HandsState == HandsState.Stunned ||
+        if (!e.Touchable || P.CounterTarget != e && (e.HandsState == HandsState.Stunned && GameClock.Now >= e.SplashedUntil ||
             GameClock.Now < EarliestShot(e) - .35)) return false;
         if (Mate() is { IsGhost:false } mate)
         {
@@ -235,6 +235,8 @@ public sealed partial class BotDriver : IPlayerDriver
             if (e.HeldBall != null) s -= .8f;
             if (e == lastOpponent) s += 1.8f;
             if (e == ShotTarget && Mode == BotMode.Position) s -= 0.7f;
+            // aspergé par une canette : la cible du moment (c'est la récompense du lanceur)
+            if (GameClock.Now < e.SplashedUntil) s -= Tuning.C.Can.BotFocus;
             if (s < bestScore) { bestScore = s; best = e; }
         }
         return best;
@@ -349,7 +351,8 @@ public sealed partial class BotDriver : IPlayerDriver
         Ball? best = null; float bd = float.MaxValue;
         foreach (var b in Ball.All)
         {
-            if (b.Kind != BallKind.Normal || !b.IsFree || b.IsReservedAgainst(P) || !b.IsInsideTree()) continue;
+            // canettes comprises : le joueur doit aussi s'en méfier ; la bombe reste aux humains
+            if (b.Kind == BallKind.Bomb || !b.IsFree || b.IsReservedAgainst(P) || !b.IsInsideTree()) continue;
             if (b.GetParent() != P.GetParent() && b.GetParent()?.GetParent() != P.GetParent()) { /* balles sous un autre nœud : accepté */ }
             var bp = b.GlobalPosition;
             if (Arena.Current is { Gallery:true } terrain && terrain.BalconyAt(bp) is { } floor && bp.Y>=floor.Height) continue;
@@ -367,6 +370,8 @@ public sealed partial class BotDriver : IPlayerDriver
                     d += Tuning.C.Bots.MateBallPenalty;
                 }
             }
+            // une canette les attire plus qu'une balle (c'est l'objet qu'on se dispute)
+            if (b.Kind == BallKind.Can) d -= Tuning.C.Can.BotLure;
             if (d < bd) { bd = d; best = b; }
         }
         return best;

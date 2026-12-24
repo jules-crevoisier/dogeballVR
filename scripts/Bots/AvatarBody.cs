@@ -31,6 +31,11 @@ public partial class AvatarBody : Node3D
     public Player? Subject { get; private set; }
     public Skeleton3D? Skel { get; private set; }
     public bool Ghosted { get; private set; }
+    /// <summary>Échelle de l'os de la tête (1 = normale). Écrite par les gags (tête-baudruche au K.O.), jamais par les règles.</summary>
+    public float HeadInflate { get; set; } = 1f;
+    float headScaleApplied = 1f;
+    /// <summary>Garde le corps opaque même si le joueur est déjà fantôme (gag du K.O. lisible), écrit par les gags.</summary>
+    public bool HoldSolid { get; set; }
 
     Node3D? model;
     bool athlete, interceptor;
@@ -181,11 +186,39 @@ public partial class AvatarBody : Node3D
             mat.AlbedoColor=stripe;
             mat.EmissionEnabled=true;
             mat.Emission=stripe;
-            mat.EmissionEnergyMultiplier=.24f;
+            mat.EmissionEnergyMultiplier=Tuning.C.Feel.TeamInsertGlow;
         }
         else if (name.Contains("Porcelaine") || (baseColor.R>.84f && baseColor.B>.78f))
         {
-            mat.AlbedoColor=baseColor.Lerp(stripe,second ? .23f : .07f);
+            // La coque porte la couleur d'équipe en grands aplats : on reconnaît le camp à 15 m.
+            var feel=Tuning.C.Feel;
+            // Le bleu d'équipe est clair : la coque prend un bleu plus profond et saturé, sinon le robot se perd au fond.
+            bool bleu=team==Team.Bleu;
+            var shell=bleu ? new Color(feel.BlueShellColor) : stripe;
+            float tint=second ? feel.TeamShellTintSecond : feel.TeamShellTint;
+            // Au casque, 25 % de blanc suffisaient à rendre le bleu lavande : la coque bleue reste presque pure.
+            if (bleu) tint=Mathf.Max(tint,feel.BlueShellTint);
+            mat.AlbedoColor=baseColor.Lerp(shell,tint);
+            if (bleu && feel.BlueShellGlow>0f)
+            {
+                mat.EmissionEnabled=true;
+                mat.Emission=shell;
+                mat.EmissionEnergyMultiplier=feel.BlueShellGlow;
+            }
+            mat.Metallic=Mathf.Min(mat.Metallic,.1f);
+            // Liseré de contre-jour teinté par la coque : le robot se détache du fond, même loin et pâle.
+            mat.RimEnabled=true;
+            mat.Rim=feel.TeamRim;
+            mat.RimTint=1f;
+            // Liseré émissif en deuxième passe (fresnel additif) : lisible sur un décor saturé, même dans l'ombre.
+            if (feel.TeamFresnel>0f)
+            {
+                var lisere=new ShaderMaterial { Shader=GD.Load<Shader>("res://shaders/lisere_equipe.gdshader") };
+                lisere.SetShaderParameter("couleur",shell);
+                lisere.SetShaderParameter("force",feel.TeamFresnel);
+                lisere.SetShaderParameter("puissance",feel.TeamFresnelPower);
+                mat.NextPass=lisere;
+            }
         }
         else if (name.Contains("Aluminium") || (baseColor.R>.60f && baseColor.B>.68f))
         {
@@ -279,7 +312,7 @@ public partial class AvatarBody : Node3D
         if (Subject == null || Skel == null) return;
         var p = Subject;
         ApplyLayers();
-        SetGhost(p.IsGhost);
+        SetGhost(p.IsGhost && !HoldSolid);
 
         // Échelle : la tête (os) à hauteur des yeux moins l'écart yeux-os, pour la taille debout mesurée.
         // Réserve de flexion au genou, même debout. La position des yeux reste exacte.
@@ -385,6 +418,7 @@ public partial class AvatarBody : Node3D
         var headWant = headB * restHead.Basis;
         SetRot(bNeck, neckB * restNeck.Basis);
         SetRot(bHead, headWant);
+        if (headScaleApplied != HeadInflate) { headScaleApplied = HeadInflate; Skel.SetBonePoseScale(bHead, Vector3.One * HeadInflate); }
 
         // --- Bras ---
         for (int i = 0; i < 2; i++) ArmIk(i, rb, dt);

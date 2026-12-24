@@ -27,6 +27,9 @@ public sealed class Tuning
     public TutoT Tuto = new();
     public TvT Tv = new();
     public FeelT Feel = new();
+    public GagsT Gags = new();
+    /// <summary>Canettes à lancer du Quartier (distributeurs touchés par une balle).</summary>
+    public CanT Can = new();
     /// <summary>Lot arène : géométrie de secours, bouches à balle, recalage (champs ajoutés par le lot arène).</summary>
     public MapT Map = new();
     public VrT Vr = new();
@@ -231,6 +234,124 @@ public sealed class Tuning
         /// <summary>Éclat d'impact : durée de l'anneau (s) et taille de l'étoile (m). Confettis du KO (< 64), durée du fantôme (s), échelle des étoiles d'étourdi.</summary>
         public float ImpactRingSeconds = 0.25f, ImpactStarSize = 0.9f, KoGhostSeconds = 1f, StunStarScale = 0.12f;
         public int ConfettiCount = 48;
+        /// <summary>Lisibilité des équipes : part de couleur d'équipe dans la coque blanche des robots (capitaine, second),
+        /// lueur des inserts colorés, éclaircissement de la balle (0 = couleurs du modèle, 1 = presque blanc).</summary>
+        public float TeamShellTint = 0.75f, TeamShellTintSecond = 0.85f, TeamInsertGlow = 0.4f, BallLift = 0.35f;
+        /// <summary>Liseré lumineux de la balle (force, puis couleur réservée : absente du décor et des équipes).</summary>
+        public float BallRim = 1.8f;
+        /// <summary>Liseré de contre-jour des robots (StandardMaterial3D.Rim, teinté par la couleur d'équipe).</summary>
+        public float TeamRim = 0.8f;
+        /// <summary>Force du liseré émissif (fresnel additif) des coques de robot, 0 pour l'enlever.</summary>
+        public float TeamFresnel = 0.9f;
+        /// <summary>Finesse du liseré émissif : plus grand, plus fin.</summary>
+        public float TeamFresnelPower = 2f;
+        /// <summary>Façades et fond cuits du Quartier : part de désaturation (le jeu passe devant le décor).</summary>
+        public float DecorDesat = 0.35f;
+        /// <summary>Façades et fond cuits du Quartier : part de mélange vers le mauve du crépuscule.</summary>
+        public float DecorMauve = 0.22f;
+        /// <summary>Façades et fond cuits du Quartier : contraste resserré vers un gris mauve (0 = tel que cuit).</summary>
+        public float DecorFlatten = 0.12f;
+        /// <summary>Bleu de la coque des robots bleus : plus profond que le bleu d'équipe de l'interface.</summary>
+        public string BlueShellColor = "#0a66e0";
+        /// <summary>Part minimale de bleu dans la coque des robots bleus (la coque orange garde TeamShellTint).</summary>
+        public float BlueShellTint = 0.92f;
+        /// <summary>Lueur propre de la coque bleue : reste bleue dans l'ombre au lieu de virer au lavande.</summary>
+        public float BlueShellGlow = 0.3f;
+        /// <summary>Balancement du public cuit du Quartier, en mètres au sommet de la tête.</summary>
+        public float CrowdSway = 0.09f;
+        /// <summary>Hauteur des petits sauts du public qui sautille, en mètres.</summary>
+        public float CrowdHop = 0.05f;
+        /// <summary>Cadence du public, en radians par seconde.</summary>
+        public float CrowdRate = 1.8f;
+        /// <summary>Durée de la liesse du public après un K.O., en secondes.</summary>
+        public float CrowdCheerTime = 2.5f;
+        /// <summary>Multiplicateur de la hauteur des sauts du public au plus fort de la liesse (5 cm -> 35 cm).</summary>
+        public float CrowdCheerBoost = 7f;
+        /// <summary>Luminosité du public cuit (1 = telle que cuite) : il passe derrière les joueurs.</summary>
+        public float CrowdDim = 0.75f;
+        /// <summary>Confettis lancés par le public à chaque K.O., par groupe de spectateurs (0 pour aucun).</summary>
+        public int CrowdConfetti = 40;
+        public string BallRimColor = "#d8ff3a";
+    }
+
+    /// <summary>Gags (lot Fx, purement visuels et sonores, aucune règle) : canards-trophées empilés sur la tête à chaque K.O.,
+    /// onomatopées aux touches, taches de peinture d'équipe sur les murs touchés par une balle rapide.</summary>
+    public sealed class GagsT
+    {
+        public bool Enabled = true;
+        /// <summary>Canards visibles au plus sur une tête (un seul appel de dessin par pile), écart vertical entre deux canards à la taille 1 (m, multiplié par la taille), hauteur du premier au-dessus des yeux (m), taille (1 = 15 cm).</summary>
+        public int TrophyMax = 6;
+        public float TrophySpacing = 0.12f, TrophyHeadOffset = 0.14f, TrophyScale = 1.5f;
+        /// <summary>Taille des canards hors casque (vue TV/PC), où ils se voient de plus loin.</summary>
+        public float TrophyScaleTv = 2.1f;
+        /// <summary>Balancement de la pile : raideur, amortissement, poussée de la vitesse de la tête, inclinaison max (rad).</summary>
+        public float SwayStiffness = 60f, SwayDamping = 7f, SwayPush = 0.6f, SwayMax = 0.5f;
+        /// <summary>Mots affichés à la touche (tirés au hasard), durée (s), taille du texte (m par pixel).</summary>
+        public string[] HitWords = { "PAF !", "BONK !", "POUET !", "SPLAF !", "TCHAC !", "BIM !" };
+        public float HitWordSeconds = 0.8f, HitWordPixel = 0.0035f;
+        /// <summary>Pas de mot à moins de cette distance (m) des yeux d'un porteur de casque (mesurée au milieu de la montée du mot).</summary>
+        public float HitWordMinDistance = 2f;
+        /// <summary>Vue TV/PC seulement : le mot grandit avec la distance à la caméra au-delà de HitWordTvRefDistance (m), jusqu'à HitWordTvMaxScale.</summary>
+        public float HitWordTvRefDistance = 5f, HitWordTvMaxScale = 2f;
+        /// <summary>Mot aussi sur la touche qui met K.O. (faux : le K.O. a déjà sa tête-baudruche, on évite d'empiler les gags).</summary>
+        public bool HitWordsOnKo = false;
+        /// <summary>Au K.O., la tête de la victime gonfle comme une baudruche puis se dégonfle en pétaradant : marche, taille max (× la tête), durée (s).</summary>
+        public bool HeadBalloon = true;
+        public float BalloonScale = 2.4f, BalloonSeconds = 1.4f;
+        /// <summary>Part de la durée de la baudruche pendant laquelle la victime reste opaque avant de passer en fantôme.</summary>
+        public float BalloonSolidPart = 0.75f;
+        /// <summary>Sons du K.O. échelonnés (s) : gonflement, trombone triste.</summary>
+        public float BalloonSoundDelay = 0.1f, TromboneDelay = 1.3f;
+        /// <summary>Taches sur les couverts fixes : vitesse minimale de la balle (m/s), nombre gardé à la fois, taille (m) à 6 et à 18 m/s.</summary>
+        public float WallPaintMinSpeed = 6f, WallPaintSizeMin = 0.35f, WallPaintSizeMax = 0.7f;
+        public int WallPaintMax = 8;
+    }
+
+    /// <summary>
+    /// Canette à lancer : une balle qui frappe un distributeur du Quartier en fait sortir une. On la ramasse comme une
+    /// balle et on la lance ; elle étourdit la cible (« PSCHITT ! ») sans lui ôter de cœur. Secouée dans la main, elle
+    /// gicle au contact sur tous les adversaires proches, mais finit par exploser dans la main de qui la garde trop.
+    /// </summary>
+    public sealed class CanT
+    {
+        public bool Enabled = true;
+        /// <summary>Canettes à lancer présentes à la fois (au-delà, le distributeur crache une canette décorative).</summary>
+        public int MaxAlive = 2;
+        /// <summary>Durée de vie d'une canette libre (s) ; tenue, elle ne disparaît pas.</summary>
+        public float Life = 10f;
+        /// <summary>Délai (s) avant que la canette vienne flotter devant le tireur humain qui l'a fait sortir.</summary>
+        public float DeliverAfter = 0.8f;
+        /// <summary>Étourdissement d'une canette normale, d'une canette secouée (s), rayon du jet d'une canette secouée (m).</summary>
+        public float Stun = 1.6f, ShakenStun = 2.4f, ShakenRadius = 1.2f;
+        /// <summary>Après une canette, la victime n'en reprend pas d'autre pendant ce délai (s) en plus de l'étourdissement.</summary>
+        public float Immunity = 2.5f;
+        /// <summary>Secousse : vitesse minimale de la main (m/s) pour qu'un aller-retour compte, gain par aller-retour (0..1), perte par seconde.</summary>
+        public float ShakeSpeed = 1.6f, ShakeGain = 0.12f, ShakeDecay = 0.15f;
+        /// <summary>Une canette pleinement secouée tenue plus de BurstAfter s explose dans la main (étourdit le porteur).</summary>
+        public float BurstAfter = 3.5f;
+        /// <summary>Reprise d'une canette secouée lâchée : au moins ce délai (s) avant qu'elle explose en main.</summary>
+        public float RegrabGrace = 1f;
+        /// <summary>Cartes sans distributeur : première canette tirée par le lanceur central à ce moment de la manche (s), puis toutes les CannonEvery s (0 = jamais).</summary>
+        public float CannonFirst = 12f, CannonEvery = 18f;
+        /// <summary>Point de chute de la canette du lanceur, entre le lanceur (0) et le plot de l'équipe (1).</summary>
+        public float CannonReach = 0.55f;
+        /// <summary>Attrait d'une canette pour les bots sans balle : comptée plus proche de ce nombre de mètres.</summary>
+        public float BotLure = 1f;
+        /// <summary>Les bots visent en priorité un adversaire aspergé (bonus de score de cible).</summary>
+        public float BotFocus = 4f;
+        /// <summary>Affiche « SECOUE ! » / « LANCE ! » au-dessus de la canette tenue.</summary>
+        public bool HandHints = true;
+        /// <summary>Durée d'affichage des conseils de canette (s).</summary>
+        public float HintSeconds = 3f;
+        /// <summary>Taille de la canette (1 = 33 cl, 6,6 × 12 cm) : plus grande pour se lire au casque.</summary>
+        public float Scale = 2f;
+        /// <summary>Vibration de la main pendant la secousse : amplitude au plein, durée d'une impulsion (s).</summary>
+        public float HapticShake = 0.6f, HapticPulse = 0.05f;
+        /// <summary>Mot affiché sur la cible, et pour la canette secouée.</summary>
+        public string Word = "PSCHITT !", ShakenWord = "SPLOUTCH !";
+        /// <summary>Conseils affichés au casque les premières fois : canette sortie, canette en main.</summary>
+        public string HintSpawn = "Canette ! Lance-la : elle étourdit", HintHold = "Secoue pour asperger, puis lance vite !";
+        public int HintTimes = 2;
     }
 
     /// <summary>Réglages du lot arène (GDD § 1, § 5, § 6). Ajoutés par le lot « arène, verticalité, sécurité ».</summary>

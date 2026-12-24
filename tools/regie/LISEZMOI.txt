@@ -1,0 +1,8 @@
+Régie de salle Dogeball VR (PC Windows)
+
+1. Décompresse ce dossier n'importe où. Godot et .NET ne sont pas nécessaires.
+2. Casque en USB : double-clic sur Regie-USB.cmd. Même Wi-Fi : double-clic sur Regie-WiFi.cmd.
+3. Sur la régie, choisis le terrain (H, T, E, F, Q pour Le Quartier) et le mode, avant que les casques se connectent.
+4. Dans le casque : lobby, panneau « Commandes », « Salle PC », puis USB ou Wi-Fi.
+
+La régie doit venir du même build que l'APK installé sur le casque (même numéro d'exécution de la CI).

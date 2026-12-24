@@ -66,7 +66,7 @@ public partial class AimDisplay : Node3D
             }
             if (basket) { label.Visible=false; continue; }
             float range=cam.GlobalPosition.DistanceTo(other.HeadPos);
-            Vector3 at = other.HeadPos + Vector3.Up*(.27f + range*.025f);
+            Vector3 at = other.HeadPos + Vector3.Up*(Mathf.Clamp(Gags.StackTop(other) + .06f, .27f, .7f) + range*.025f);   // au-dessus des canards-trophées
             if (other.HandsState==HandsState.Stunned) at+=Vector3.Up*.20f;
             if ((ally || MatchDirector.Current?.Binome==true) && held && !lesson && partner.Available(p,other))
             {

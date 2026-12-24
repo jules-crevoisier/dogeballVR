@@ -7,6 +7,9 @@ uniform vec3 finish; // métal, rugosité, intensité du brossage
 uniform vec3 light_color : source_color = vec3(0.);
 uniform float intensity = 0.;
 uniform bool core = false;
+uniform float lift = 0.; // éclaircit la balle pour la détacher du décor (Feel.BallLift)
+uniform vec3 halo : source_color = vec3(.85,1.,.23); // liseré de couleur réservée (Feel.BallRimColor)
+uniform float halo_power = 0.; // force du liseré (Feel.BallRim)
 uniform sampler2D grain : hint_normal, filter_linear_mipmap;
 uniform sampler2D rubber : source_color, hint_default_white, filter_linear_mipmap;
 uniform sampler2D polar : source_color, hint_default_white, filter_linear_mipmap;
@@ -47,6 +50,7 @@ void fragment() {
     float kick=motion_state.z;
     vec3 surface=paint.rgb;
     if (family==0) surface*=texture(rubber,UV).rgb;
+    surface=mix(surface,vec3(1.),lift*.5);
     ALBEDO=surface;
     METALLIC=finish.x;
     ROUGHNESS=finish.y;
@@ -61,4 +65,7 @@ void fragment() {
     // Lisibilité des métaux sombres à l'ombre des tribunes.
     EMISSION=shine+surface*(.06+.19*rim*rim);
     if (family==0) EMISSION+=surface*(.09+.18*charge);
+    EMISSION+=surface*lift*.3;
+    // Contour lumineux d'une couleur que rien d'autre ne porte : la balle se repère à 15 m sur tout fond.
+    EMISSION+=halo*halo_power*smoothstep(.1,.85,rim);
 }

@@ -48,6 +48,7 @@ Avec le ballon en main, appuie sur **A** à droite pour une passe guidée vers u
 | T | Les Tribunes, deux niveaux avec téléporteurs |
 | E | Écluse, grandes vannes et contournements latéraux |
 | F | Forges, axe central ouvert et couverts décalés |
+| Q | Le Quartier, terrain de rue au coucher du soleil, même plan que Halle 10 |
 | B | À deux sans bots, passes et tirs, sans chrono. Accepte deux casques au maximum. |
 | F6 | Recaler la taille des avatars connectés. Restez droits, casque et manettes suivis, pendant une seconde. La régie affiche la hauteur des yeux au-dessus du sol virtuel de chaque joueur. |
 | L | Entraînement libre avec bots, sans chrono ni limite de points |
@@ -56,7 +57,7 @@ Avec le ballon en main, appuie sur **A** à droite pour une passe guidée vers u
 
 En libre, les bots espacent leurs attaques. Les joueurs reviennent sur place après un K.O. Les réceptions de chaque équipe apparaissent sur le panneau de la salle. En match, la régie peut repasser une action filmée à demi-vitesse pendant une interruption. Le casque reste en temps réel.
 
-Pour ouvrir la salle directement sur Écluse, ajoute `--ecluse --entrainement` aux arguments de jeu du serveur. Ajoute `--duo` pour jouer ensemble contre les bots ou `--binome` pour les échanges à deux sans bots. Les autres terrains sont `--halle`, `--tribune` et `--forges`.
+Pour ouvrir la salle directement sur Écluse, ajoute `--ecluse --entrainement` aux arguments de jeu du serveur. Ajoute `--duo` pour jouer ensemble contre les bots ou `--binome` pour les échanges à deux sans bots. Les autres terrains sont `--halle`, `--tribune`, `--forges` et `--quartier` (Le Quartier : terrain de rue au coucher du soleil, même plan que Halle 10, aussi au choix dans le menu du casque).
 
 ### Rejoindre la salle
 

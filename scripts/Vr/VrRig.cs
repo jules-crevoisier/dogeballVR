@@ -56,6 +56,7 @@ public partial class VrRig : Node3D
         AddChild(Origin);
         Camera = new XRCamera3D { Name = "XRCamera3D", Current = true };
         Origin.AddChild(Camera);
+        Scoreboard.HideFrom(Camera);            // bandeau de score en haut de vue : pas de second tableau au casque
         string[] trackers = { "left_hand", "right_hand" };
         for (int i = 0; i < 2; i++)
         {

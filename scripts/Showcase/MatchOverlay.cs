@@ -58,7 +58,8 @@ public partial class MatchOverlay : Node3D
     void ConfirmHit(Player victim,Player? shooter,Ball ball,Vector3 at)
         => impact.Confirm(Viewer,victim,shooter,at);
 
-    public static void Message(string text,Color color)
+    /// <summary>Message court au casque, affiché <paramref name="seconds"/> s.</summary>
+    public static void Message(string text,Color color,double seconds=.68)
     {
         if(current==null) return;
         string normal=text switch {
@@ -71,7 +72,7 @@ public partial class MatchOverlay : Node3D
         current.notice.Text=normal;
         current.notice.Modulate=color==ArenaUi.Orange ? new Color("864816") : ArenaUi.DeepTeal;
         ArenaUi.Fit(current.notice,.535f,.055f);
-        current.until=GameClock.Now+.68;
+        current.until=GameClock.Now+seconds;
     }
 
     void Catch(Player p,Player? from,Ball b,bool perfect,bool pass)

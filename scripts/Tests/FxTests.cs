@@ -155,6 +155,14 @@ public sealed class FxMontreEtTableau : IAreneTest
         t.Near(sb.Position.Y, 4f, 0.01f, "hauteur du tableau");
         t.Near(sb.Position.Z, -7f, 0.01f, "profondeur du tableau");
         t.Check(sb.TimeLabel.Text.Length > 0, "chrono du tableau vide");
+        // Un seul tableau au casque : le tableau physique est réservé à la TV, le joueur garde son bandeau.
+        t.Check(sb.TimeLabel.Layers == Scoreboard.TvOnlyLayer, "tableau physique hors de la couche TV");
+        var cam = new Camera3D(); Scoreboard.HideFrom(cam);
+        t.Check((cam.CullMask & Scoreboard.TvOnlyLayer) == 0 && (cam.CullMask & 1u) != 0, "caméra du joueur voit encore le tableau");
+        cam.Free();
+        // Coque des robots aux couleurs d'équipe : au moins la moitié de la teinte d'équipe sur le blanc.
+        var coque = AvatarBody.RobotMaterial(new StandardMaterial3D { ResourceName = "Porcelaine", AlbedoColor = Colors.White }, Team.Bleu);
+        t.Check(coque.AlbedoColor.R < 0.65f, $"coque bleue trop blanche ({coque.AlbedoColor})");
     }
 }
 
@@ -178,5 +186,92 @@ public sealed class FxMomentsWaouh : IAreneTest
         yield return 0.05f;
         t.Check(d.GetChildCount() > 4, "effets non créés");
         yield return 2.2f;
+    }
+}
+
+public sealed class FxGagsCanardsEtTaches : IAreneTest
+{
+    public string Suite => "fx";
+    public string Name => "gags : canards-trophées, onomatopées, taches sur les murs";
+    public IEnumerable Run(TestContext t)
+    {
+        var g = new Gags(); t.Root.AddChild(g);
+        var a = t.AddPlayer(Team.Orange, new Vector3(-3, 0, 0));
+        var b = t.AddPlayer(Team.Bleu, new Vector3(3, 0, 0), null, 1);
+        var ball = Ball.Spawn(t.Root, new Vector3(0, 1.5f, 0));
+        var avB = AvatarBody.Create(b);
+        yield return null;
+        // Trois K.O. de a sur b : trois canards sur la tête de a, aucun sur b.
+        for (int i = 0; i < 3; i++) GameEvents.RaiseKnockedOut(b, a);
+        yield return null;
+        t.Check(g.TrophiesOf(a) == 3, $"a devrait porter 3 canards, en porte {g.TrophiesOf(a)}");
+        t.Check(g.TrophiesOf(b) == 0, "la victime ne gagne pas de canard");
+        // Tête-baudruche de la victime : elle gonfle et le corps reste opaque le temps du gag.
+        yield return 0.3f;
+        if (avB != null)
+        {
+            t.Check(avB.HeadInflate > 1.3f, $"la tête de la victime n'a pas gonflé ({avB.HeadInflate})");
+            t.Check(avB.HoldSolid, "la victime doit rester opaque pendant le gonflement");
+        }
+        t.Check(Gags.StackTop(a) > 0.3f, "les étiquettes de nom doivent passer au-dessus des canards");
+        // Au-delà du plafond, le compte continue mais la pile reste bornée.
+        for (int i = 0; i < Tuning.C.Gags.TrophyMax + 4; i++) GameEvents.RaiseKnockedOut(b, a);
+        yield return null;
+        t.Check(g.DucksShownOf(a) == Tuning.C.Gags.TrophyMax, $"pile non bornée : {g.DucksShownOf(a)} canards");
+        var pile = g.GetNode<Node3D>("Canards_" + a.Name);
+        t.Check(pile.GetChildCount() == 1, "la pile doit tenir en un seul MultiMesh (un appel de dessin)");
+        // b met a K.O. : les canards de a s'envolent, b en gagne un.
+        GameEvents.RaiseKnockedOut(a, b);
+        yield return null;
+        t.Check(g.TrophiesOf(a) == 0 && g.FlyAwayCount == 1, "les canards de a ne se sont pas envolés");
+        t.Check(g.TrophiesOf(b) == 1, "b n'a pas gagné son canard");
+        t.Check(g.DucksShownOf(a) == 0, "pile de a pas vidée");
+        t.Check(g.BalloonCount >= 1, "pas de tête-baudruche au K.O.");
+        // Onomatopée à la touche qui ne met pas K.O. (sauf pour le joueur qui porte le casque) ; rien sur la touche du K.O.
+        b.Hearts = 1;
+        GameEvents.RaiseHit(b, a, ball, new Vector3(3, 1.2f, 0));
+        t.Check(g.HitWordCount == 1, "pas d'onomatopée à la touche");
+        b.Hearts = 0;
+        GameEvents.RaiseHit(b, a, ball, new Vector3(3, 1.2f, 0));
+        t.Check(g.HitWordCount == 1, "onomatopée empilée sur le K.O.");
+        b.Hearts = 1;
+        Gags.ExtraViewer = b;
+        GameEvents.RaiseHit(b, a, ball, new Vector3(3, 1.2f, 0));
+        t.Check(g.HitWordCount == 1, "onomatopée collée au casque de la victime qui porte le casque");
+        Gags.ExtraViewer = null;
+        // Un casque distant (IsHuman sur le PC arbitre) n'est pas « porteur du casque » ici : la TV voit ses gags.
+        b.IsHuman = true;
+        t.Check(!Gags.IsViewer(b), "un humain distant ne doit pas masquer ses gags à la TV");
+        b.IsHuman = false;
+        // Le joueur PC en vue subjective regarde par ses yeux : rien sur sa tête.
+        var pc = new PcDriver();
+        var oldDriver = b.Driver;
+        b.Driver = pc;
+        t.Check(Gags.IsViewer(b), "le joueur PC en vue subjective doit être traité comme celui qui regarde");
+        b.Driver = oldDriver;
+        pc.Free();
+        // Taches : mur touché vite = tache ; sol ou balle lente = rien ; nombre borné ; vidées à la manche suivante.
+        ball.LastThrower = a;
+        GameEvents.RaiseBallBounced(ball, new Vector3(1, 1, 0), Vector3.Left, 12f);
+        t.Check(g.WallPaintCount == 1, "pas de tache sur le mur");
+        GameEvents.RaiseBallBounced(ball, new Vector3(1, 0, 0), Vector3.Up, 12f);
+        GameEvents.RaiseBallBounced(ball, new Vector3(1, 1, 0), Vector3.Left, 2f);
+        t.Check(g.WallPaintCount == 1, "tache posée au sol ou par une balle lente");
+        for (int i = 0; i < 60; i++) GameEvents.RaiseBallBounced(ball, new Vector3(1, 1, i * 0.1f), Vector3.Left, 15f);
+        t.Check(g.WallPaintCount == Tuning.C.Gags.WallPaintMax, $"taches non bornées : {g.WallPaintCount}");
+        GameEvents.RaiseRoundStarted(2);
+        t.Check(g.WallPaintCount == 0, "taches gardées après le début de manche");
+        t.Check(g.TrophiesOf(b) == 1, "les canards doivent durer tout le match");
+        GameEvents.RaiseRoundStarted(1);
+        t.Check(g.TrophiesOf(b) == 0, "un nouveau match doit repartir sans canard");
+        t.Check(Gags.BuildDuck().GetSurfaceCount() == 1, "le canard doit tenir en un seul appel de dessin");
+        // Victime en casque : elle entend sa tête-baudruche (compté), sans rien voir gonfler.
+        Gags.ExtraViewer = b;
+        int balloons = g.BalloonCount;
+        GameEvents.RaiseKnockedOut(b, null);
+        t.Check(g.BalloonCount == balloons + 1, "la victime en casque doit entendre sa tête-baudruche");
+        Gags.ExtraViewer = null;
+        yield return 1.5f;
+        if (avB != null) t.Check(avB.HeadInflate == 1f && !avB.HoldSolid, "la tête doit revenir à la normale après le gag");
     }
 }

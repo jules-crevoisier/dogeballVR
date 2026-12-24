@@ -44,6 +44,7 @@ public partial class VrButton3D : Area3D, IVrPressable
             CourtChoice();
             return;
         }
+        if (Id.StartsWith("terrain_")) { MapTile(); return; }
         AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(Size.X, Size.Y, .064f) } });
         AddChild(art);
         bool row=Id is "salon" or "turn" or "gaucher" or "posture";
@@ -108,7 +109,7 @@ public partial class VrButton3D : Area3D, IVrPressable
             if(!court)
             {
                 art.Position=Vector3.Back*(.014f*motion);
-                art.Scale=Vector3.One*(1f+.009f*motion);
+                art.Scale=Vector3.One*((chosen?1.06f:1f)+.009f*motion);
             }
         }
         if (court && Visible) MoveChoice((float)delta);
@@ -120,6 +121,7 @@ public partial class VrButton3D : Area3D, IVrPressable
         bool flash = Enabled && flashUntil > GameClock.Now;
         bool focus = flash || Hovered;
         if(court) { Highlight(focus); return; }
+        if(thumb!=null) { RefreshTile(focus); return; }
         mat.SetShaderParameter("active", focus ? 1f : 0f);
         mat.SetShaderParameter("dim",Enabled ? 0f : 1f);
         label.Modulate=!Enabled?ArenaUi.Slate:sub==null?ArenaUi.Carbon:ArenaUi.DeepTeal;

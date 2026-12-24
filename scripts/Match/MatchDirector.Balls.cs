@@ -31,6 +31,7 @@ public partial class MatchDirector
         tracks.Clear();
         padTimer = 0f;
         thirdBallDone = specialAnnounced = specialDone = false;
+        nextCannonCan = Tuning.C.Can.CannonFirst;
     }
 
     // ------------------------------------------------------------------ Comptes
@@ -168,6 +169,8 @@ public partial class MatchDirector
             }
         }
 
+        TickCannonCans();
+
         foreach (var b in Ball.All.ToArray())
         {
             if (!Alive(b)) continue;
@@ -187,10 +190,11 @@ public partial class MatchDirector
         float lx = arena!.Layout.HalfX + m.OutOfMapMargin, lz = arena.Layout.HalfZ + m.OutOfMapMargin;
         if (b.State != BallState.Held && b.State != BallState.InPipe && (Mathf.Abs(pos.X) > lx || Mathf.Abs(pos.Z) > lz || pos.Y < -1f || pos.Y > 12f))
         {
-            if (b.Kind == BallKind.Bomb) b.Despawn(); else ReturnToPad(b, tr);
+            if (b.Kind is BallKind.Bomb or BallKind.Can) b.Despawn(); else ReturnToPad(b, tr);
             return;
         }
         if (b.Kind == BallKind.Bomb) return;
+        if (b.Kind == BallKind.Can) { TickCan(b, tr, now, dt); return; }
 
         if (b.State != tr.LastState)
         {
@@ -416,6 +420,103 @@ public partial class MatchDirector
         LaunchFromCannon(team, BallKind.Bomb);
         GameEvents.RaiseAnnounce("bombe");
     }
+
+    /// <summary>
+    /// Canette libre : disparaît après Can.Life s sans être tenue ni lancée ; tenue, elle ne compte pas pour l'anti-attente.
+    /// Le tireur humain qui l'a fait sortir la voit venir flotter devant lui après Can.DeliverAfter s.
+    /// </summary>
+    void TickCan(Ball b, BallTrack tr, double now, float dt)
+    {
+        var C = Tuning.C.Can;
+        // seule une canette libre vieillit : tenue ou en vol, son compteur repart
+        if (b.State is BallState.Held or BallState.Flying) b.CanBorn = now;
+        // ramassée par quelqu'un : la promesse de livraison tombe
+        if (b.State == BallState.Held) b.CanFor = null;
+        else if (now - b.CanBorn > C.Life) { b.Despawn(); return; }
+        if (b.CanFor is { } p && b.State == BallState.Loose && now - b.CanBorn > C.DeliverAfter)
+        {
+            var ahead = p.Gaze; ahead.Y = 0;
+            if (ahead.LengthSquared() < .04f) ahead = Vector3.Up.Cross(p.Head.Basis.X);
+            var to = p.Torso + ahead.Normalized() * .42f - Vector3.Up * .08f;
+            to.Y = Mathf.Max(p.FloorY + .4f, to.Y);
+            // mains pleines ou vue bouchée : on réessaie plus tard (jusqu'à Can.Life), la récompense n'est pas perdue
+            if (p.HeldBall == null && p.HandsActive && arena!.LineOfSight(p.HeadPos, to))
+            {
+                b.CanFor = null;
+                PrepareReturn(b);
+                b.State = tr.LastState = BallState.Floating;
+                tr.ReturnPoint = to;
+                b.Reserve(p, C.Life);
+            }
+        }
+        if (b.State == BallState.Floating && tr.ReturnPoint is { } goal)
+        {
+            if (b.ReservedFor is not { HandsActive: true, HeldBall: null }) { b.State = tr.LastState = BallState.Loose; tr.ReturnPoint = null; return; }
+            b.GlobalPosition = b.GlobalPosition.MoveToward(goal, Mathf.Max(.1f, Tuning.C.Match.CourtReturnSpeed) * dt);
+            if (b.GlobalPosition.IsEqualApprox(goal)) tr.ReturnPoint = null;
+        }
+    }
+
+    /// <summary>Canettes à lancer encore en jeu.</summary>
+    public int LiveCans() => Ball.All.Count(b => Alive(b) && b.Kind == BallKind.Can);
+
+    /// <summary>
+    /// Canette à lancer crachée par un distributeur (Le Quartier) : libre, lancée depuis <paramref name="from"/> à la
+    /// vitesse donnée. Refusée hors d'une manche en cours, sur un casque client, ou au-delà de Can.MaxAlive.
+    /// </summary>
+    public Ball? SpawnCan(Vector3 from, Vector3 velocity, Player? shooter = null)
+    {
+        var C = Tuning.C.Can;
+        if (!C.Enabled || ballsRoot == null || RoomClient.Current != null || Phase != MatchPhase.Playing) return null;
+        // plein : un tir humain visé remplace une canette orpheline (au sol, sans destinataire), sinon refus
+        if (LiveCans() >= C.MaxAlive && !(shooter is { IsHuman: true } && FreeOrphanCan()))
+            return null;
+        var b = Ball.Spawn(ballsRoot, from, BallKind.Can);
+        b.State = BallState.Loose;
+        b.Velocity = velocity;
+        b.LastThrower = null;
+        // la récompense d'un tir visé : la canette vient flotter devant le tireur humain, dans tous les modes
+        if (shooter is { IsHuman: true }) b.CanFor = shooter;
+        return b;
+    }
+
+    bool FreeOrphanCan()
+    {
+        var orphan = Ball.All.Where(b => Alive(b) && b.Kind == BallKind.Can && b.State == BallState.Loose && b.CanFor == null)
+            .OrderBy(b => b.CanBorn).FirstOrDefault();
+        if (orphan == null) return false;
+        orphan.Despawn();
+        return true;
+    }
+
+    /// <summary>
+    /// Cartes sans distributeur : le lanceur central tire une canette en cloche vers le plot de l'équipe menée
+    /// (Can.CannonFirst puis toutes les Can.CannonEvery s), pour que la canette existe sur toutes les cartes.
+    /// </summary>
+    void TickCannonCans()
+    {
+        var C = Tuning.C.Can;
+        if (Practice || !C.Enabled || C.CannonEvery <= 0f || Quartier.Active || RoomClient.Current != null || Phase != MatchPhase.Playing) return;
+        if (RoundTime < nextCannonCan) return;
+        nextCannonCan += C.CannonEvery;
+        if (LiveCans() >= C.MaxAlive) return;
+        // en cloche vers le milieu de la moitié de l'équipe menée, au sol : à qui ira la chercher le premier
+        var from = arena!.LauncherMuzzle;
+        // une fois chaque camp : celui qui mène y a droit aussi
+        altCan = !altCan;
+        var team = altCan ? Team.Orange : Team.Bleu;
+        var pad = arena.PadBallPosition(team);
+        var to = from.Lerp(pad, C.CannonReach);
+        to.Y = 0.25f;
+        var b = Ball.Spawn(ballsRoot!, from, BallKind.Can);
+        b.LaunchArc(from, to, Tuning.C.Match.LauncherApex);
+        AudioDirector.Current?.Play3D("lancer_fort", from, -2f, 1.15f);
+        // un joueur qui ne marche pas (Test 2 m) se la fait apporter
+        b.CanFor = Player.All.FirstOrDefault(p => p.IsHuman && p.Compact && p.Team == team && !p.IsGhost);
+    }
+
+    float nextCannonCan = float.MaxValue;
+    bool altCan;
 
     void LaunchFromCannon(Team team, BallKind kind)
     {

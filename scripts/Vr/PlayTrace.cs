@@ -245,7 +245,7 @@ public partial class PlayTrace : Node
         Orientation(p?.Hands[0].Basis ?? l.GlobalBasis);
         Orientation(p?.Hands[1].Basis ?? r.GlobalBasis);
         string court=Arena.Current is { } arena ? Courts.From(arena) switch {
-            CourtId.Tribunes=>"tribunes", CourtId.Ecluse=>"ecluse", CourtId.Forges=>"forges", _=>"halle"
+            CourtId.Tribunes=>"tribunes", CourtId.Ecluse=>"ecluse", CourtId.Forges=>"forges", CourtId.Quartier=>"quartier", _=>"halle"
         } : "halle";
         row.Append(CultureInfo.InvariantCulture, $",{p?.Turn.Amount:F3},{p?.Level},{p?.GateCharge:F2},{role},{XrBoot.Focused},{court}");
         if (QuestFrameBudget.Current is { } perf)
